@@ -2,4 +2,4 @@
 import './strings.js';
 import { startWith3D } from '../../shared/webgl.js';
 
-startWith3D(() => import('./drive.js'));
+export const ready = startWith3D(() => import('./drive.js')).then((game) => game.ready);

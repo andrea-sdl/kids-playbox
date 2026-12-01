@@ -947,3 +947,10 @@ header.compact > .toolbar-items {
     right: max(12px, env(safe-area-inset-right));
   }
 }
+
+@media (min-width: 2400px) and (min-height: 1200px) {
+  .title-block, .credits, .location, .playbar, header, #panel { zoom: 1.55; }
+}
+@media (min-width: 3200px) and (min-height: 1600px) {
+  .title-block, .credits, .location, .playbar, header, #panel { zoom: 1.9; }
+}

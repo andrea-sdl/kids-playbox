@@ -14,12 +14,28 @@
   <meta name="apple-mobile-web-app-title" content="Playbox">
   <link rel="stylesheet" href="../../shared/base.css">
   <link rel="stylesheet" href="molecules.css">
-  <script type="module" src="molecules.js"></script>
+  <link rel="modulepreload" href="molecules.js">
+  <link rel="stylesheet" href="../../shared/game-loader.css">
+  <script type="module">import(document.querySelector('[data-game-entry]').dataset.gameEntry).catch(() => {});</script>
+  <script type="module" src="../../shared/game-loader.js" data-game-entry="./molecules.js"
+    onerror="document.documentElement.dataset.gameReady='error'; document.querySelector('.game-load-retry')?.focus()"></script>
 </head>
 <body>
+  <aside id="game-load" aria-labelledby="game-load-title">
+    <div class="game-load-card">
+      <strong id="game-load-title">Loading game</strong>
+      <p id="game-load-status" role="status">Opening game files…</p>
+      <progress id="game-load-bar" aria-labelledby="game-load-title game-load-status" value="1" max="4"></progress>
+      <div class="game-load-recovery">
+        <p id="game-load-error" role="alert">The game could not start. Check your connection and try again.</p>
+        <a class="game-load-retry" href="">Try again</a>
+        <a class="game-load-home" href="../../">All games</a>
+      </div>
+    </div>
+  </aside>
   <svg class="ball-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs></defs></svg>
 
-  <header class="topbar">
+  <header data-game-content inert class="topbar">
     <a class="chunky-button icon-button" href="../../" aria-label="Back to all games" title="All games" data-i18n-attr="aria-label:common.back title:common.allGames">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </a>
@@ -32,7 +48,7 @@
     <button class="chunky-button icon-button star-button favorite-button" type="button"></button>
   </header>
 
-  <main class="lab">
+  <main data-game-content inert class="lab">
     <div class="level-bar">
       <button class="chunky-button icon-button level-prev" type="button" aria-label="Previous molecule" data-i18n-attr="aria-label:molecules.prev title:molecules.prev">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -83,7 +99,7 @@
     <div class="tray" role="group" aria-label="Atoms" data-i18n-attr="aria-label:molecules.atoms"></div>
   </main>
 
-  <dialog class="levels-dialog" aria-labelledby="levels-title">
+  <dialog data-game-content inert class="levels-dialog" aria-labelledby="levels-title">
     <div class="levels-head">
       <h2 id="levels-title" data-i18n="molecules.levels">All molecules</h2>
       <button class="chunky-button levels-close" type="button" data-i18n="whatsNew.close">Close</button>
@@ -91,7 +107,7 @@
     <ol class="levels-list"></ol>
   </dialog>
 
-  <dialog class="win-dialog" aria-labelledby="win-title">
+  <dialog data-game-content inert class="win-dialog" aria-labelledby="win-title">
     <svg class="win-picture" aria-hidden="true"></svg>
     <h2 id="win-title"></h2>
     <p class="win-formula"></p>
@@ -103,7 +119,7 @@
     </div>
   </dialog>
 
-  <footer class="site-footer">
+  <footer data-game-content inert class="site-footer">
     <p>
       <span data-i18n="common.footer">Brought to you by Andrea Grassi,</span>
       <a href="https://givemethechills.com" target="_blank" rel="noopener">Givemethechills</a>

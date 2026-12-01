@@ -564,6 +564,10 @@ body[data-mascot="pixel"] .bubble {
   animation-duration: 0.9s;
 }
 
+.mascot.is-offscreen * {
+  animation-play-state: paused;
+}
+
 @keyframes float {
   50% { transform: translateY(-5px) rotate(-0.6deg); }
 }

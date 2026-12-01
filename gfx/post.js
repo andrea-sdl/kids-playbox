@@ -11,7 +11,7 @@ import * as THREE from '../vendor/three/three.min.js';
 
 const VERTEX = `
   varying vec2 vUv;
-  #ifdef USE_FLARE
+  #if defined(USE_FLARE) && !defined(LOW_COST_LENS)
     uniform sampler2D tDiffuse;
     uniform vec3 sunScreen;
     varying float vFlare;
@@ -22,7 +22,7 @@ const VERTEX = `
   #endif
   void main() {
     vUv = uv;
-    #ifdef USE_FLARE
+    #if defined(USE_FLARE) && !defined(LOW_COST_LENS)
       // Is the sun in view, or behind a building or a tree? Look at how
       // bright the picture is where the sun should be.
       vFlare = 0.0;
@@ -56,7 +56,7 @@ const FRAGMENT = `
   uniform vec3 sunScreen;
   uniform vec3 sunColor;
   varying vec2 vUv;
-  #ifdef USE_FLARE
+  #if defined(USE_FLARE) && !defined(LOW_COST_LENS)
     varying float vFlare;
   #endif
 
@@ -70,6 +70,43 @@ const FRAGMENT = `
     return texture2D(tDiffuse, uv).rgb;
   }
 
+  #if defined(USE_CONTACT_AO) && !defined(LOW_COST_LENS)
+    uniform sampler2D sceneDepth;
+    uniform mat4 inverseProjection;
+
+    vec3 viewPoint(vec2 uv) {
+      float z = texture2D(sceneDepth, uv).x * 2.0 - 1.0;
+      // The chase cameras use a perspective frustum. Its inverse has
+      // separate X/Y scales and a depth pair, including off-center views.
+      vec2 xy = (uv * 2.0 - 1.0) * vec2(inverseProjection[0][0], inverseProjection[1][1]) + inverseProjection[3].xy;
+      vec2 zw = inverseProjection[2].zw * z + inverseProjection[3].zw;
+      return vec3(xy, zw.x) / zw.y;
+    }
+
+    // A local horizon estimate from resolved scene depth. Distances are
+    // measured in metres so a far silhouette cannot darken the foreground.
+    float contactLight(vec2 uv) {
+      vec3 point = viewPoint(uv);
+      vec3 plane = cross(dFdx(point), dFdy(point));
+      float area = dot(plane, plane);
+      if (-point.z > 55.0 || area < 1e-14) return 1.0;
+      vec3 normal = plane * inversesqrt(area);
+      float radius = 0.65;
+      float pixels = clamp(radius * resolution.y / (-2.0 * point.z * inverseProjection[1][1]), 2.0, 48.0);
+      float occlusion = 0.0;
+      vec2 axis = vec2(0.92, 0.392);
+      for (int i = 0; i < 10; i++) {
+        vec2 delta = axis * pixels * sqrt((float(i) + 0.5) / 10.0) / resolution;
+        vec3 sampleDir = viewPoint(clamp(uv + delta, 0.0, 1.0)) - point;
+        float dist = max(length(sampleDir), 0.001);
+        float abovePlane = max(0.0, dot(normal, sampleDir) / dist - 0.07);
+        occlusion += abovePlane * (1.0 - smoothstep(0.025, radius, dist));
+        axis = mat2(-0.73737, 0.67549, -0.67549, -0.73737) * axis;
+      }
+      return 1.0 - min(0.38, occlusion * 0.16) * (1.0 - smoothstep(32.0, 55.0, -point.z));
+    }
+  #endif
+
   float disc(vec2 p, float radius) {
     return smoothstep(radius, radius * 0.25, length(p));
   }
@@ -79,7 +116,7 @@ const FRAGMENT = `
     float aspect = resolution.x / resolution.y;
     float edge = dot(center, center);
 
-    #ifdef USE_ABERRATION
+    #if defined(USE_ABERRATION) && !defined(LOW_COST_LENS)
       // Colors split a little toward the corners, like a real lens.
       vec2 shift = center * edge * aberration;
       vec3 color = vec3(scene(vUv + shift).r, scene(vUv).g, scene(vUv - shift).b);
@@ -87,7 +124,7 @@ const FRAGMENT = `
       vec3 color = scene(vUv);
     #endif
 
-    #ifdef USE_SPEED
+    #if defined(USE_SPEED) && !defined(LOW_COST_LENS)
       // Going very fast: the edges of the picture streak toward the middle.
       if (speed > 0.001) {
         float amount = speed * smoothstep(0.015, 0.28, edge);
@@ -100,13 +137,13 @@ const FRAGMENT = `
       }
     #endif
 
-    #ifdef USE_SHARPEN
+    #if defined(USE_SHARPEN) && !defined(LOW_COST_LENS)
       vec2 px = 1.0 / resolution;
       vec3 around = scene(vUv + vec2(px.x, 0.0)) + scene(vUv - vec2(px.x, 0.0)) + scene(vUv + vec2(0.0, px.y)) + scene(vUv - vec2(0.0, px.y));
       color = max(vec3(0.0), color + clamp(color - around * 0.25, -0.2, 0.2) * sharpen);
     #endif
 
-    #ifdef USE_RAYS
+    #if defined(USE_RAYS) && !defined(LOW_COST_LENS)
       // Shafts of light: walk from this pixel toward the sun and add up the
       // bright sky seen on the way. Anything in front of the sky is dark,
       // so it cuts the shafts, like trees and buildings do.
@@ -132,7 +169,7 @@ const FRAGMENT = `
       }
     #endif
 
-    #ifdef USE_FLARE
+    #if defined(USE_FLARE) && !defined(LOW_COST_LENS)
       // Looking at the sun: soft ghosts across the picture and a wide streak.
       if (vFlare > 0.001 && flare > 0.001) {
         vec2 p = vec2(center.x * aspect, center.y);
@@ -149,6 +186,9 @@ const FRAGMENT = `
       }
     #endif
 
+    #if defined(USE_CONTACT_AO) && !defined(LOW_COST_LENS)
+      color *= contactLight(vUv);
+    #endif
     gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -195,19 +235,24 @@ function screenTriangle() {
 
 // The last pass. It has the few things EffectComposer asks of a pass.
 class FinishPass {
-  constructor(full) {
+  constructor(full, occlusionCamera) {
     this.enabled = true;
-    this.needsSwap = true;
+    // The lens writes directly to the screen, so the next frame can
+    // reuse the same HDR scene texture and multisample attachments.
+    this.needsSwap = false;
     this.clear = false;
     this.renderToScreen = false;
     const defines = {};
     if (full) {
       Object.assign(defines, { USE_ABERRATION: '', USE_SPEED: '', USE_SHARPEN: '', USE_RAYS: '', USE_FLARE: '', RAY_STEPS: 14 });
     }
+    if (occlusionCamera) defines.USE_CONTACT_AO = 1;
     this.material = new THREE.ShaderMaterial({
       defines,
       uniforms: {
         tDiffuse: { value: null },
+        sceneDepth: { value: null },
+        inverseProjection: { value: occlusionCamera?.projectionMatrixInverse },
         resolution: { value: new THREE.Vector2(1, 1) },
         time: { value: 0 },
         vignette: { value: 0 },
@@ -243,6 +288,7 @@ class FinishPass {
 
   render(renderer, writeBuffer, readBuffer) {
     this.material.uniforms.tDiffuse.value = readBuffer.texture;
+    this.material.uniforms.sceneDepth.value = readBuffer.depthTexture;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     renderer.render(this.scene, this.camera);
   }
@@ -255,13 +301,14 @@ class FinishPass {
 
 // `full` turns on everything; phones pass false. `msaa` is how many samples
 // smooth the edges. Returns the pipeline: call render() each frame.
-export function createPipeline(renderer, scene, camera, { full = true, msaa = 4, halfBloom = false } = {}) {
-  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: msaa });
+export function createPipeline(renderer, scene, camera, { full = true, msaa = 4, halfBloom = false, contactAO = false } = {}) {
+  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: msaa, resolveDepthBuffer: contactAO });
+  if (contactAO) target.depthTexture = new THREE.DepthTexture(1, 1);
   const composer = new THREE.EffectComposer(renderer, target);
   composer.addPass(new THREE.RenderPass(scene, camera));
   const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.45, 0.95);
   composer.addPass(bloom);
-  const finish = new FinishPass(full);
+  const finish = new FinishPass(full, contactAO ? camera : null);
   composer.addPass(finish);
   const uniforms = finish.material.uniforms;
 
@@ -320,6 +367,28 @@ export function createPipeline(renderer, scene, camera, { full = true, msaa = 4,
       return bloom.enabled;
     },
 
+    setBloomEnabled(enabled) {
+      bloom.enabled = enabled;
+    },
+
+    setSamples(samples) {
+      for (const buffer of [composer.readBuffer, composer.writeBuffer]) {
+        if (buffer.samples === samples) continue;
+        buffer.samples = samples;
+        buffer.dispose();
+      }
+    },
+
+    // Keep the course color grade at every level. The short lens variant
+    // also skips all the depth taps, ray marching and speed blur.
+    setLensDetail(enabled) {
+      const defines = finish.material.defines;
+      if (Boolean(defines.LOW_COST_LENS) === !enabled) return;
+      if (enabled) delete defines.LOW_COST_LENS;
+      else defines.LOW_COST_LENS = 1;
+      finish.material.needsUpdate = true;
+    },
+
     // For devices that struggle: no more glow.
     dropBloom() {
       bloom.enabled = false;
@@ -328,7 +397,6 @@ export function createPipeline(renderer, scene, camera, { full = true, msaa = 4,
     setPixelRatio(ratio) {
       pixelRatio = ratio;
       composer.setPixelRatio(ratio);
-      composer.setSize(width, height);
       sizeBloom();
     },
 

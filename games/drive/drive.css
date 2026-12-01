@@ -394,7 +394,8 @@ body.is-tilt .controls {
   background: linear-gradient(transparent, rgb(12 8 28 / 0.92) 30%);
 }
 
-.best-line {
+.best-line,
+.car-status {
   margin: 0;
   font-size: 0.85rem;
   font-weight: 800;
@@ -1370,7 +1371,7 @@ body[data-scenario="wasteland"] .hud-icon {
   opacity: 0.85;
 }
 
-@media (hover: hover) and (pointer: fine) {
+@media (min-width: 760px) and (hover: hover) and (pointer: fine) {
   .keys-hint {
     display: block;
   }

@@ -1,0 +1,157 @@
+import * as T from '../../vendor/three/three.min.js';
+import { localLighting } from '../../gfx/local-lighting.js';
+import { surfaceBudget } from '../../gfx/surface-budget.js';
+import { createLunarWorld } from './lunar-world.js';
+import { createRescueModels } from './rescue-models.js';
+import { followCapsule, frameTrajectory, moonX, moonY } from './flight-camera.js';
+import { lunarReflections, plume } from './capsule-light.js';
+import { rangeShadows } from './range-shadows.js';
+import { flightEffects } from './flight-effects.js';
+import { trajectoryGuide } from './trajectory-guide.js';
+import { opticalView } from './optical-view.js';
+
+function orbitRenderer(canvas, camera, budget) {
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.outputColorSpace = T.SRGBColorSpace;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.type = T.PCFShadowMap;
+  const scene = new T.Scene();
+  scene.fog = new T.Fog(0x6a7281, 95, 300);
+  lunarReflections(T, scene);
+  const prepareLighting = localLighting(T);
+  const shadows = rangeShadows(T);
+  scene.add(shadows.scenery);
+  const exhaust = plume(T, scene);
+  const models = createRescueModels(T);
+  shadows.scenery.add(models.habitat);
+  scene.add(models.pod, models.launcher, models.explorer);
+  for (const part of [models.pod, models.launcher, models.explorer]) shadows.track(part);
+  const ice = [];
+  const effects = flightEffects(T, scene);
+  let environment,
+    site,
+    width = 0,
+    height = 0,
+    previousTime = 0;
+  let lastPitch, lastCharge, lastMode, shadowFrame = 0;
+  function resize(w, h) {
+    budget.update(w, h);
+    if (w === width && h === height && renderer.getPixelRatio() === budget.ratio) return;
+    width = w;
+    height = h;
+    renderer.setPixelRatio(budget.ratio);
+    renderer.setSize(w, h, false);
+  }
+  function changeRange(s) {
+    environment?.dispose();
+    site = s.site;
+    lastMode = null;
+    environment = createLunarWorld(T, shadows.scenery, s.chapter, moonX(site.gate.x) + 17);
+    shadows.setSun(environment.sunlight);
+    models.setPayload?.(s.chapter);
+    models.habitat.position.set(moonX(site.gate.x), 0, 0);
+    models.launcher.position.set(11.6, 0, 0);
+    while (ice.length < s.blocks.length) {
+      const block = models.makeIce();
+      scene.add(block);
+      shadows.track(block);
+      ice.push(block);
+    }
+    prepareLighting(scene);
+  }
+  return (s, subject) => {
+    resize(canvas.clientWidth, canvas.clientHeight);
+    if (site !== s.site) changeRange(s);
+    models.pod.position.copy(subject);
+    models.pod.rotation.set(0, 0, s.pitch);
+    models.explorer.position.set(moonX(site.friend.x), moonY(site.friend.y), 0);
+    models.explorer.visible = !s.aboard;
+    models.update(s.time, s.mode, s.charge);
+    ice.forEach((mesh, i) => {
+      const b = s.blocks[i];
+      mesh.visible = Boolean(b);
+      if (!b) return;
+      mesh.position.set(moonX(b.x), moonY(b.y), b.loose ? Math.sin(b.a) * 0.65 : 0);
+      mesh.rotation.set(b.a * 0.35, b.a * 0.5, b.a);
+    });
+    const elapsed = Math.max(0, Math.min(0.08, s.time - previousTime));
+    previousTime = s.time;
+    environment.update(s.time);
+    effects(s, subject, camera, elapsed);
+    exhaust(s, subject);
+    // Camera motion and blinking lamps do not move a shadow. Reuse the
+    // complete solar depth map while the launcher and ice remain still.
+    const aiming = s.mode === 'aim' && (s.pitch !== lastPitch || s.charge !== lastCharge);
+    const changed = s.mode !== lastMode || aiming;
+    const moving = s.mode === 'flight' || s.blocks.some((piece) => piece.loose);
+    const observe = changed || (moving && shadowFrame % (1 + budget.level) === 0);
+    renderer.shadowMap.needsUpdate = observe && shadows.update(s.charge !== lastCharge ? models.launcher : null);
+    lastPitch = s.pitch;
+    lastCharge = s.charge;
+    lastMode = s.mode;
+    shadowFrame++;
+    renderer.render(scene, camera);
+  };
+}
+
+export function missionView(canvas) {
+  const budget = surfaceBudget();
+  const camera = new T.PerspectiveCamera(54, 1, 0.08, 1400);
+  const subject = new T.Vector3();
+  const overview = camera.clone(),
+    start = new T.Vector3();
+  const guide = trajectoryGuide(canvas.parentElement);
+  let previousArc, previousAspect;
+  let render;
+  const fallback = () => {
+    if (canvas.nextElementSibling?.classList.contains('optical-view')) return;
+    const backup = document.createElement('canvas');
+    backup.className = 'view optical-view';
+    backup.setAttribute('aria-hidden', 'true');
+    backup.style.pointerEvents = 'none';
+    canvas.after(backup);
+    render = opticalView(T, backup, camera, budget);
+  };
+  try {
+    render = orbitRenderer(canvas, camera, budget);
+  } catch (error) {
+    console.warn('Lunar flight is using software rendering.', error);
+    fallback();
+  }
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    fallback();
+  });
+  function draw(s) {
+    const point = s.position;
+    subject.set(moonX(point.x), moonY(point.y), 0);
+    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+    if (previousArc !== s.arc || previousAspect !== aspect) {
+      frameTrajectory(overview, s.site, s.arc, aspect);
+      previousArc = s.arc;
+      previousAspect = aspect;
+    }
+    if (s.mode === 'aim') camera.copy(overview);
+    else {
+      followCapsule(camera, subject, s, aspect);
+      const blend = 1 - T.MathUtils.smoothstep(s.flightTime, 0, 0.82);
+      if (blend > 0) {
+        start.copy(overview.position).add(subject);
+        start.x -= moonX(s.arc[0].x);
+        start.y -= moonY(s.arc[0].y);
+        camera.position.lerp(start, blend);
+        camera.quaternion.slerp(overview.quaternion, blend);
+        camera.fov = T.MathUtils.lerp(camera.fov, overview.fov, blend);
+        camera.updateProjectionMatrix();
+      }
+    }
+    camera.updateMatrixWorld();
+    render(s, subject);
+    guide(s, camera);
+  }
+  draw.resetTiming = budget.reset;
+  return draw;
+}

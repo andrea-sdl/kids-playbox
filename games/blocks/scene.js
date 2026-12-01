@@ -10,6 +10,7 @@ import { GRID, footprint, sunForHour } from './world.js';
 import { CELL_HEIGHT, geometryFor } from './shapes.js';
 import { createPipeline } from '../../gfx/post.js';
 import { normalMapFrom } from '../../gfx/surface.js';
+import { surfaceBudget } from '../../gfx/surface-budget.js';
 
 const HALF = GRID / 2;
 
@@ -88,11 +89,16 @@ function mix(a, b, t) {
 
 export function createScene(container, { onReady } = {}) {
   // Phones get the short version of the finishing pass, and smaller shadows.
-  const phone = Math.min(window.screen.width, window.screen.height) < 700 || window.matchMedia('(pointer: coarse)').matches;
+  const budget = surfaceBudget({ maxDpr: 2 });
+  const phone = budget.mobile;
+  budget.update(container.clientWidth, container.clientHeight);
+  budget.reset();
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(budget.ratio);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   container.append(renderer.domElement);
@@ -166,7 +172,7 @@ export function createScene(container, { onReady } = {}) {
 
   // The sky also lights the blocks and shows in their shine. It is redrawn
   // into a small all-around picture a moment after the time changes.
-  const pmrem = new THREE.PMREMGenerator(renderer);
+  let pmrem;
   const skyScene = new THREE.Scene();
   const skyCopy = new THREE.Mesh(sky.geometry, sky.material);
   skyCopy.scale.setScalar(100);
@@ -175,10 +181,11 @@ export function createScene(container, { onReady } = {}) {
   let environmentTimer = null;
 
   function updateEnvironment() {
-    const next = pmrem.fromScene(skyScene, 0.03, 0.1, 200).texture;
+    pmrem ??= new THREE.PMREMGenerator(renderer);
+    const next = pmrem.fromScene(skyScene, 0.03, 0.1, 200);
     environment?.dispose();
     environment = next;
-    scene.environment = environment;
+    scene.environment = environment.texture;
     requestRender();
   }
 
@@ -204,19 +211,23 @@ export function createScene(container, { onReady } = {}) {
   /* ---------- Ground: a studded baseplate on a big lawn ---------- */
 
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const grass = new THREE.CanvasTexture(grassPicture());
-  grass.colorSpace = THREE.SRGBColorSpace;
-  const grassBumps = normalMapFrom(grass.image, { strength: 3 });
-  [grass, grassBumps].forEach((texture) => {
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(110, 110);
-    texture.anisotropy = anisotropy;
-  });
-  const lawn = new THREE.Mesh(
-    new THREE.CircleGeometry(400, 64),
-    new THREE.MeshStandardMaterial({ map: grass, normalMap: grassBumps, roughness: 1, envMapIntensity: 0.4 }),
-  );
+  const lawnMaterial = new THREE.MeshStandardMaterial({ color: '#69a94a', roughness: 1, envMapIntensity: 0.4 });
+  const lawn = new THREE.Mesh(new THREE.CircleGeometry(400, 64), lawnMaterial);
+  function finishGrass() {
+    const grass = new THREE.CanvasTexture(grassPicture());
+    grass.colorSpace = THREE.SRGBColorSpace;
+    const bumps = normalMapFrom(grass.image, { strength: 3 });
+    for (const texture of [grass, bumps]) {
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.repeat.set(110, 110);
+      texture.anisotropy = anisotropy;
+    }
+    lawnMaterial.color.set('#ffffff');
+    lawnMaterial.map = grass;
+    lawnMaterial.normalMap = bumps;
+    lawnMaterial.needsUpdate = true;
+    requestRender();
+  }
   lawn.rotation.x = -Math.PI / 2;
   lawn.position.y = -0.21;
   lawn.receiveShadow = true;
@@ -371,6 +382,7 @@ export function createScene(container, { onReady } = {}) {
     placeMesh(mesh, block);
     blockGroup.add(mesh);
     meshes.set(id, mesh);
+    renderer.shadowMap.needsUpdate = true;
     if (animate) {
       animations.push({ mesh, start: performance.now(), y: mesh.position.y });
     }
@@ -384,6 +396,7 @@ export function createScene(container, { onReady } = {}) {
     }
     blockGroup.remove(mesh);
     meshes.delete(id);
+    renderer.shadowMap.needsUpdate = true;
     requestRender();
   }
 
@@ -393,6 +406,7 @@ export function createScene(container, { onReady } = {}) {
       return;
     }
     mesh.geometry = geometryFor(block.shape, !block.texture);
+    renderer.shadowMap.needsUpdate = true;
     mesh.material = materialFor(block.color, block.texture);
     requestRender();
   }
@@ -400,11 +414,13 @@ export function createScene(container, { onReady } = {}) {
   function clearBlocks() {
     blockGroup.clear();
     meshes.clear();
+    renderer.shadowMap.needsUpdate = true;
     requestRender();
   }
 
   // Blocks drop in with a little bounce.
   function runAnimations(now) {
+    if (animations.length) renderer.shadowMap.needsUpdate = true;
     for (let i = animations.length - 1; i >= 0; i -= 1) {
       const animation = animations[i];
       const t = Math.min(1, (now - animation.start) / 280);
@@ -521,6 +537,7 @@ export function createScene(container, { onReady } = {}) {
     // Low sun is warm and orange; high sun is white.
     sun.color.copy(warm).lerp(white, Math.min(1, Math.max(0, elevation / 35)));
     sun.castShadow = elevation > 0;
+    renderer.shadowMap.needsUpdate = true;
 
     moon.position.copy(sunDirection).multiplyScalar(-60);
     moon.intensity = 1.4 * (1 - daylight);
@@ -580,6 +597,9 @@ export function createScene(container, { onReady } = {}) {
   /* ---------- Render loop ---------- */
 
   let needsRender = true;
+  let resolveFirst, rejectFirst;
+  const firstFrame = new Promise((resolve, reject) => { resolveFirst = resolve; rejectFirst = reject; });
+  let activeLevel = -1;
 
   function requestRender() {
     needsRender = true;
@@ -600,18 +620,47 @@ export function createScene(container, { onReady } = {}) {
 
   function loop(now) {
     requestAnimationFrame(loop);
+    if (document.hidden) return;
     const moved = controls.update();
     if (animations.length > 0) {
       runAnimations(now);
       needsRender = true;
     }
     if (!needsRender && !moved) {
+      budget.skip();
       return;
     }
     needsRender = false;
     // The same film grain every time: the picture only changes when the
     // scene does.
-    pipeline.render(0);
+    budget.update(container.clientWidth, container.clientHeight, now);
+    if (renderer.getPixelRatio() !== budget.ratio) {
+      renderer.setPixelRatio(budget.ratio);
+      pipeline.setPixelRatio(budget.ratio);
+    }
+    if (budget.level !== activeLevel) {
+      activeLevel = budget.level;
+      let samples = 4;
+      if (phone || activeLevel === 1) samples = 2;
+      if (activeLevel >= 2) samples = 0;
+      pipeline.setSamples(Math.min(samples, renderer.capabilities.maxSamples));
+      pipeline.setLensDetail(activeLevel < 2);
+      pipeline.setBloomEnabled(activeLevel < 2);
+    }
+    if (!resolveFirst) { pipeline.render(0); return; }
+    try {
+      pipeline.render(0);
+      resolveFirst();
+      resolveFirst = null;
+      if (onReady) onReady();
+      // Let the interactive first frame paint before generating 9,000
+      // blades and their full normal map.
+      if (window.requestIdleCallback) requestIdleCallback(finishGrass, { timeout: 500 });
+      else setTimeout(finishGrass, 0);
+    } catch (error) {
+      rejectFirst(error);
+      resolveFirst = null;
+    }
   }
 
   resize();
@@ -620,12 +669,10 @@ export function createScene(container, { onReady } = {}) {
     zoomBy(1.6);
   }
   requestAnimationFrame(loop);
-  if (onReady) {
-    onReady();
-  }
 
   return {
     canvas: renderer.domElement,
+    firstFrame,
     addBlock,
     removeBlock,
     updateBlock,

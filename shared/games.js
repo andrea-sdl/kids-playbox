@@ -92,6 +92,22 @@ export const GAMES = [
       </svg>`,
   },
   {
+    id: 'sock', path: 'games/sock/', color: '#8d3936',
+    icon: '<span class="painted-cover" aria-hidden="true">🧦<img loading="lazy" decoding="async" src="games/sock/cover.webp" alt=""></span>',
+  },
+  {
+    id: 'moth', path: 'games/moth/', color: '#525399',
+    icon: '<span class="painted-cover" aria-hidden="true">🌙<img loading="lazy" decoding="async" src="games/moth/cover.webp" alt=""></span>',
+  },
+  {
+    id: 'puddle', path: 'games/puddle/', color: '#a43832',
+    icon: '<span class="painted-cover" aria-hidden="true">🥁<img loading="lazy" decoding="async" src="games/puddle/cover.webp" alt=""></span>',
+  },
+  {
+    id: 'moonboot', path: 'games/moonboot/', color: '#345b8b',
+    icon: '<span class="painted-cover" aria-hidden="true">🚀<img loading="lazy" decoding="async" src="games/moonboot/cover.webp" alt=""></span>',
+  },
+  {
     id: 'forest',
     path: 'games/forest/',
     color: '#374d38',

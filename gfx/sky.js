@@ -140,7 +140,9 @@ export function createSky(radius, { detail = true } = {}) {
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 24), material);
   mesh.frustumCulled = false;
-  mesh.renderOrder = -1;
+  // Its vertices lie at the far depth plane. Draw the sky after solid
+  // objects so the depth buffer rejects hidden cloud and star pixels.
+  mesh.renderOrder = 100;
   const uniforms = material.uniforms;
 
   return {

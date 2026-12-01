@@ -22,14 +22,26 @@ async function withStore(mode, work) {
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(STORE, mode);
     const result = work(transaction.objectStore(STORE));
-    transaction.oncomplete = () => resolve(result.result ?? result);
-    transaction.onerror = () => reject(transaction.error);
+    transaction.oncomplete = () => {
+      db.close();
+      resolve(result.result);
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error);
+    };
   });
 }
 
 // Newest first: [{ id, blob, created }]
-export async function listPhotos() {
+export async function listPhotos(coverOnly = false) {
   try {
+    if (coverOnly) {
+      // Photo keys start with their creation timestamp. The last key supplies
+      // the setup thumbnail without copying the entire album out of IndexedDB.
+      const newest = await withStore('readonly', (store) => store.openCursor(null, 'prev'));
+      return newest ? [newest.value] : [];
+    }
     const photos = await withStore('readonly', (store) => store.getAll());
     return photos.sort((a, b) => b.created - a.created);
   } catch {

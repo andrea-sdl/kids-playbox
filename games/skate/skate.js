@@ -1,3 +1,4 @@
+import { firstGameFrame, loadedStep, trackLoad } from '../../shared/game-loader.js';
 import { registerServiceWorker, setupFavoriteButton, setupFullscreen, setupLanguage, STAR_SVG } from '../../shared/chrome.js';
 import { getLanguage, t } from '../../shared/i18n.js';
 import './strings.js';
@@ -20,9 +21,10 @@ import {
   presetLook,
   starsFor,
 } from './world.js';
-import { MAX_SPEED, START_SPEED, createRider, placeAtStart, startBail, stepRider } from './physics.js';
+import { GRAVITY, MAX_SPEED, START_SPEED, createRider, placeAtStart, startBail, stepRider } from './physics.js';
 import { createTricks, praise } from './tricks.js';
-import { buildRider } from './rider.js';
+import { loadHair } from './hair.js';
+import { buildRider, loadRiderHead } from './rider.js';
 import { createScene } from './scene.js';
 import { createSounds } from './sound.js';
 import { createMusic } from './music.js';
@@ -105,6 +107,7 @@ const sounds = createSounds();
 const music = createMusic();
 let heardTap = false;
 const view = createScene(els.holder);
+loadedStep('renderer');
 const numbers = new Intl.NumberFormat(getLanguage());
 
 /* ---------- State ---------- */
@@ -141,11 +144,16 @@ function setRider() {
 }
 
 async function loadScenario() {
+  els.go.disabled = true;
   els.loading.hidden = false;
   document.body.dataset.scenario = save.scenario;
   // Let the "Building…" note show before the work starts.
-  await new Promise((resolve) => { setTimeout(resolve, 30); });
-  const built = await view.setScenario(save.scenario, word());
+  await firstGameFrame();
+  const [built] = await Promise.all([
+    trackLoad('scene', view.setScenario(save.scenario, word())),
+    trackLoad('head', loadRiderHead()),
+    trackLoad('hair', loadHair()),
+  ]);
   // Another hill was picked meanwhile: that load takes over.
   if (!built) {
     return;
@@ -158,6 +166,7 @@ async function loadScenario() {
   look.camYaw = rider.heading;
   updateMusic();
   els.loading.hidden = true;
+  els.go.disabled = false;
 }
 
 /* ---------- Riding ---------- */
@@ -335,15 +344,46 @@ function wrap(angle) {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
+// Look along the flight path. A ramp or a downhill landing can meet the
+// wheels much sooner or later than the pavement directly under the board.
+function timeToLanding() {
+  const step = 0.075;
+  let clearance = Math.max(0, rider.y - hill.height(rider.x, rider.z));
+  for (let i = 1; i <= 6; i += 1) {
+    const t = i * step;
+    const height = rider.y + rider.vy * t - 0.5 * GRAVITY * t * t;
+    const surface = hill.height(rider.x + rider.vx * t, rider.z + rider.vz * t);
+    const gap = height - surface;
+    if (gap <= 0) {
+      const fraction = clearance / Math.max(0.001, clearance - gap);
+      return t - step + step * fraction;
+    }
+    clearance = gap;
+  }
+  return Infinity;
+}
+
 function syncModel(dt) {
   if (!model || !rider) {
     return;
   }
   const { heading } = rider;
+  let groundLoad = 0;
+  let approachRise = 0;
   model.group.position.set(rider.x, rider.y, rider.z);
   // Stand on the slope on the ground; upright in the air and on rails.
   if (rider.mode === 'ground' || rider.mode === 'bail') {
-    const { gx, gz } = hill.surface(rider.x, rider.z);
+    const { gx, gz, h } = hill.surface(rider.x, rider.z);
+    if (mode === 'riding' && rider.mode === 'ground') {
+      // Vertical acceleration through the trough ahead, in units of gravity.
+      const dx = Math.sin(heading) * 2, dz = Math.cos(heading) * 2;
+      const bend = hill.height(rider.x + dx, rider.z + dz) + hill.height(rider.x - dx, rider.z - dz) - 2 * h;
+      groundLoad = THREE.MathUtils.clamp(bend * rider.speed * rider.speed / (4 * 9.81), -0.7, 1);
+      const ahead = Math.min(4, rider.speed * 0.17);
+      const ramp = hill.height(rider.x + dx * ahead, rider.z + dz * ahead);
+      const plane = h + (gx * dx + gz * dz) * ahead;
+      approachRise = THREE.MathUtils.smoothstep(ramp - plane, 0.18, 0.95);
+    }
     up.set(-gx, 1, -gz).normalize();
   } else {
     up.set(0, 1, 0);
@@ -381,6 +421,7 @@ function syncModel(dt) {
   if (rider.mode === 'bail') {
     state = 'bail';
   }
+  const downhillGaze = wrap(hill.direction(rider.z + rider.speed * 0.55) - heading);
   model.update(dt, {
     state,
     steer: mode === 'riding' ? steerInput() : 0,
@@ -388,12 +429,16 @@ function syncModel(dt) {
     flip: tricks.flip,
     grab: tricks.grab,
     side: rider.mode === 'grind' && rider.grind?.side,
+    groundLoad, approachRise,
+    downhillGaze: THREE.MathUtils.clamp(downhillGaze, -0.62, 0.62),
+    landingIn: state === 'air' && save.board === 'skate' ? timeToLanding() : Infinity,
+    waitingToLaunch: mode === 'countdown', inShowroom: mode === 'shop',
     land: look.land,
     bail,
     speed: mode === 'shop' ? 0 : rider.speed,
     time: clock,
   });
-  view.follow(rider.x, rider.y, rider.z);
+  view.follow(rider.x, rider.y, rider.z, rider.heading, model.length);
 }
 
 function spray(dt) {
@@ -412,6 +457,7 @@ function spray(dt) {
 
 const cameraTarget = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
+const lastCameraAnchor = new THREE.Vector3();
 
 function portrait() {
   return Math.min(1, Math.max(0, (1 - view.camera.aspect) / 0.55));
@@ -433,13 +479,23 @@ function chaseCamera(dt, snap = false) {
   }
   const tall = portrait();
   const fast = Math.min(1, rider.speed / 20);
-  const distance = 5 + tall * 2.4 + fast * 1;
+  const distance = 3.05 + tall * 2.05 + fast * 0.49;
   const back = { x: Math.sin(look.camYaw), z: Math.cos(look.camYaw) };
-  cameraTarget.set(rider.x - back.x * distance, 0, rider.z - back.z * distance);
+  const shoulder = 0.50 * (1 - tall * 0.6);
+  cameraTarget.set(rider.x - back.x * distance + back.z * shoulder, 0, rider.z - back.z * distance - back.x * shoulder);
   // Height is measured from the ground under the camera, so jumps rise
   // and fall in the picture.
   const under = hill.height(cameraTarget.x, cameraTarget.z);
-  cameraTarget.y = Math.max(under + 2.3 + tall * 1.3, rider.y + 1.5);
+  cameraTarget.y = Math.max(under + 1.43 + tall * 0.95, rider.y + 1.35);
+  // Carry the rig with the moving board. Damping world position alone
+  // adds several metres of follow distance at downhill speed.
+  const groundY = hill.base(rider.z);
+  if (!snap) {
+    view.camera.position.x += (rider.x - lastCameraAnchor.x) * 0.62;
+    view.camera.position.z += (rider.z - lastCameraAnchor.z) * 0.76;
+    view.camera.position.y += (groundY - lastCameraAnchor.y) * 0.68;
+  }
+  lastCameraAnchor.set(rider.x, groundY, rider.z);
   const follow = snap ? 1 : 1 - Math.exp(-dt * 10);
   view.camera.position.lerp(cameraTarget, follow);
   if (look.shake > 0) {
@@ -452,8 +508,12 @@ function chaseCamera(dt, snap = false) {
   // Look a little above the slope, so the hill falls away below and the
   // sea and sky fill the top of the picture.
   lookTarget.y = Math.min(lookTarget.y, rider.y + 1.2) + 1.5;
+  if (rider.mode === 'air') {
+    const clearance = Math.max(0, rider.y - hill.height(rider.x, rider.z));
+    lookTarget.y += Math.min(3.2, clearance * 0.56);
+  }
   view.camera.lookAt(lookTarget);
-  const fov = 58 + fast * 9 + tall * 16;
+  const fov = 57 + fast * 7 + tall * 13;
   view.camera.fov += (fov - view.camera.fov) * Math.min(1, dt * 3);
   view.camera.updateProjectionMatrix();
 }
@@ -462,12 +522,15 @@ function chaseCamera(dt, snap = false) {
 // on wide screens, or above it on phones.
 function showroomCamera(time) {
   const tall = portrait();
-  const angle = rider.heading + Math.PI * 0.5 + Math.sin(time * 0.35) * 0.9;
-  const radius = 4.2 + tall * 1.8;
+  const angle = rider.heading + 0.43 + Math.sin(time * 0.24) * 0.74;
+  const radius = 3.25 + tall * 2.7 + (save.board === 'bike' ? 0.36 : 0);
   view.camera.position.set(rider.x + Math.sin(angle) * radius, rider.y + 1.5 + tall * 0.6, rider.z + Math.cos(angle) * radius);
   lookTarget.set(rider.x, rider.y + 0.95, rider.z);
   view.camera.lookAt(lookTarget);
-  view.camera.fov = 45 + tall * 14;
+  view.camera.fov = 43 + tall * 15;
+  view.shopFill.position.copy(view.camera.position);
+  view.shopFill.position.x += 0.85;
+  view.shopFill.position.y += 0.65;
   const holder = els.holder.getBoundingClientRect();
   const panel = els.shop.getBoundingClientRect();
   let shiftX = 0;
@@ -568,6 +631,8 @@ function renderHud() {
 /* ---------- Game flow ---------- */
 
 function setMode(next) {
+  view.resetFrameTiming();
+  view.shopFill.intensity = next === 'shop' ? 12 : 0;
   mode = next;
   if (next !== 'shop') {
     view.camera.clearViewOffset();
@@ -588,6 +653,7 @@ function setMode(next) {
 }
 
 function resetRun() {
+  view.startRide();
   tricks = createTricks(save.board);
   placeAtStart(rider, hill);
   look.camYaw = rider.heading;
@@ -614,6 +680,7 @@ async function startRun() {
   }
   resetRun();
   setMode('countdown');
+  els.view.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   syncModel(0);
   chaseCamera(0, true);
   let count = 3;
@@ -631,7 +698,8 @@ async function startRun() {
     clearInterval(countdownTimer);
     els.countdown.textContent = t('skate.countGo');
     sounds.count(true);
-    rider.speed = START_SPEED;
+    // The planted rear foot launches the skateboard from rest.
+    if (save.board !== 'skate') rider.speed = START_SPEED;
     setMode('riding');
     // However the phone is held now counts as straight ahead.
     tilt.recenter();
@@ -720,14 +788,17 @@ function toShop() {
 
 let last = performance.now();
 let clock = 0;
+let renderedLastFrame = false;
 
 function loop(now) {
   const elapsed = now - last;
   const dt = Math.min(0.05, elapsed / 1000);
   last = now;
-  step(dt);
-  if (mode !== 'paused' && document.visibilityState === 'visible') {
-    view.adapt(elapsed);
+  const visible = document.visibilityState === 'visible';
+  if (visible && renderedLastFrame && mode !== 'paused') view.adapt(elapsed);
+  renderedLastFrame = visible && step(dt) === true;
+  if (!renderedLastFrame) {
+    view.resetFrameTiming();
   }
   requestAnimationFrame(loop);
 }
@@ -764,6 +835,7 @@ function step(dt) {
   if (mode !== 'paused') {
     view.animate(dt, clock, view.camera.position);
     view.render();
+    return true;
   }
 }
 
@@ -862,6 +934,8 @@ els.changeButtons.forEach((button) => button.addEventListener('click', toShop));
 els.go.addEventListener('click', startRun);
 
 document.addEventListener('visibilitychange', () => {
+  renderedLastFrame = false;
+  view.resetFrameTiming();
   if (document.visibilityState === 'hidden') {
     pause();
   }
@@ -986,7 +1060,7 @@ function renderShop() {
     async (value) => {
       save.scenario = value;
       store();
-      renderShop();
+      showCourseBest();
       await loadScenario();
       syncModel(0);
     },
@@ -1029,6 +1103,10 @@ function renderShop() {
     },
   )));
   els.modeBlurb.textContent = t(`skate.modeBlurb.${save.mode}`);
+  showCourseBest();
+}
+
+function showCourseBest() {
   const best = save.best[save.scenario];
   els.bestLine.textContent = best ? t('skate.best', { score: numbers.format(best) }) : t('skate.noBest');
 }
@@ -1168,7 +1246,7 @@ renderMusic();
 renderShop();
 setMode('shop');
 resize();
-loadScenario().then(() => {
+export const ready = loadScenario().then(() => {
   setRider();
-  requestAnimationFrame(loop);
+  return firstGameFrame(loop);
 });

@@ -65,6 +65,19 @@ export const SONGS = {
     arpSound: 'twang',
     pad: false,
   },
+  // A syncopated wooden-key melody for the spring shopping street.
+  japan: {
+    bpm: 118,
+    chords: [[62, 'major'], [59, 'minor'], [67, 'major'], [69, 'major']],
+    kick: 'x.....x.x....x..',
+    snare: '....x.......x...',
+    hat: '..x...x...x.x.x.',
+    tom: '.........x....x.',
+    bass: '0...7..c0..7....',
+    arp: '2.30..2.0..132..',
+    arpSound: 'marimba',
+    pad: true,
+  },
 };
 
 const THIRDS = { minor: 3, major: 4 };

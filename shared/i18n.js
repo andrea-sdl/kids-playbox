@@ -154,6 +154,13 @@ addStrings({
     'common.soundOn': 'Sound is on. Turn sound off',
     'common.soundOff': 'Sound is off. Turn sound on',
     'common.sound': 'Sound',
+    'load.title': 'Loading game',
+    'load.opening': 'Opening game files…',
+    'load.preparing': 'Preparing the first screen…',
+    'load.ready': 'Ready to play.',
+    'load.failed': 'The game could not start. Try loading it again.',
+    'load.offline': 'Some game files are missing on this device. Connect to the internet and try again.',
+    'load.retry': 'Try again',
     'common.needsWebgl': 'This game needs WebGL (3D graphics), and it is switched off in this browser. Turn it on in the browser’s settings, or try another browser.',
     'common.clear': 'Clear',
     'common.tapAgain': 'Tap again to clear',
@@ -208,6 +215,13 @@ addStrings({
     'common.soundOn': 'Suoni attivi. Spegni i suoni',
     'common.soundOff': 'Suoni spenti. Accendi i suoni',
     'common.sound': 'Suoni',
+    'load.title': 'Caricamento del gioco',
+    'load.opening': 'Apertura dei file di gioco…',
+    'load.preparing': 'Preparazione della schermata iniziale…',
+    'load.ready': 'Il gioco è pronto.',
+    'load.failed': 'Impossibile avviare il gioco. Prova a caricarlo di nuovo.',
+    'load.offline': 'Su questo dispositivo mancano alcuni file del gioco. Connettiti a Internet e riprova.',
+    'load.retry': 'Riprova',
     'common.needsWebgl': 'Questo gioco ha bisogno di WebGL (grafica 3D), che in questo browser è disattivato. Attivalo nelle impostazioni del browser, oppure prova un altro browser.',
     'common.clear': 'Cancella',
     'common.tapAgain': 'Tocca ancora per cancellare',
@@ -262,6 +276,13 @@ addStrings({
     'common.soundOn': 'Sonido activado. Quitar el sonido',
     'common.soundOff': 'Sonido desactivado. Poner el sonido',
     'common.sound': 'Sonido',
+    'load.title': 'Cargando el juego',
+    'load.opening': 'Abriendo los archivos del juego…',
+    'load.preparing': 'Preparando la pantalla inicial…',
+    'load.ready': 'El juego está listo.',
+    'load.failed': 'No se pudo iniciar el juego. Intenta cargarlo de nuevo.',
+    'load.offline': 'Faltan archivos del juego en este dispositivo. Conéctate a internet y vuelve a intentarlo.',
+    'load.retry': 'Volver a intentar',
     'common.needsWebgl': 'Este juego necesita WebGL (gráficos 3D), y en este navegador está desactivado. Actívalo en los ajustes del navegador o prueba otro navegador.',
     'common.clear': 'Borrar',
     'common.tapAgain': 'Toca otra vez para borrar',
@@ -316,6 +337,13 @@ addStrings({
     'common.soundOn': 'Som ligado. Desligar o som',
     'common.soundOff': 'Som desligado. Ligar o som',
     'common.sound': 'Som',
+    'load.title': 'Carregando o jogo',
+    'load.opening': 'Abrindo os arquivos do jogo…',
+    'load.preparing': 'Preparando a tela inicial…',
+    'load.ready': 'O jogo está pronto.',
+    'load.failed': 'Não foi possível iniciar o jogo. Tente carregar novamente.',
+    'load.offline': 'Faltam arquivos do jogo neste dispositivo. Conecte-se à internet e tente novamente.',
+    'load.retry': 'Tentar novamente',
     'common.needsWebgl': 'Este jogo precisa do WebGL (gráficos 3D), que está desativado neste navegador. Ative-o nas configurações do navegador ou tente outro navegador.',
     'common.clear': 'Limpar',
     'common.tapAgain': 'Toque de novo para limpar',
@@ -370,6 +398,13 @@ addStrings({
     'common.soundOn': 'Ton ist an. Ton ausschalten',
     'common.soundOff': 'Ton ist aus. Ton einschalten',
     'common.sound': 'Ton',
+    'load.title': 'Spiel wird geladen',
+    'load.opening': 'Spieldateien werden geöffnet…',
+    'load.preparing': 'Startbildschirm wird vorbereitet…',
+    'load.ready': 'Das Spiel ist bereit.',
+    'load.failed': 'Das Spiel konnte nicht starten. Versuche, es erneut zu laden.',
+    'load.offline': 'Auf diesem Gerät fehlen Spieldateien. Stelle eine Internetverbindung her und versuche es erneut.',
+    'load.retry': 'Erneut versuchen',
     'common.needsWebgl': 'Dieses Spiel braucht WebGL (3D-Grafik), und das ist in diesem Browser ausgeschaltet. Schalte es in den Browser-Einstellungen ein oder probier einen anderen Browser.',
     'common.clear': 'Löschen',
     'common.tapAgain': 'Nochmal tippen zum Löschen',
@@ -511,4 +546,46 @@ addStrings({
 // For tests: every language's texts, merged.
 export function allStrings() {
   return dictionaries;
+}
+
+// Related home-card texts, in LANGUAGES order.
+const illustratedCards = {
+  sock: [
+    ["The Lost Sock Bureau", "Explore a hand-inked comic village and inspect illustrated clues to solve three lost-property cases.", "Cases solved"],
+    ["L’ufficio dei calzini smarriti", "Esplora un villaggio a fumetti e osserva gli indizi illustrati per risolvere tre casi di oggetti smarriti.", "Casi risolti"],
+    ["La oficina de calcetines perdidos", "Explora una aldea de cómic y examina pistas ilustradas para resolver tres casos de objetos perdidos.", "Casos resueltos"],
+    ["A agência das meias perdidas", "Explore uma vila de quadrinhos e examine pistas ilustradas para resolver três casos de objetos perdidos.", "Casos resolvidos"],
+    ["Das Fundsachenbüro für Socken", "Erkunde ein gezeichnetes Comicdorf und untersuche Hinweise, um drei Fundsachenfälle zu lösen.", "Gelöste Fälle"],
+  ],
+  moth: [
+    ["Moth to the Moon", "Gather drifting lights in a moonlit city where windows and lanterns shimmer on the wet streets.", "Lights"],
+    ["Una falena sulla Luna", "Raccogli le luci sospese tra i riflessi delle finestre e delle lanterne sulle strade bagnate.", "Luci"],
+    ["Polilla a la Luna", "Recoge luces flotantes entre los reflejos de ventanas y faroles en las calles mojadas.", "Luces"],
+    ["Mariposa até a Lua", "Colete luzes flutuantes entre os reflexos de janelas e lampiões nas ruas molhadas.", "Luzes"],
+    ["Motte im Mondlicht", "Sammle schwebende Lichter, während sich Fenster und Laternen auf den nassen Straßen spiegeln.", "Lichter"],
+  ],
+  puddle: [
+    ["Puddle Jump Band", "Leap through three gothic comic scenes, collect notes and ring the castle bells.", "Towers"],
+    ["La banda delle pozzanghere", "Salta tra le pagine di un fumetto gotico, raccogli le note e suona le campane del castello.", "Torri"],
+    ["La banda de los charcos", "Salta por tres escenarios de cómic gótico, recoge notas y toca las campanas del castillo.", "Torres"],
+    ["A banda das poças", "Salte por três cenários de quadrinhos góticos, colete notas e toque os sinos do castelo.", "Torres"],
+    ["Die Pfützenband", "Spring durch drei gotische Comicszenen, sammle Noten und läute die Burgglocken.", "Türme"],
+  ],
+  moonboot: [
+    ["Moonboot Rescue", "Launch a rescue craft over a 3D lunar range and follow it all the way to touchdown.", "Rescue"],
+    ["Soccorso lunare", "Lancia una capsula di soccorso sul suolo lunare in 3D e seguila fino all’atterraggio.", "Salvataggio"],
+    ["Rescate lunar", "Lanza una nave de rescate sobre un paisaje lunar en 3D y síguela hasta el aterrizaje.", "Rescate"],
+    ["Resgate lunar", "Lance uma nave de resgate sobre um terreno lunar em 3D e acompanhe o voo até o pouso.", "Resgate"],
+    ["Rettung im All", "Schleudere ein Rettungsschiff über eine 3D-Mondlandschaft und folge ihm bis zur Landung.", "Rettung"],
+  ],
+};
+for (const [id, translations] of Object.entries(illustratedCards)) {
+  LANGUAGES.forEach(({ code }, index) => {
+    const [title, blurb, result] = translations[index];
+    addStrings({ [code]: {
+      [`game.${id}.title`]: title,
+      [`game.${id}.blurb`]: blurb,
+      [`progress.${id}`]: result + ' · {n}',
+    } });
+  });
 }

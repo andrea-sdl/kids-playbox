@@ -14,10 +14,26 @@
   <meta name="apple-mobile-web-app-title" content="Playbox">
   <link rel="stylesheet" href="../../shared/base.css">
   <link rel="stylesheet" href="drive.css">
-  <script type="module" src="boot.js"></script>
+  <link rel="modulepreload" href="boot.js">
+  <link rel="stylesheet" href="../../shared/game-loader.css">
+  <script type="module">import(document.querySelector('[data-game-entry]').dataset.gameEntry).catch(() => {});</script>
+  <script type="module" src="../../shared/game-loader.js" data-game-entry="./boot.js" data-load-steps="renderer scene car"
+    onerror="document.documentElement.dataset.gameReady='error'; document.querySelector('.game-load-retry')?.focus()"></script>
 </head>
 <body class="is-garage">
-  <header class="topbar">
+  <aside id="game-load" aria-labelledby="game-load-title">
+    <div class="game-load-card">
+      <strong id="game-load-title">Loading game</strong>
+      <p id="game-load-status" role="status">Opening game files…</p>
+      <progress id="game-load-bar" aria-labelledby="game-load-title game-load-status" value="1" max="7"></progress>
+      <div class="game-load-recovery">
+        <p id="game-load-error" role="alert">The game could not start. Check your connection and try again.</p>
+        <a class="game-load-retry" href="">Try again</a>
+        <a class="game-load-home" href="../../">All games</a>
+      </div>
+    </div>
+  </aside>
+  <header data-game-content inert class="topbar">
     <a class="chunky-button icon-button" href="../../" aria-label="Back to all games" title="All games" data-i18n-attr="aria-label:common.back title:common.allGames">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </a>
@@ -34,7 +50,7 @@
     <button class="chunky-button icon-button star-button favorite-button" type="button"></button>
   </header>
 
-  <main class="raceway">
+  <main data-game-content inert class="raceway">
     <div class="view">
       <div class="canvas-holder" role="img" aria-label="Driving view" data-i18n-attr="aria-label:drive.area"></div>
       <p class="loading" data-i18n="drive.loading">Building the track…</p>
@@ -80,6 +96,7 @@
           <p class="difficulty-blurb"></p>
         </fieldset>
         <div class="garage-go">
+          <p class="car-status" role="status" hidden></p>
           <p class="best-line"></p>
           <button class="go-button" type="button"><span data-i18n="drive.go">Drive!</span></button>
         </div>
@@ -191,7 +208,7 @@
     </div>
   </main>
 
-  <footer class="site-footer">
+  <footer data-game-content inert class="site-footer">
     <p>
       <span data-i18n="common.footer">Brought to you by Andrea Grassi,</span>
       <a href="https://givemethechills.com" target="_blank" rel="noopener">Givemethechills</a>

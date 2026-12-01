@@ -279,3 +279,13 @@
 .change-type.is-fixed {
   background: #bcd6ff;
 }
+
+.painted-cover {
+  position: relative; display: grid; place-items: center;
+  width: 100%; height: 100%; border-radius: 12px; overflow: hidden;
+  font-size: 4rem;
+}
+.painted-cover img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; color: transparent;
+}

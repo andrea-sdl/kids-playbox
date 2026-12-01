@@ -1,4 +1,4 @@
-import { registerServiceWorker, setupFavoriteButton, setupFullscreen, setupLanguage, STAR_SVG } from '../../shared/chrome.js';
+import { limitedHardware, registerServiceWorker, setupFavoriteButton, setupFullscreen, setupLanguage, STAR_SVG } from '../../shared/chrome.js';
 import { t } from '../../shared/i18n.js';
 import './strings.js';
 import { readJSON, writeJSON } from '../../shared/store.js';
@@ -21,7 +21,6 @@ import {
 } from './logic.js';
 import { MASCOT_INFO } from './mascots.js';
 import { createSounds } from './sound.js';
-import { createMusic } from './music.js';
 
 const GAME_ID = 'dice';
 const STORE_KEY = 'game:dice';
@@ -59,7 +58,8 @@ const els = {
 let state = normalizeState(readJSON(STORE_KEY, null));
 let rolling = false;
 const sounds = createSounds();
-const music = createMusic();
+let music = null;
+let loadingMusic = false;
 // Browsers block audio until the first tap or key press.
 let audioAllowed = false;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -263,13 +263,12 @@ function centerOf(element) {
   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
 }
 
-function animateDie(slot, value, handPoint, delay) {
+function animateDie(slot, value, handPoint, delay, duration) {
   const mover = slot.querySelector('.die-mover');
   const cube = slot.querySelector('.cube');
   const shadow = slot.querySelector('.die-shadow');
   const from = readCubeRotation(cube);
   const to = restingRotation(value);
-  const duration = 1050;
 
   // Extra full turns make it tumble but land on the same face.
   const spinning = {
@@ -339,7 +338,7 @@ async function throwDice(values) {
   slots.forEach((slot) => {
     const cube = slot.querySelector('.cube');
     setCubeRotation(cube, { x: randomInt(360), y: randomInt(360), z: randomInt(360) });
-    slot.querySelector('.die-mover').style.opacity = '0';
+    slot.style.visibility = 'hidden';
   });
 
   els.mascot.classList.remove('is-throwing', 'is-cheering');
@@ -350,11 +349,18 @@ async function throwDice(values) {
 
   const hand = els.mascot.querySelector('.m-hand');
   const handPoint = centerOf(hand);
-  const landings = slots.map((slot, i) => {
-    slot.querySelector('.die-mover').style.opacity = '';
-    return animateDie(slot, values[i], handPoint, i * 90);
-  });
-  await Promise.all(landings);
+  // A small device still draws every throw, but only two dice need live
+  // flight, tumble and shadow layers at the same time.
+  const waveSize = limitedHardware() ? Math.min(2, slots.length) : slots.length;
+  const waves = Math.ceil(slots.length / waveSize);
+  const duration = 1050 / Math.sqrt(waves);
+  for (let first = 0; first < slots.length; first += waveSize) {
+    const landings = slots.slice(first, first + waveSize).map((slot, i) => {
+      slot.style.visibility = '';
+      return animateDie(slot, values[first + i], handPoint, i * 90, duration);
+    });
+    await Promise.all(landings);
+  }
   els.mascot.classList.remove('is-throwing');
 }
 
@@ -507,11 +513,23 @@ function syncMusic() {
   if (!audioAllowed) {
     return;
   }
-  if (state.music && document.visibilityState === 'visible') {
+  if (!state.music || document.hidden) {
+    music?.stop();
+    return;
+  }
+  if (music) {
     music.play(state.mascot);
     return;
   }
-  music.stop();
+  if (loadingMusic) return;
+  sounds.unlock();
+  loadingMusic = true;
+  import('./music.js').then(({ createMusic }) => {
+    music = createMusic();
+    syncMusic();
+  }).catch(() => {
+    loadingMusic = false;
+  });
 }
 
 function allowAudio() {
@@ -552,6 +570,12 @@ document.addEventListener('visibilitychange', syncMusic);
 
 renderPicker();
 renderMascot();
+if ('IntersectionObserver' in window) {
+  const visibility = new IntersectionObserver(([entry]) => {
+    els.mascot.classList.toggle('is-offscreen', !entry.isIntersecting);
+  });
+  visibility.observe(els.mascot);
+}
 renderCount();
 renderSound();
 renderMusic();

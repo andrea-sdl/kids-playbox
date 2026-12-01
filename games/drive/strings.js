@@ -6,6 +6,8 @@ addStrings({
   en: {
     'drive.pageTitle': 'Turbo Drive · Playbox',
     'drive.area': 'Driving view',
+    'drive.loadingCar': 'Loading {car}…',
+    'drive.carFailed': 'Could not load {car}. Select it again to retry.',
     'drive.loading': 'Building the track…',
     'drive.where': 'Where to?',
     'drive.scenario.city': 'Neon City',
@@ -141,6 +143,8 @@ addStrings({
   it: {
     'drive.pageTitle': 'Turbo Drive · Playbox',
     'drive.area': 'Vista di guida',
+    'drive.loadingCar': 'Caricamento di {car}…',
+    'drive.carFailed': 'Impossibile caricare {car}. Seleziona di nuovo l’auto per riprovare.',
     'drive.loading': 'Sto costruendo la pista…',
     'drive.where': 'Dove andiamo?',
     'drive.scenario.city': 'Città al neon',
@@ -276,6 +280,8 @@ addStrings({
   es: {
     'drive.pageTitle': 'Turbo Drive · Playbox',
     'drive.area': 'Vista de conducción',
+    'drive.loadingCar': 'Cargando {car}…',
+    'drive.carFailed': 'No se pudo cargar {car}. Selecciona el coche de nuevo para volver a intentarlo.',
     'drive.loading': 'Construyendo la pista…',
     'drive.where': '¿Adónde vamos?',
     'drive.scenario.city': 'Ciudad neón',
@@ -411,6 +417,8 @@ addStrings({
   'pt-BR': {
     'drive.pageTitle': 'Turbo Drive · Playbox',
     'drive.area': 'Visão de direção',
+    'drive.loadingCar': 'Carregando {car}…',
+    'drive.carFailed': 'Não foi possível carregar {car}. Selecione o carro novamente para tentar de novo.',
     'drive.loading': 'Construindo a pista…',
     'drive.where': 'Para onde vamos?',
     'drive.scenario.city': 'Cidade neon',
@@ -546,6 +554,8 @@ addStrings({
   de: {
     'drive.pageTitle': 'Turbo Drive · Playbox',
     'drive.area': 'Fahransicht',
+    'drive.loadingCar': '{car} wird geladen…',
+    'drive.carFailed': '{car} konnte nicht geladen werden. Wähle das Auto erneut aus.',
     'drive.loading': 'Die Strecke wird gebaut…',
     'drive.where': 'Wohin geht’s?',
     'drive.scenario.city': 'Neonstadt',

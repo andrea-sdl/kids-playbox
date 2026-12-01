@@ -156,29 +156,48 @@ function fillWith(ctx, image, x, y, width, height, tile = 256) {
 // A building front from a picture of lit windows at night: the picture
 // itself, and a second one that keeps only its bright parts, so the
 // windows glow. The corner is left dark for roofs and floors.
-export function facadeFromPicture(image) {
+export function facadeFromPicture(image, apartments) {
   const size = 1024;
   const color = makeCanvas(size, size);
-  const ctx = color.getContext('2d');
-  fillWith(ctx, image, 0, 0, size, size, 512);
+  const ctx = color.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(image, 0, 0, size, size);
+  const surface = ctx.getImageData(0, 0, size, size);
   const glow = makeCanvas(size, size);
-  const glowCtx = glow.getContext('2d', { willReadFrequently: true });
-  glowCtx.drawImage(color, 0, 0);
-  const pixels = glowCtx.getImageData(0, 0, size, size);
-  const data = pixels.data;
-  for (let i = 0; i < data.length; i += 4) {
-    const bright = Math.max(data[i], data[i + 1], data[i + 2]) / 255;
-    const t = Math.min(1, Math.max(0, (bright - 0.42) / 0.36));
-    const keep = t * t * (3 - 2 * t);
-    data[i] *= keep;
-    data[i + 1] *= keep;
-    data[i + 2] *= keep;
-  }
-  glowCtx.putImageData(pixels, 0, 0);
-  [ctx, glowCtx].forEach((target, k) => {
-    target.fillStyle = k === 0 ? '#16151c' : '#000000';
-    target.fillRect(0, size - 12, 12, 12);
+  const glowCtx = glow.getContext('2d');
+  const emission = glowCtx.createImageData(size, size);
+  const columns = apartments ? 4 : 8;
+  const rows = apartments ? 7 : 10;
+  const rand = random(apartments ? 71 : 93);
+  const rooms = Array.from({ length: columns * rows }, () => {
+    if (rand() < 0.43) return 0.04;
+    return 0.38 + rand() * 0.62;
   });
+  const base = surface.data, lamps = emission.data;
+  for (let y = 0; y < size; y += 1) {
+    const row = Math.floor(y * rows / size);
+    for (let x = 0; x < size; x += 1) {
+      const room = rooms[row * columns + Math.floor(x * columns / size)];
+      const i = (y * size + x) * 4;
+      const luminance = 0.30 * base[i] + 0.58 * base[i + 1] + 0.12 * base[i + 2];
+      const warmth = (base[i] - base[i + 2]) / 255;
+      const lamp = Math.max(0, (luminance - 43) / 212);
+      const light = 220 * lamp * room;
+      const finish = Math.min(115, luminance * (0.50 + room * 0.23));
+      base[i] = 24 + finish + warmth * 8;
+      base[i + 1] = 29 + finish;
+      base[i + 2] = 34 + finish - warmth * 7;
+      lamps[i] = light * (1.03 + warmth * 0.16);
+      lamps[i + 1] = light * 0.96;
+      lamps[i + 2] = light * (0.90 - warmth * 0.22);
+      lamps[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(surface, 0, 0);
+  glowCtx.putImageData(emission, 0, 0);
+  ctx.fillStyle = '#303339';
+  ctx.fillRect(0, size - 12, 12, 12);
+  glowCtx.fillStyle = '#000000';
+  glowCtx.fillRect(0, size - 12, 12, 12);
   return { map: toTexture(color), emissiveMap: toTexture(glow) };
 }
 
@@ -434,6 +453,48 @@ export function groundDetail(kind) {
 // map (ledges stick out, windows sit back) and a map of what is rough wall
 // and what is shiny glass. The strip under the bottom windows is plain
 // wall, used for roofs.
+// A curtain wall has continuous glass across the floor. Adjacent bays
+// share an office, so its ceiling lights and blinds change together.
+export function officeGlass() {
+  const size = 512;
+  const surface = makeCanvas(size, size);
+  const light = makeCanvas(size, size);
+  const ctx = surface.getContext('2d');
+  const lamps = light.getContext('2d');
+  ctx.fillStyle = '#283940';
+  ctx.fillRect(0, 0, size, size);
+  lamps.fillStyle = '#040609';
+  lamps.fillRect(0, 0, size, size);
+  const rand = random(287);
+  for (let row = 0; row < 8; row += 1) {
+    const y = row * 64;
+    let column = 0;
+    while (column < 16) {
+      const office = Math.min(16 - column, 1 + Math.floor(rand() * 4));
+      const lit = rand() > 0.53;
+      const blind = Math.floor(rand() * 27);
+      const tint = rand() > 0.5 ? '#d3b58a' : '#9eafb2';
+      for (let i = 0; i < office; i += 1) {
+        const x = (column + i) * 32;
+        ctx.fillStyle = lit ? '#596869' : '#253c49';
+        ctx.fillRect(x + 1, y + 3, 30, 48);
+        if (lit) {
+          lamps.fillStyle = tint;
+          lamps.fillRect(x + 2, y + 4, 28, 41);
+          lamps.fillStyle = '#586068';
+          lamps.fillRect(x + 2, y + 4, 28, blind);
+          lamps.fillStyle = '#694f44';
+          lamps.fillRect(x + 3, y + 34, 7 + rand() * 9, 10);
+        }
+        ctx.fillStyle = '#18232b';
+        ctx.fillRect(x, y + 51, 32, 3);
+      }
+      column += office;
+    }
+  }
+  return { map: toTexture(surface), emissiveMap: toTexture(light) };
+}
+
 export function facadeTextures(style) {
   const size = 1024;
   const cell = size / 8;
@@ -769,6 +830,53 @@ export function frondTexture() {
 
 /* ---------- Small effects ---------- */
 
+export function winterBarkTexture() {
+  const size = 512, canvas = makeCanvas(size, size), ctx = canvas.getContext('2d');
+  const rand = random(952);
+  ctx.fillStyle = '#b7b1a3';
+  ctx.fillRect(0, 0, size, size);
+  overlayNoise(ctx, size, size, noiseCanvas(256, 27, 4, 33, 0.22), 0.86);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 520; i += 1) {
+    const x = rand() * size, y = rand() * size;
+    const length = 6 + rand() ** 2 * 91, bend = (rand() - 0.5) * 10;
+    for (const shift of [0, 1.8]) {
+      ctx.lineWidth = shift ? 0.7 + rand() : 1 + rand() * 2.4;
+      ctx.strokeStyle = shift ? 'rgba(230,223,204,0.44)' : 'rgba(46,45,38,0.52)';
+      ctx.beginPath();
+      ctx.moveTo(x + shift, y);
+      ctx.lineTo(x + shift + bend, y + length * 0.40);
+      ctx.lineTo(x + shift + bend * 0.56, y + length * 0.59);
+      ctx.lineTo(x + shift + bend * 1.1, y + length);
+      ctx.stroke();
+    }
+  }
+  addGrain(ctx, size, size, 22, 38);
+  return toTexture(canvas);
+}
+
+// Running-bond masonry with chipped joints, frost-bleached faces and soot.
+export function oldBrickTexture() {
+  const size = 512, canvas = makeCanvas(size, size), ctx = canvas.getContext('2d');
+  const rand = random(896);
+  ctx.fillStyle = '#77736d';
+  ctx.fillRect(0, 0, size, size);
+  for (let row = 0; row < 32; row += 1) {
+    for (let column = -1; column < 16; column += 1) {
+      const bx = column * 32 + row % 2 * 16;
+      const shade = Math.floor(118 + rand() * 58);
+      ctx.fillStyle = 'rgb(' + shade + ',' + (shade - 14) + ',' + (shade - 23) + ')';
+      ctx.fillRect(bx, row * 16 + 1, 30 + rand(), 14 + rand());
+      ctx.fillStyle = 'rgba(217,215,203,0.22)';
+      ctx.fillRect(bx + rand() * 4, row * 16 + 1, 16 + rand() * 12, 1 + rand());
+    }
+  }
+  overlayNoise(ctx, size, size, noiseCanvas(128, 5, 5, 29, 2), 0.58);
+  overlayNoise(ctx, size, size, noiseCanvas(128, 20, 3, 43), 0.37);
+  addGrain(ctx, size, size, 21, 43);
+  return toTexture(canvas);
+}
+
 export function stripesTexture(first, second) {
   const canvas = makeCanvas(64, 256);
   const ctx = canvas.getContext('2d');
@@ -908,20 +1016,29 @@ export function decalTexture(kind, color) {
   return toTexture(canvas, { repeat: false });
 }
 
-// Light thrown on the road by headlights: a soft fan.
+// Two dipped beams overlap on the pavement. Feather the sides as well
+// as the distance so the fallback pool has no visible polygon edges.
 export function headlightTexture() {
-  const canvas = makeCanvas(256, 256);
+  const size = 256;
+  const canvas = makeCanvas(size, size);
   const ctx = canvas.getContext('2d');
-  const gradient = ctx.createRadialGradient(128, 256, 10, 128, 256, 250);
-  gradient.addColorStop(0, 'rgba(255, 250, 230, 0.9)');
-  gradient.addColorStop(0.5, 'rgba(255, 250, 230, 0.25)');
-  gradient.addColorStop(1, 'rgba(255, 250, 230, 0)');
-  ctx.fillStyle = gradient;
-  ctx.beginPath();
-  ctx.moveTo(128, 256);
-  ctx.lineTo(0, 0);
-  ctx.lineTo(256, 0);
-  ctx.closePath();
-  ctx.fill();
+  const pixels = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y += 1) {
+    const forward = 1 - y / (size - 1);
+    const spread = 0.08 + forward * 0.28;
+    const reach = Math.sin(Math.PI * forward) ** 0.85 * Math.exp(-forward * 2.8);
+    for (let x = 0; x < size; x += 1) {
+      const across = (x + 0.5) / size - 0.5;
+      const left = (across + 0.08 + forward * 0.035) / spread;
+      const right = (across - 0.08 - forward * 0.055) / spread;
+      const strength = Math.exp(-left * left * 2) + Math.exp(-right * right * 2);
+      const i = (y * size + x) * 4;
+      pixels.data[i] = 245;
+      pixels.data[i + 1] = 242;
+      pixels.data[i + 2] = 228;
+      pixels.data[i + 3] = Math.min(255, strength * reach * 255);
+    }
+  }
+  ctx.putImageData(pixels, 0, 0);
   return toTexture(canvas, { repeat: false });
 }

@@ -1,3 +1,4 @@
+import { firstGameFrame, loadedStep, trackLoad } from '../../shared/game-loader.js';
 import { registerServiceWorker, setupFavoriteButton, setupFullscreen, setupLanguage, STAR_SVG } from '../../shared/chrome.js';
 import { t } from '../../shared/i18n.js';
 import './strings.js';
@@ -23,6 +24,8 @@ import {
   sideMeters,
   sideOffset,
 } from './world.js';
+import { loadModelsForCar } from './vehicle-model.js';
+import { tireRoadHeight } from './suspension.js';
 import { buildCar, carOutline } from './cars.js';
 import { createScene } from './scene.js';
 import { createSounds } from './sound.js';
@@ -62,6 +65,7 @@ const els = {
   garage: $('.garage'),
   scenarioOptions: $('.scenario-options'),
   carOptions: $('.car-options'),
+  carStatus: $('.car-status'),
   paintOptions: $('.paint-options'),
   customRows: $('.custom-rows'),
   steeringPick: $('.steering-pick'),
@@ -127,6 +131,7 @@ const music = createMusic();
 // Browsers only play sound after the first tap or key press.
 let heardTap = false;
 const view = createScene(els.holder);
+loadedStep('renderer');
 
 function store() {
   writeJSON(STORE_KEY, save);
@@ -139,6 +144,8 @@ let mode = 'garage';
 let track = null;
 let points = [];
 let car = null;
+let pendingCar = null;
+let scenarioRequest = 0;
 const state = {
   x: 0, y: 0, z: 0, heading: 0, speed: 0, steer: 0,
   index: 0, lap: 0, time: 0, collected: 0, boost: 0,
@@ -152,12 +159,14 @@ let countdownTimer = null;
 
 /* ---------- Building the world and the car ---------- */
 
-function setCar() {
+function setCar(design = save.car) {
+  const next = buildCar(design, save.paint, save.custom);
+  next.setHeadlights(view.headlights, view.quality === 'high');
   if (car) {
     view.scene.remove(car.group);
+    car.dispose();
   }
-  car = buildCar(save.car, save.paint, save.custom);
-  car.setHeadlights(view.headlights, view.quality === 'high');
+  car = next;
   view.scene.add(car.group);
   placeCarAtStart();
 }
@@ -177,30 +186,30 @@ function placeCarAtStart() {
   syncCar(0);
 }
 
-function loadScenario() {
+async function loadScenario() {
+  const request = ++scenarioRequest;
   els.loading.hidden = false;
+  els.go.disabled = true;
   document.body.dataset.scenario = save.scenario;
+  const built = builtTrack();
+  const scenario = built?.scenario || save.scenario;
+  const assets = view.prepareScenario(scenario);
   // Let the "building" message show before the work starts.
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      const built = builtTrack();
-      if (built) {
-        track = view.setScenario(built.scenario, trackPoints(built.pieces));
-      } else {
-        track = view.setScenario(save.scenario);
-      }
-      car?.setHeadlights(view.headlights, view.quality === 'high');
-      updateMusic();
-      placeCarAtStart();
-      els.loading.hidden = true;
-      // Points and boosts from the lap before don't fit this one: the map
-      // would look for places that aren't on the new road.
-      points = placePoints(track.samples, save.difficulty).map((point) => ({ ...point, collected: false }));
-      boosts = placeBoosts(track.samples).map((boost) => ({ ...boost, armed: true }));
-      drawMinimap();
-      resolve();
-    }, 30);
-  });
+  await firstGameFrame();
+  if (request !== scenarioRequest) return;
+  track = view.setScenario(scenario, built ? trackPoints(built.pieces) : undefined, assets);
+  car?.setHeadlights(view.headlights, view.quality === 'high');
+  updateMusic();
+  placeCarAtStart();
+  // Points and boosts from the lap before don't fit this one: the map
+  // would look for places that aren't on the new road.
+  points = placePoints(track.samples, save.difficulty).map((point) => ({ ...point, collected: false }));
+  boosts = placeBoosts(track.samples).map((boost) => ({ ...boost, armed: true }));
+  drawMinimap();
+  await view.sceneryReady;
+  if (request !== scenarioRequest) return;
+  els.loading.hidden = true;
+  els.go.disabled = !car || Boolean(pendingCar);
 }
 
 /* ---------- Driving ---------- */
@@ -372,19 +381,15 @@ function portrait() {
   return Math.min(1, Math.max(0, (1 - view.camera.aspect) / 0.55));
 }
 
+function roadUnderTire(x, z) {
+  return tireRoadHeight(track.samples, state.index, x, z);
+}
+
 function syncCar(dt) {
-  if (!car) {
-    return;
-  }
+  if (!car || !track) return;
   car.group.position.set(state.x, state.y, state.z);
   car.group.rotation.y = state.heading;
-  // Lean back a little on hills.
-  const here = track?.samples[state.index];
-  const ahead = track?.samples[(state.index + 2) % track.samples.length];
-  if (here && ahead) {
-    car.group.rotation.x = -Math.atan2(ahead.y - here.y, 4);
-  }
-  car.update(dt, { speed: state.speed, steer: state.steer, nitro: state.usingNitro });
+  car.update(dt, { speed: state.speed, steer: state.steer, nitro: state.usingNitro, roadHeight: roadUnderTire });
   view.follow(state.x, state.y, state.z);
 }
 
@@ -610,6 +615,7 @@ function updateMinimap() {
 
 function setMode(next) {
   mode = next;
+  view.resetFrameSamples();
   if (next !== 'garage') {
     view.camera.clearViewOffset();
   }
@@ -629,6 +635,7 @@ function setMode(next) {
 }
 
 function resetRun() {
+  view.resetTraffic();
   points = placePoints(track.samples, save.difficulty).map((point) => ({ ...point, collected: false }));
   view.setPoints(points);
   boosts = placeBoosts(track.samples).map((boost) => ({ ...boost, armed: true }));
@@ -649,6 +656,7 @@ function resetRun() {
 }
 
 async function startRun() {
+  if (els.go.disabled || !car || !track) return;
   sounds.unlock();
   // iPhones only allow the motion sensor after a tap, each visit.
   if (save.control === 'tilt' && !tilt.ready) {
@@ -779,8 +787,8 @@ function showStats(elapsed) {
   statsBox.textContent = [
     `${fps} fps · ${ms} ms`,
     `${info.calls} draws · ${Math.round(info.triangles / 1000)}k tris`,
-    `res ×${info.ratio} · ${view.quality}`,
-    `glow ${onOff(info.bloom)} · shadows ${onOff(info.shadows)}`,
+    `res ×${info.ratio} · ${view.quality}/${info.tier} · MSAA ${info.samples}×`,
+    `glow ${onOff(info.bloom)} · shadows ${info.shadows ? `every ${info.shadowInterval}f` : 'off'}`,
   ].join('\n');
   statsFrames = 0;
   statsTime = 0;
@@ -790,12 +798,18 @@ function loop(now) {
   const elapsed = now - last;
   const dt = Math.min(0.05, elapsed / 1000);
   last = now;
-  step(dt);
+  const visible = document.visibilityState === 'visible';
+  const rendering = visible && track && car && mode !== 'paused' && mode !== 'builder';
+  const renderedMs = rendering ? view.measureFrame(now) : 0;
+  if (visible) step(dt);
   if (statsBox) {
-    showStats(elapsed);
-  }
-  if (mode !== 'paused' && document.visibilityState === 'visible') {
-    view.adapt(elapsed);
+    if (renderedMs > 0) {
+      showStats(renderedMs);
+    } else {
+      statsTime = 0;
+      statsFrames = 0;
+      if (statsBox.textContent) statsBox.textContent = '';
+    }
   }
   requestAnimationFrame(loop);
 }
@@ -897,6 +911,7 @@ els.changeButtons.forEach((button) => button.addEventListener('click', toGarage)
 els.go.addEventListener('click', startRun);
 
 document.addEventListener('visibilitychange', () => {
+  view.resetFrameSamples();
   if (document.visibilityState === 'hidden') {
     pause();
   }
@@ -956,6 +971,34 @@ function carSilhouette(design) {
     </svg>`;
 }
 
+async function chooseCar(design) {
+  const selection = { design };
+  pendingCar = selection;
+  els.go.disabled = true;
+  els.carStatus.hidden = false;
+  els.carStatus.textContent = t('drive.loadingCar', { car: t(`drive.car.${design}`) });
+  try {
+    await loadModelsForCar(design);
+    if (pendingCar !== selection) return;
+    if (design !== save.car) {
+      setCar(design);
+      save.car = design;
+      store();
+    }
+    els.carStatus.hidden = true;
+  } catch (error) {
+    if (pendingCar !== selection) return;
+    els.carStatus.textContent = t('drive.carFailed', { car: t(`drive.car.${design}`) });
+    for (const radio of els.carOptions.querySelectorAll('input')) radio.checked = radio.value === save.car;
+    console.warn('Turbo Drive could not load the selected car.', error);
+  } finally {
+    if (pendingCar === selection) {
+      pendingCar = null;
+      els.go.disabled = !els.loading.hidden;
+    }
+  }
+}
+
 function renderGarage() {
   els.scenarioOptions.replaceChildren(...SCENARIOS.map((scenario) => radioCard(
     'scenario',
@@ -976,14 +1019,9 @@ function renderGarage() {
   els.carOptions.replaceChildren(...CARS.map((design) => radioCard(
     'car',
     design,
-    save.car === design,
+    (pendingCar?.design || save.car) === design,
     `${carSilhouette(design)}<strong>${t(`drive.car.${design}`)}</strong>`,
-    (value) => {
-      save.car = value;
-      store();
-      setCar();
-      renderGarage();
-    },
+    chooseCar,
   )));
   els.paintOptions.replaceChildren(...PAINTS.map((paint, i) => {
     const swatch = radioCard('paint', paint, save.paint === paint, `<span class="swatch" style="--paint: ${paint}"></span>`, (value) => {
@@ -1284,7 +1322,12 @@ renderMusic();
 renderGarage();
 setMode('garage');
 resize();
-loadScenario().then(() => {
+els.go.disabled = true;
+export const ready = Promise.all([
+  trackLoad('scene', loadScenario()),
+  trackLoad('car', loadModelsForCar(save.car)),
+]).then(() => {
   setCar();
-  requestAnimationFrame(loop);
+  els.go.disabled = false;
+  return firstGameFrame(loop);
 });

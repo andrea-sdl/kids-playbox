@@ -29,5 +29,7 @@ export function startWith3D(load) {
   }
   explainNoWebGL(document.querySelector('.loading'));
   setupLanguage();
-  return null;
+  const error = new Error('WebGL 2 is unavailable');
+  error.code = 'NO_WEBGL';
+  throw error;
 }

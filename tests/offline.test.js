@@ -6,9 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { GAMES } from '../shared/games.js';
 import { manifestText } from '../scripts/offline-manifest.mjs';
 
-// The app must work fully offline, so every file it ships has to be listed
-// in offline.json: either in the small "shell" saved on first visit, or in
-// the list of the game that uses it.
+// The manifest covers every published file. Active games and their shell
+// must be complete offline. Retired illustrations keep their public URLs.
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const IGNORED = new Set(['.git', 'node_modules', 'tests', 'art-src', 'docs', 'scripts', '.github', '.claude']);
@@ -17,7 +16,7 @@ const SHELL_BUDGET_BYTES = 150 * 1024;
 
 const manifest = JSON.parse(readFileSync(join(root, 'offline.json'), 'utf8'));
 const gameLists = Object.values(manifest.games);
-const listed = new Set([...manifest.shell, ...gameLists.flat(), ...manifest.notes]);
+const listed = new Set([...manifest.shell, ...gameLists.flat(), ...manifest.notes, ...manifest.legacyArt]);
 
 test('offline.json is up to date (run `npm run offline` to fix)', () => {
   assert.equal(readFileSync(join(root, 'offline.json'), 'utf8'), manifestText());
@@ -25,7 +24,7 @@ test('offline.json is up to date (run `npm run offline` to fix)', () => {
 
 function shippedFiles(dir) {
   return readdirSync(dir).flatMap((name) => {
-    if (IGNORED.has(name) || name.startsWith('.')) {
+    if (IGNORED.has(name) || name.startsWith('.') || (dir === root && name === 'dist')) {
       return [];
     }
     const path = join(dir, name);
@@ -44,7 +43,7 @@ function realFiles(list) {
   return list.filter((file) => !file.endsWith('/'));
 }
 
-test('every shipped file is listed for offline use', () => {
+test('every shipped file is listed in the manifest', () => {
   const missing = shippedFiles(root).filter((file) => !listed.has(file));
   assert.deepEqual(missing, []);
 });
@@ -61,6 +60,20 @@ test('every game on the home page has its own offline list', () => {
     assert.ok(files.includes(`./${game.path}`), `${game.id} list should include its page ./${game.path}`);
     assert.ok(files.includes(`./${game.path}index.html`), `${game.id} list should include its index.html`);
   });
+});
+
+test('a game saved on its own can import every one of its local modules offline', () => {
+  for (const [id, files] of Object.entries(manifest.games)) {
+    const saved = new Set([...manifest.shell, ...files]);
+    for (const file of files.filter((path) => path.endsWith('.js') && !path.includes('/vendor/'))) {
+      const source = readFileSync(join(root, file), 'utf8');
+      const imports = source.matchAll(/\b(?:from\s+|import\s*(?:\(\s*)?)['"](\.[^'"]+\.js)['"]/g);
+      for (const [, path] of imports) {
+        const dependency = '.' + new URL(path, new URL(file, 'https://example.org')).pathname;
+        assert.ok(saved.has(dependency), `${id} needs ${dependency} to import ${file}`);
+      }
+    }
+  }
 });
 
 // Keeps the first visit fast: games are saved separately, later.

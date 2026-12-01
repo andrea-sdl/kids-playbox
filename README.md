@@ -10,13 +10,17 @@ Plain HTML, CSS and JavaScript. No build step, and nothing to install to run it.
 
 | Game | What it does |
 |---|---|
+| **The Lost Sock Bureau** (`games/sock/`) | Explore a hand-inked comic village and inspect illustrated clues to solve three lost-property cases. |
+| **Moth to the Moon** (`games/moth/`) | Gather drifting lights in a moonlit city where windows and lanterns shimmer on the wet streets. |
+| **Puddle Jump Band** (`games/puddle/`) | Leap through three gothic comic scenes, collect notes and ring the castle bells. |
+| **Moonboot Rescue** (`games/moonboot/`) | Launch a rescue craft over a 3D lunar range and follow it all the way to touchdown. |
 | **The Forest Remembers** (`games/forest/`) | Walk or run as a giant forest robot along a continuous road through twelve connected sunrise paintings. The camera follows the guardian’s drawn footsteps. Discoveries open on an animated object card. Follow the stone road through the reeds and stay on the deck of the viaduct. Step through the farmhouse door for tea. Find a hidden map, wake a spacecraft, and recover 22 animated memories to pass through the waterfall. Hold a direction to walk. An original piano and flute waltz plays along the way. |
 | **Dice Thrower** (`games/dice/`) | Pick a buddy and watch them throw 1 to 6 animated 3D dice. Five buddies, each with two looks and their own scene: Princess or Prince, Cowboy or Cowgirl, Explorer or Adventurer, Pixel Boy or Pixel Girl, Witch or Wizard. Every buddy has its own background music (can be turned off). Keeps your last rolls, your best total, and how often each number came up. |
 | **Memory** (`games/memory/`) | Flip cards to find pairs on a 4×4 to 7×7 table (odd sizes get one free star card in the middle). Card sets: animals, planets and moons, country flags (each match shows a fun fact), or your own photos, which stay on the device. Four card backs, zoom, best moves and times. |
 | **Blocks** (`games/blocks/`) | Build anything with 3D toy blocks: nine shapes, any color, plain plastic or textures (brick, stone, wood and more). Turn, paint, remove, undo. The sky follows the time of day, including sunset and a starry night, or your real clock. |
 | **Molecules** (`games/molecules/`) | Join atoms into real molecules, from hydrogen gas to benzene. Each atom shows its free "hands" (bonds). Easy mode shows the molecule; hard mode only its name. Every molecule has a fun fact. |
-| **Turbo Drive** (`games/drive/`) | A 3D driving game in a neon city, a jungle and a snowy wasteland that turns into desert. Collect points around the circuit (harder levels put them at the edges), hit boost pads for nitro, steer with buttons or by tilting the phone, customize your car, and build and share your own tracks. Each track has its own music. Roads, ground, building fronts, plants, ruins and the painted far views are pictures made with ChatGPT image generation (`games/drive/art/`, about 3.6 MB); the cars, the circuits and the set pieces are built in code. |
-| **Skate Star** (`games/skate/`) | Ride a skateboard, a snowboard or a bicycle down a steep hill that never ends, with the sea far below. Four hills: a green meadow with a viaduct, a coast road on a cliff, a ski run above a fjord and a canyon at sunset. Ramps, rails, ledges and tables are there to trick on: jump, flip, grab and grind for combos. Everything is one tap (tap to jump, tap again in the air to flip, hold to grab); steer with arrows or by tilting the phone. Find the letters in two-minute sessions, or ride freely. Dress your rider and style your board or bike. Each hill has its own music. The ground, rock, track, trees, flowers and the painted far view are pictures made with ChatGPT image generation (`games/skate/art/`, about 3 MB); the hill, the objects, the rider and the bike are built in code. The rider has one build for everyone and a simple cute face (dot eyes and pink cheeks), and moves like a person: knees that absorb landings, a lean into turns, breathing when idle. |
+| **Turbo Drive** (`games/drive/`) | A 3D driving game in a neon city, a jungle and a snowy wasteland that turns into desert. Collect points around the circuit (harder levels put them at the edges), hit boost pads for nitro, steer with buttons or by tilting the phone, customize your car, and build and share your own tracks. Each track has its own music. Roads, ground, building fronts, plants, ruins and the painted far views are pictures made with ChatGPT image generation (`games/drive/art/`, about 3.6 MB); the Comet and Racer use optimized glTF models. The circuits and the Rover are built in code. |
+| **Skate Star** (`games/skate/`) | Ride a skateboard, a snowboard or a bicycle down a steep hill that never ends, with the sea far below. Five courses include a meadow viaduct, a coastal cliff road, a ski run above a fjord, a sandstone canyon at sunset and Sakura Hill, a Japanese shopping street lined with cherry blossoms. Ramps, rails, ledges and tables are there to trick on: jump, flip, grab and grind for combos. Everything is one tap (tap to jump, tap again in the air to flip, hold to grab); steer with arrows or by tilting the phone. Find the letters in two-minute sessions, or ride freely. Dress your rider and style your board or bike. Each hill has its own music. Nearby buildings have recessed windows, porches and pitched roofs. Trees and cacti have 3D branches, trains cross the meadow viaduct and Sakura Lake railway, and chairs move along the ski lift. Sakura Hill has terraced homes, open-front shops and tea gardens. Generated surface textures and distant panoramas complement the modeled scenery, skinned rider and curved boards. |
 
 Kids can star games to keep favorites at the top of the home page.
 
@@ -31,17 +35,18 @@ Then open <http://localhost:8080>. Any static file server works. The service wor
 ## Test
 
 ```bash
+npm ci
 npm test
 ```
 
-Uses Node's built-in test runner (Node 20+). The tests cover the dice logic, saved data, favorites, and a check that every shipped file is in the offline cache.
+The production build checks use the existing esbuild dev dependency. Tests use Node's built-in runner (Node 20+). The tests cover the dice logic, saved data, favorites, and a check that every shipped file is in the offline cache.
 
 ## How it's built
 
 - `index.html`, `home.js`, `home.css`: the home page with the game list and favorites.
 - `shared/`: code every page uses. `store.js` wraps `localStorage` safely, `favorites.js` and `progress.js` hold per-game data, `games.js` lists the games.
 - `games/<id>/`: each game is its own folder and page.
-- `vendor/three/`: a trimmed, minified build of [Three.js](https://threejs.org) (MIT), used by Blocks, Turbo Drive and Skate Star.
+- `vendor/three/`: a trimmed, minified build of [Three.js](https://threejs.org) (MIT), used by Blocks, Turbo Drive, Skate Star, Moth to the Moon and Moonboot Rescue.
 - `gfx/`: the look the three 3D games share. `post.js` finishes every frame like a film (glow, sun shafts, lens flares, speed blur, color grading, grain); phones get a short version. `sky.js` is the sky for Turbo Drive and Skate Star. `sea.js` is the sea below Skate Star's hills: waves, reflections, sun glitter and surf. `surface.js` works out bump (normal) maps from pictures, so nothing extra is downloaded.
 - `sw.js` and `offline.json`: offline support (see below).
 
@@ -68,9 +73,9 @@ Everything works offline, but the app doesn't download every game up front:
 1. The first visit saves only the small shell (home page, shared code, icons). A test keeps it under 150 KB.
 2. Opening a game saves all of that game's files.
 3. On an unmetered connection the home page quietly saves the other games too. Elsewhere (for example on phone data, or in Safari, which doesn't say), people can press **Save all games for offline**. Each game card shows when it works offline.
-4. Pages load from the cache instantly and refresh in the background, so an update shows up on the next visit. Games that were saved stay saved across updates.
+4. An installed release serves its cached files immediately. The next release downloads saved games before it takes over. If the connection drops during the update, the previous release still works offline.
 
-The file lists live in `offline.json`, generated by `npm run offline`. A test fails if it's out of date.
+The file lists live in `offline.json`, generated by `npm run offline`. A test fails if it's out of date. Browsers with gzip stream support compress cached text and restore the original bytes when a game opens.
 
 ## Add a new game
 
@@ -83,7 +88,10 @@ The file lists live in `offline.json`, generated by `npm run offline`. A test fa
 - `npm start`: local server that always sends fresh files.
 - `npm test`: tests.
 - `npm run offline`: rebuild `offline.json`.
-- `npm run deploy`: publish the last commit to https://playbox.view.fast/ (Spacefast). Uncommitted changes are never published.
+- `node scripts/build-site.mjs <empty-directory>` builds a static production copy from the current source. Install the existing dev dependencies first. The regular local server runs the source directly.
+- `node scripts/measure-site.mjs <before> <after> [identity|br|gzip]` compares each complete game, including its shared files. The default estimates Brotli transfer bytes.
+- After saving games on the local server, run `console.table(await (await import('/scripts/measure-cache.mjs')).measureSavedGames())` in the browser console to see each game’s actual cached response-body bytes and missing URLs.
+- `npm run deploy` builds and publishes the committed version to Spacefast.
 - `npm run vendor`: rebuild `vendor/three/three.min.js` from the `three` package.
 - `scripts/cut-memory-sheets.py`: cut the Memory card sheets in `art-src/` into single cards.
 
@@ -112,8 +120,12 @@ Thanks for your interest! Pull requests aren't open yet. Issues with ideas and b
 
 ## License
 
-Playbox is open source under the [GNU General Public License v2.0](LICENSE). The bundled Three.js build keeps its own [MIT license](vendor/three/LICENSE).
+The full Moon in Moth to the Moon uses artwork by NASA’s Scientific Visualization Studio. [Moon Phase and Libration, 2020](https://svs.gsfc.nasa.gov/4768/)
+
+Playbox is open source under the [GNU General Public License v2.0](LICENSE). The bundled Three.js build keeps its own [MIT license](vendor/three/LICENSE). Skate Star includes optimized versions of Poly Haven’s [Boulder 01](https://polyhaven.com/a/boulder_01), [Rock Face 02](https://polyhaven.com/a/rock_face_02), [Island Tree 01](https://polyhaven.com/a/island_tree_01), [Grass Ground](https://polyhaven.com/a/grass_ground), [Concrete Floor 01](https://polyhaven.com/a/concrete_floor_01), Amal Kumar’s [Painted Plaster Wall](https://polyhaven.com/a/painted_plaster_wall), Rob Tuytel’s [Plywood](https://polyhaven.com/a/plywood) and James Ray Cock’s [Modular Urban Apartments Facade](https://polyhaven.com/a/modular_urban_apartments_facade) under [CC0](https://polyhaven.com/license). The rider’s head, arms, hands and eyes are adapted from the [MakeHuman base mesh](https://github.com/makehumancommunity/makehuman) with a freckled skin by Margaret Toigo from [Skins 02](https://static.makehumancommunity.org/assets/assetpacks/skins02.html), and facial animation targets by Mika Suominen from [Faceunits 01](https://static.makehumancommunity.org/assets/assetpacks/faceunits01.html), all [CC0](https://www.makehumancommunity.org/about/license.html). The seated drivers in the Racer and Rover use the same base mesh and clothing assets. Their clothes, the skater’s fitted T-shirt, hoodie, jacket, jeans and sneakers, and the short, long, curly and ponytail hairstyles come from the CC0 [MakeHuman System Assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html). The parked coupe in Skate Star, the Comet and the road wheels in Turbo Drive adapt [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). These versions reduce geometry and texture resolution and simplify the glass. Turbo Drive separates the wheels, brakes and configurable paint. Khronos and 3D Commerce logos belong to the Khronos Group.
 
 ---
 
 Brought to you by Andrea Grassi, [Givemethechills](https://givemethechills.com).
+
+The Turbo Drive Racer adapts [Ferrari 458 Italia by vicent091036](https://threejs.org/examples/webgl_materials_car.html). The [Three.js asset license record](https://github.com/mrdoob/three.js/issues/23089) lists it under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The game simplifies the mesh, adjusts the materials and proportions, and adds configurable paint, wheels and bodywork.

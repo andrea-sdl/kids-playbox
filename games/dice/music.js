@@ -46,9 +46,7 @@ function prepare(song) {
   return { ...song, tracks };
 }
 
-const PREPARED = Object.fromEntries(
-  Object.entries(SONGS).map(([id, song]) => [id, prepare(song)]),
-);
+const prepared = new Map();
 
 function playNote(ctx, output, instrumentName, midi, time, duration, trackVolume) {
   const instrument = INSTRUMENTS[instrumentName];
@@ -238,10 +236,11 @@ export function createMusic() {
         return;
       }
       const ctx = getAudioContext();
-      const song = PREPARED[id];
-      if (!ctx || !song) {
+      if (!ctx || !Object.hasOwn(SONGS, id)) {
         return;
       }
+      if (!prepared.has(id)) prepared.set(id, prepare(SONGS[id]));
+      const song = prepared.get(id);
       if (current) {
         fadeOut(current);
       }

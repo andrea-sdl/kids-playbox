@@ -27,6 +27,14 @@ const FRAGMENT = `
   uniform vec3 origin;
   uniform float shoreSide;
   uniform float shoreDistance;
+  uniform float surfStrength;
+  #ifdef COAST_REFLECTION
+    uniform sampler2D coastMap;
+    uniform float coastSpread;
+  #endif
+  #ifdef LAKE_REFLECTION
+    uniform vec3 lakePanorama; // Radius, height, and shoreline texture coordinate
+  #endif
   uniform float hazeDensity;
   varying vec3 vWorld;
 
@@ -90,10 +98,38 @@ const FRAGMENT = `
     surf += (1.0 - smoothstep(0.0, 26.0, seaward)) * smoothstep(-30.0, -5.0, seaward);
     surf *= 0.5 + 0.5 * noise(p * 0.28 + time * 0.3);
     float caps = smoothstep(0.62, 0.8, noise(p * 0.012 + time * 0.02) * noise(p * 0.21 - time * 0.05) * 1.7) * smoothstep(0.5, 0.9, noise(p * 0.9 + time * 0.2)) * 0.5 * soften;
-    color = mix(color, vec3(1.0), clamp(surf + caps, 0.0, 1.0) * 0.92);
+    color = mix(color, vec3(1.0), clamp(surf * surfStrength + caps, 0.0, 1.0) * 0.92);
 
     float hazed = 1.0 - exp(-pow(distance * hazeDensity, 2.0));
-    gl_FragColor = vec4(mix(color, haze, hazed), 1.0);
+    vec3 distanceColor = haze;
+    #ifdef COAST_REFLECTION
+      vec2 ray = vWorld.xz - origin.xz;
+      float angle = atan(ray.x, ray.y);
+      float u = 0.5 - angle / (2.0 * coastSpread);
+      vec2 coastUv = vec2(u + slope.x * 0.009, 0.026 + slope.y * 0.025);
+      vec3 farWater = textureLod(coastMap, coastUv, 6.0).rgb * 1.12;
+      float coverage = 1.0 - smoothstep(coastSpread * 1.6, coastSpread * 2., abs(angle));
+      distanceColor = mix(haze, farWater, coverage);
+      hazed = max(hazed, smoothstep(3500., 5900., distance) * coverage);
+      // The same skyline breaks up reflections along the far shore.
+      vec3 reflectedCoast = textureLod(coastMap, vec2(coastUv.x + slope.x * 0.04, 0.13 + 0.14 * mirror + slope.y * 0.08), 4.0).rgb;
+      color = mix(color, reflectedCoast, mirror * coverage * 0.48);
+    #endif
+    color = mix(color, distanceColor, hazed);
+    #ifdef LAKE_REFLECTION
+      // Mirror the skyline about the photographed waterline. Project the
+      // viewing ray onto the same cylinder that carries the mountain.
+      float radius = lakePanorama.x, height = lakePanorama.y;
+      float eyeHeight = cameraPosition.y - vWorld.y;
+      float projectedY = eyeHeight - radius * view.y / max(length(view.xz), 0.001);
+      float sampleY = 2.0 * lakePanorama.z - projectedY / height;
+      vec2 ripple = slope * vec2(0.17, 0.42) + vec2(0., noise(p * vec2(.003,.084) + time * .24) - .5) * .028;
+      vec2 reflectedUv = vec2(u, sampleY) + ripple;
+      vec3 mountain = textureLod(coastMap, reflectedUv, 2.7).rgb;
+      float reflection = (0.26 + 0.50 * pow(1.0 - view.y, 3.)) * coverage;
+      color = mix(color, mountain * vec3(.79,.91,1.), reflection);
+    #endif
+    gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -117,6 +153,7 @@ export function createSea(radius, { detail = true } = {}) {
       origin: { value: new THREE.Vector3() },
       shoreSide: { value: 1 },
       shoreDistance: { value: 100 },
+      surfStrength: { value: 1 },
       hazeDensity: { value: 0.0002 },
     },
     vertexShader: VERTEX,
@@ -125,6 +162,7 @@ export function createSea(radius, { detail = true } = {}) {
   });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
+  mesh.renderOrder = 90;
   const uniforms = material.uniforms;
 
   return {
@@ -137,6 +175,16 @@ export function createSea(radius, { detail = true } = {}) {
     // starting shoreDistance meters from the middle. hazeDensity is how
     // quickly the water fades into the haze.
     apply(look) {
+      if (look.coastMap) {
+        material.defines.COAST_REFLECTION = 1;
+        uniforms.coastMap = { value: look.coastMap };
+        uniforms.coastSpread = { value: look.coastSpread };
+        if (look.lakePanorama) {
+          material.defines.LAKE_REFLECTION = 1;
+          uniforms.lakePanorama = { value: look.lakePanorama };
+        }
+        material.needsUpdate = true;
+      }
       uniforms.deep.value.set(look.deep);
       uniforms.shallow.value.set(look.shallow);
       uniforms.haze.value.set(look.haze);
@@ -146,6 +194,7 @@ export function createSea(radius, { detail = true } = {}) {
       uniforms.sunDir.value.copy(look.sunDirection);
       uniforms.shoreSide.value = look.shoreSide;
       uniforms.shoreDistance.value = look.shoreDistance;
+      uniforms.surfStrength.value = look.surf === false ? 0 : 1;
       uniforms.hazeDensity.value = look.hazeDensity;
     },
 

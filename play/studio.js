@@ -1,0 +1,328 @@
+import {
+  registerServiceWorker,
+  setupLanguage,
+  setupFavoriteButton,
+  setupFullscreen,
+  STAR_SVG,
+} from '../shared/chrome.js';
+import { t } from '../shared/i18n.js';
+import { readJSON, writeJSON } from '../shared/store.js';
+import { getAudioContext } from '../shared/audio.js';
+import { recordPlay } from '../shared/progress.js';
+import { words } from './words.js';
+import { frameQuality } from '../gfx/frame-quality.js';
+
+words('arcade', {
+  play: ['Play', 'Gioca', 'Jugar', 'Jogar', 'Spielen'],
+  menu: ['Game menu', 'Menu di gioco', 'Menú del juego', 'Menu do jogo', 'Spielmenü'],
+  resume: ['Keep playing', 'Continua', 'Continuar', 'Continuar', 'Weiterspielen'],
+  restart: [
+    'Start a new game',
+    'Inizia una nuova partita',
+    'Empezar de nuevo',
+    'Começar de novo',
+    'Neu beginnen',
+  ],
+  difficulty: ['Difficulty', 'Difficoltà', 'Dificultad', 'Dificuldade', 'Schwierigkeit'],
+  easy: ['Easy', 'Facile', 'Fácil', 'Fácil', 'Leicht'],
+  medium: ['Medium', 'Media', 'Media', 'Média', 'Mittel'],
+  hard: ['Hard', 'Difficile', 'Difícil', 'Difícil', 'Schwer'],
+  close: ['Continue', 'Continua', 'Continuar', 'Continuar', 'Weiter'],
+});
+const levels = ['easy', 'medium', 'hard'];
+const common = (key) => t('arcade.' + key);
+export const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+
+function choice(parent, label, action, primary = false) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.classList.toggle('primary', primary);
+  button.onclick = action;
+  parent.append(button);
+  return button;
+}
+
+export function arcade(id) {
+  const stage = document.querySelector('.stage');
+  const canvas = stage.querySelector('canvas');
+  const dialog = stage.querySelector('dialog');
+  const cover = dialog.querySelector('.intro-cover');
+  const choices = stage.querySelector('.choices');
+  const settings = stage.querySelector('.settings');
+  const home = stage.querySelector('.home-link');
+  const notice = stage.querySelector('.notice');
+  const title = t('game.' + id + '.title');
+  const text = (key, vars) => t(id + '.' + key, vars);
+  const favorite = stage.querySelector('.favorite-button');
+  const sound = stage.querySelector('.sound-button');
+  const menu = stage.querySelector('.menu-key');
+  const held = new Map();
+  const touchUntil = new Map();
+  const edges = new Set();
+  const bindings = new Map();
+  const buttons = new Map();
+  let audible = readJSON(id + ':sound', true) !== false;
+  let difficulty = readJSON(id + ':difficulty', 0);
+  if (![0, 1, 2].includes(difficulty)) difficulty = 0;
+  let lifecycle;
+  let lastTime = 0;
+  let elapsedNotice = 0;
+  let begun = false;
+  let fresh = false;
+  let frame = 0;
+  let dismiss = null;
+
+  document.title = title + ' · Playbox';
+  canvas.setAttribute('aria-label', title);
+  menu.setAttribute('aria-label', common('menu'));
+  favorite.innerHTML = STAR_SVG;
+  setupFavoriteButton(favorite, id, title);
+  setupFullscreen(stage.querySelector('.fullscreen-button'));
+  setupLanguage();
+  registerServiceWorker(id);
+
+  function soundIcon() {
+    sound.textContent = audible ? '♫' : '♩';
+    sound.setAttribute('aria-label', t('common.sound'));
+    sound.setAttribute('aria-pressed', String(audible));
+  }
+  soundIcon();
+  sound.onclick = () => {
+    audible = !audible;
+    writeJSON(id + ':sound', audible);
+    soundIcon();
+  };
+  function tone(hz, duration = 0.18, wave = 'sine', volume = 0.075) {
+    if (!audible || document.hidden) return;
+    const context = getAudioContext();
+    if (!context) return;
+    const osc = context.createOscillator();
+    const env = context.createGain();
+    const now = context.currentTime;
+    osc.type = wave;
+    osc.frequency.value = hz;
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.exponentialRampToValueAtTime(volume, now + 0.014);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(env).connect(context.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+  function clearInput() {
+    held.clear();
+    edges.clear();
+    touchUntil.clear();
+    for (const button of buttons.values()) button.classList.remove('active');
+    lifecycle?.cancel?.();
+  }
+  function open(screen, heading, body) {
+    clearInput();
+    cancelAnimationFrame(frame);
+    frame = 0;
+    dialog.dataset.screen = screen;
+    stage.querySelector('#dialog-title').textContent = heading;
+    stage.querySelector('.description').textContent = body;
+    dialog.querySelector('.dialog-art')?.remove();
+    choices.replaceChildren();
+    settings.hidden = screen !== 'menu';
+    home.hidden = screen !== 'menu' && screen !== 'intro';
+    dismiss = null;
+    if (!dialog.open) dialog.showModal();
+  }
+  function tick(now) {
+    frame = 0;
+    if (dialog.open || document.hidden) return;
+    const dt = lastTime ? Math.min((now - lastTime) / 1000, 0.065) : 0;
+    lastTime = now;
+    lifecycle.step(dt);
+    edges.clear();
+    lifecycle.draw(dt);
+    if (elapsedNotice > 0) {
+      elapsedNotice -= dt;
+      if (elapsedNotice <= 0) notice.textContent = '';
+    }
+    if (!dialog.open) frame = requestAnimationFrame(tick);
+  }
+  function resume() {
+    if (dialog.open) dialog.close();
+    dismiss = null;
+    clearInput();
+    canvas.focus({ preventScroll: true });
+    lastTime = 0;
+    if (!frame) frame = requestAnimationFrame(tick);
+  }
+  function startRound() {
+    begun = true;
+    // A quick start can leave a large title illustration in flight. Give
+    // the connection back to the pictures the player can now see.
+    if (!cover.complete) cover.removeAttribute('src');
+    notice.textContent = '';
+    writeJSON(id + ':difficulty', difficulty);
+    resume();
+    lifecycle.begin(difficulty, fresh);
+    fresh = false;
+    if (!dialog.open) lifecycle.draw();
+  }
+  function intro() {
+    if (!cover.hasAttribute('src')) cover.src = 'cover.webp';
+    open('intro', title, text('intro'));
+    const group = document.createElement('div');
+    group.className = 'difficulty';
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', common('difficulty'));
+    choices.append(group);
+    levels.forEach((key, i) => {
+      const item = choice(group, common(key), () => {
+        difficulty = i;
+        [...group.children].forEach((b, index) => b.setAttribute('aria-pressed', String(index === i)));
+      });
+      item.setAttribute('aria-pressed', String(i === difficulty));
+    });
+    choice(choices, common('play'), startRound, true).focus();
+  }
+  function pause() {
+    if (!begun || dialog.open) return;
+    open('menu', title, text('intro'));
+    dismiss = resume;
+    choice(choices, common('resume'), resume, true).focus();
+    choice(choices, common('restart'), () => {
+      fresh = true;
+      intro();
+    });
+  }
+  menu.onclick = pause;
+  dialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    dismiss?.();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      clearInput();
+      pause();
+    }
+  });
+  window.addEventListener('blur', clearInput);
+  window.addEventListener('pagehide', clearInput);
+
+  function press(key, source) {
+    if (dialog.open || held.has(source)) return;
+    if (![...held.values()].includes(key)) edges.add(key);
+    held.set(source, key);
+    if (typeof source === 'number') touchUntil.set(key, performance.now() + 95);
+    buttons.get(key)?.classList.add('active');
+  }
+  function release(source) {
+    const key = held.get(source);
+    held.delete(source);
+    if (![...held.values()].includes(key)) buttons.get(key)?.classList.remove('active');
+  }
+  window.addEventListener('keydown', (event) => {
+    if (dialog.open || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.code === 'Escape') {
+      event.preventDefault();
+      pause();
+      return;
+    }
+    const key = bindings.get(event.code);
+    if (!key) return;
+    if (['Enter', 'Space'].includes(event.code) && event.target.closest?.('button,a,select')) return;
+    event.preventDefault();
+    if (!event.repeat) press(key, event.code);
+  });
+  window.addEventListener('keyup', (e) => release(e.code));
+
+  return {
+    canvas,
+    stage,
+    text,
+    tone,
+    intro,
+    resume,
+    get active() {
+      return begun && !dialog.open && !document.hidden;
+    },
+    held(key) {
+      return (
+        (touchUntil.get(key) || 0) > performance.now() || edges.has(key) || [...held.values()].includes(key)
+      );
+    },
+    tap(key) {
+      return edges.delete(key);
+    },
+    control(side, key, glyph, label, codes) {
+      const pad = stage.querySelector('.pad.' + side);
+      const button = choice(pad, glyph, () => {});
+      button.dataset.key = key;
+      if (['←', '→', '↑', '↓'].includes(glyph)) button.dataset.arrow = '';
+      button.setAttribute('aria-label', label);
+      buttons.set(key, button);
+      for (const code of codes) bindings.set(code, key);
+      button.onpointerdown = (e) => {
+        e.preventDefault();
+        button.setPointerCapture(e.pointerId);
+        press(key, e.pointerId);
+      };
+      button.onpointerup = button.onpointercancel = button.onlostpointercapture = (e) => release(e.pointerId);
+      button.onclick = (e) => {
+        if (!e.detail && !dialog.open) edges.add(key);
+      };
+      return button;
+    },
+    hud(heading, summary) {
+      const a = stage.querySelector('.hud strong');
+      const b = stage.querySelector('.hud span');
+      if (a.textContent !== heading) a.textContent = heading;
+      if (b.textContent !== summary) b.textContent = summary;
+    },
+    say(message, seconds = 3) {
+      notice.textContent = message;
+      elapsedNotice = seconds;
+    },
+    record(n) {
+      recordPlay(id, { key: 'progress.' + id, vars: { n } });
+    },
+    panel(heading, body, actions = [], onDismiss) {
+      open('panel', heading, body);
+      dismiss = onDismiss || resume;
+      const options = actions.length ? actions : [[common('close'), resume]];
+      options.forEach(([label, action], i) => choice(choices, label, action, i === 0));
+      choices.firstElementChild.focus();
+    },
+    run(callbacks) {
+      lifecycle = callbacks;
+      intro();
+    },
+  };
+}
+
+// A fixed vertical field of view preserves game distances when a phone rotates.
+export function viewport(canvas, logicalHeight, minimumWidth = 0, artworkScale = 1) {
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const limited = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
+  const quality = frameQuality(2, limited ? 1 : 0);
+  const samples = [1, 0.75, 0.54];
+  const pixelBudgets = [8294400, 2457600, 1382400];
+  let bounds;
+  const observer = new ResizeObserver(() => { bounds = null; });
+  observer.observe(canvas);
+  return (frameSeconds = 0) => {
+    if (frameSeconds > 0) quality.sample(frameSeconds * 1000);
+    else quality.reset();
+    bounds ??= canvas.getBoundingClientRect();
+    const cssWidth = Math.max(1, bounds.width), cssHeight = Math.max(1, bounds.height);
+    const height = Math.max(logicalHeight, minimumWidth * cssHeight / cssWidth);
+    const width = height * cssWidth / cssHeight;
+    const level = quality.level;
+    const density = Math.min(4, Math.max(window.devicePixelRatio || 1, artworkScale * height / cssHeight));
+    const ratio = Math.min(density * samples[level], Math.sqrt(pixelBudgets[level] / (cssWidth * cssHeight)));
+    const pixelWidth = Math.max(1, Math.round(cssWidth * ratio));
+    const pixelHeight = Math.max(1, Math.round(cssHeight * ratio));
+    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
+    }
+    ctx.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0);
+    return { ctx, width, height };
+  };
+}

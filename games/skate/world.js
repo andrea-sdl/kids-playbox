@@ -9,7 +9,7 @@
 // at any point is the slope plus the highest piece there, which is all the
 // riding needs.
 
-export const SCENARIOS = ['meadow', 'sea', 'mountain', 'desert'];
+export const SCENARIOS = ['meadow', 'sea', 'mountain', 'desert', 'japan'];
 // What to ride: a skateboard, a snowboard or a bicycle.
 export const BOARDS = ['skate', 'snow', 'bike'];
 // A two-minute session with a score to beat, or riding with no clock.
@@ -34,7 +34,7 @@ export const WORDS = { skate: 'SKATE', snow: 'BOARD', bike: 'RIDER' };
 
 const SKINS = ['#f6d3b3', '#eabb94', '#c98c62', '#9a623c', '#5e3a22'];
 const HAIR_COLORS = ['#2a1b12', '#6b3e1f', '#c98a3c', '#f3d36b', '#d9452b', '#3a7bff', '#ff5fb4', '#f2f2f2'];
-const CLOTH_COLORS = ['#e3242b', '#ff7a1a', '#ffd23f', '#3fbf5f', '#2f9bff', '#2440a8', '#8b3dff', '#ff5fb4', '#f2f2f2', '#2a2a33', '#8a5a3a', '#c9b48a', '#7fd8ff'];
+const CLOTH_COLORS = ['#c4beb0', '#456258', '#805044', '#e3242b', '#ff7a1a', '#ffd23f', '#3fbf5f', '#2f9bff', '#2440a8', '#8b3dff', '#ff5fb4', '#f2f2f2', '#2a2a33', '#8a5a3a', '#c9b48a', '#7fd8ff'];
 const BOARD_COLORS = ['#e3242b', '#ff7a1a', '#ffd23f', '#3fbf5f', '#2f9bff', '#8b3dff', '#ff5fb4', '#f2f2f2', '#2a2a33', '#c8a36a'];
 const DETAIL_COLORS = ['#ffffff', '#16161c', '#ffd23f', '#e3242b', '#35f2ff', '#2f9bff', '#ff5fb4', '#3fbf5f'];
 
@@ -49,9 +49,9 @@ export const RIDER_OPTIONS = {
   glasses: ['none', 'shades', 'goggles'],
   top: ['tee', 'hoodie', 'jacket'],
   topColor: CLOTH_COLORS,
-  bottom: ['shorts', 'pants', 'baggy'],
-  bottomColor: ['#2440a8', '#2a2a33', '#8a5a3a', '#c9b48a', '#3fbf5f', '#e3242b', '#8b3dff', '#f2f2f2', '#7fd8ff'],
-  shoes: ['#f2f2f2', '#16161c', '#e3242b', '#2f9bff', '#ffd23f', '#3fbf5f', '#ff5fb4'],
+  bottom: ['baggy', 'pants', 'shorts'],
+  bottomColor: ['#354454', '#2440a8', '#2a2a33', '#8a5a3a', '#c9b48a', '#3fbf5f', '#e3242b', '#8b3dff', '#f2f2f2', '#7fd8ff'],
+  shoes: ['#16161c', '#f2f2f2', '#e3242b', '#2f9bff', '#ffd23f', '#3fbf5f', '#ff5fb4'],
 };
 
 export const BOARD_OPTIONS = {
@@ -69,7 +69,7 @@ export const PRESETS = [
   {
     id: 'street',
     board: 'skate',
-    look: { skin: '#eabb94', hair: 'short', hairColor: '#6b3e1f', hat: 'backCap', hatColor: '#e3242b', glasses: 'none', top: 'tee', topColor: '#f2f2f2', bottom: 'pants', bottomColor: '#2440a8', shoes: '#16161c', deck: '#e3242b', graphic: 'flames', graphicColor: '#ffd23f', wheels: '#f2f2f2' },
+    look: { skin: '#eabb94', hair: 'short', hairColor: '#6b3e1f', hat: 'backCap', hatColor: '#e3242b', glasses: 'none', top: 'tee', topColor: '#f2f2f2', bottom: 'pants', bottomColor: '#354454', shoes: '#16161c', deck: '#e3242b', graphic: 'flames', graphicColor: '#ffd23f', wheels: '#f2f2f2' },
   },
   {
     id: 'pro',
@@ -122,6 +122,8 @@ export const HILLS = {
   mountain: { seed: 37, rolls: [[4, 4.2, 2.6], [9, 1, 0.9]], bends: [[1, 7, 2.2], [4, 3.5, 0.2]] },
   // A canyon track at sunset.
   desert: { seed: 52, rolls: [[3, 5.5, 3.3], [8, 1.2, 1.5]], bends: [[2, 9, 1.1], [3, 3, 2.9]] },
+  // Long turns through the shopping street, with a gentler stretch between descents.
+  japan: { seed: 71, rolls: [[2, 6.2, 2.3], [5, 1.6, 0.6]], bends: [[1, 11, 0.6], [3, 3.4, 1.9]] },
 };
 
 const TURN = (Math.PI * 2) / LAP;
@@ -253,6 +255,11 @@ export function kickerHeight(h, t) {
   return h * t ** 1.5;
 }
 
+// A groomer rounds the transition from a packed jump to the piste.
+export function snowBankProfile(fraction) {
+  return 1 - fraction * fraction * (3 - 2 * fraction);
+}
+
 // Height above the slope and steepness (rise per meter along its length)
 // of a piece at a point, or null off the piece.
 function pieceSurface(piece, x, z) {
@@ -260,14 +267,22 @@ function pieceSurface(piece, x, z) {
     return null;
   }
   const { u, v } = local(piece, x, z);
-  if (Math.abs(u) > piece.l / 2 || Math.abs(v) > piece.w / 2) {
+  const outside = Math.max(0, Math.abs(v) - piece.w / 2);
+  if (Math.abs(u) > piece.l / 2 || outside > piece.bankWidth) {
     return null;
   }
+  let height = piece.h;
+  let rise = 0;
   if (piece.type === 'kicker') {
     const t = (u + piece.l / 2) / piece.l;
-    return { h: kickerHeight(piece.h, t), rise: (1.5 * piece.h * Math.sqrt(t)) / piece.l };
+    height = kickerHeight(piece.h, t);
+    rise = (1.5 * piece.h * Math.sqrt(t)) / piece.l;
   }
-  return { h: piece.h, rise: 0 };
+  if (!outside) return { h: height, rise, across: 0 };
+  const fraction = outside / piece.bankWidth;
+  const scale = snowBankProfile(fraction);
+  const across = Math.sign(v) * height * 6 * fraction * (fraction - 1) / piece.bankWidth;
+  return { h: height * scale, rise: rise * scale, across };
 }
 
 const CELL = 20;
@@ -306,6 +321,10 @@ export function buildHill(name) {
     }
     const at = turned(piece.frame, piece.u, piece.z);
     const yaw = piece.yaw + at.yaw;
+    let bankWidth = 0;
+    if (name === 'mountain' && (piece.type === 'kicker' || piece.style === 'deck')) {
+      bankWidth = Math.min(1.45, piece.h * 0.83);
+    }
     return {
       ...piece,
       x: at.x,
@@ -313,7 +332,8 @@ export function buildHill(name) {
       yaw,
       sin: Math.sin(yaw),
       cos: Math.cos(yaw),
-      reach: Math.hypot(piece.w, piece.l) / 2 + 0.01,
+      bankWidth,
+      reach: Math.hypot(piece.w + bankWidth * 2, piece.l) / 2 + 0.01,
     };
   });
   const solid = pieces.filter((piece) => piece.type !== 'rail');
@@ -381,8 +401,8 @@ export function buildHill(name) {
     }
     return {
       h: base(within) - lap * DROP + found.h,
-      gx: found.piece.sin * found.rise,
-      gz: slope + found.piece.cos * found.rise,
+      gx: found.piece.sin * found.rise + found.piece.cos * found.across,
+      gz: slope + found.piece.cos * found.rise - found.piece.sin * found.across,
     };
   }
 

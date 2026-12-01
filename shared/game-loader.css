@@ -1,0 +1,70 @@
+#game-load {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 1.25rem;
+  background: rgb(15 24 39 / 65%);
+  color: #f7fafc;
+  text-align: left;
+  font: 500 1rem/1.45 system-ui, sans-serif;
+  color-scheme: dark;
+}
+#game-load .game-load-card {
+  box-sizing: border-box;
+  width: min(100%, 20rem);
+  max-height: 100%;
+  overflow: auto;
+  padding: 1.45rem 1.6rem;
+  border: 1px solid #546376;
+  border-radius: 1rem;
+  background: #192638;
+  box-shadow: 0 0.6rem 2.8rem rgb(0 0 0 / 24%);
+}
+#game-load-title {
+  color: #fff;
+  font: 700 1.15rem/1.25 system-ui, sans-serif;
+}
+#game-load p { margin: 0.6rem 0 0.9rem; color: #dae5ef; font: inherit; }
+#game-load-bar {
+  display: block;
+  width: 100%;
+  height: 0.62rem;
+  appearance: none;
+  border: 0;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: #3d5064;
+  color: #8ae5d8;
+  accent-color: #8ae5d8;
+}
+#game-load-bar::-webkit-progress-bar { background: #3d5064; }
+#game-load-bar::-webkit-progress-value { background: #8ae5d8; border-radius: 1rem; }
+#game-load-bar::-moz-progress-bar { background: #8ae5d8; border-radius: 1rem; }
+#game-load .game-load-recovery { display: none; }
+html[data-game-ready="error"] #game-load .game-load-recovery { display: block; }
+html[data-game-ready="error"] #game-load-status,
+html[data-game-ready="error"] #game-load-bar { display: none; }
+#game-load a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.7rem;
+  border-radius: 0.5rem;
+  color: #fff;
+  font: 650 0.95rem/1.25 system-ui, sans-serif;
+}
+#game-load .game-load-retry { background: #91e5da; color: #132d31; text-decoration: none; }
+#game-load a:focus-visible { outline: 3px solid #ffdc84; outline-offset: 3px; }
+
+.game-load-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

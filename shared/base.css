@@ -410,3 +410,46 @@ body.no-webgl .favorite-button {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* A UHD monitor has room for a full-width 3D scene and larger controls.
+   Scale the controls separately so WebGL keeps its native drawing surface. */
+@media (min-width: 2400px) and (min-height: 1200px) {
+  :root {
+    --large-ui: 1.5;
+    --large-header: 114px;
+  }
+  body > .topbar,
+  body > .site-footer,
+  body > dialog {
+    zoom: var(--large-ui);
+  }
+  body:not(.is-immersive) > main:has(.game-grid),
+  body[data-mascot]:not(.is-immersive) > main,
+  body:not(.is-immersive) > main.lab {
+    zoom: var(--large-ui);
+  }
+  body:not(.is-immersive) > main:is(.builder, .raceway, .skatepark) {
+    max-width: none;
+    height: calc(var(--app-height) - var(--large-header));
+  }
+  body:has(.raceway, .skatepark, .builder) > .topbar {
+    max-width: none;
+  }
+  main:is(.raceway, .skatepark)
+    :is(.garage, .shop, .hud, .corner-buttons, .pause-panel, .finish-panel),
+  main.builder :is(.overlay, .dock) {
+    zoom: var(--large-ui);
+  }
+  body[data-back] > main {
+    max-width: min(94vw, 2120px);
+  }
+  body[data-back] :is(.setup, .hud) {
+    zoom: var(--large-ui);
+  }
+}
+@media (min-width: 3200px) and (min-height: 1600px) {
+  :root {
+    --large-ui: 2;
+    --large-header: 152px;
+  }
+}

@@ -7,8 +7,8 @@
 // proportions (about seven and a half heads tall): shoulders wider than
 // hips, a chest, shoulder blades, thighs, calves and tapering forearms.
 // Clothes are a second layer with thickness, hems and folds. The rider
-// has one build for everyone and a kawaii head: bigger than life, round,
-// with dot eyes, pink cheeks and a small smile, and hair with volume. Hands have fingers that close around the bars or the board.
+// has a sculpted face with a tintable pigment map. Fingers close around
+// the bars or the board.
 //
 // Each frame the pose is worked out the same way as before: two-bone IK
 // keeps the feet on the board or pedals and sends the hands where the pose
@@ -20,8 +20,12 @@
 // their hands on the bars.
 
 import * as THREE from '../../vendor/three/three.min.js';
+import { loadModel } from '../../assets/scenery/packed-model.js';
+import { fitHairstyle, hairstyle } from './hair.js';
 import { boardTexture, bumpTexture } from './textures.js';
 import { normalMapFrom } from '../../gfx/surface.js';
+import { helmetShell } from './helmet.js';
+import { movingHem } from './rider-cloth.js';
 
 const THIGH = 0.44;
 const SHIN = 0.44;
@@ -29,6 +33,7 @@ const UPPER_ARM = 0.29;
 const FOREARM = 0.28;
 // How high the ankle joint is above the sole of the shoe.
 const ANKLE = 0.085;
+const MAX_CARVE_LEAN = 0.46;
 // Height of the board's top, and how far apart the feet are.
 const DECK = { skate: 0.1, snow: 0.045, bike: 0 };
 const FEET = { skate: 0.25, snow: 0.29, bike: 0.13 };
@@ -144,7 +149,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 // them). They load once, in the background. A rider built before they
 // arrive starts with its drawn-in-code look and is dressed again when
 // they do; if one never arrives, the rider simply stays as it was.
-const PICTURES = ['rider-twill', 'rider-knit', 'rider-fleece', 'rider-shell', 'rider-hair'];
+const PICTURES = ['rider-twill', 'rider-knit', 'rider-fleece', 'rider-shell', 'rider-hair', 'rider-face', 'rider-drape', 'rider-denim'];
 const pictures = {};
 const fitting = new Set();
 let asked = false;
@@ -155,6 +160,7 @@ function askPictures() {
   }
   asked = true;
   PICTURES.forEach((name) => {
+    if (name === 'rider-face' && headTemplate) return;
     const image = new Image();
     image.onload = () => {
       pictures[name] = image;
@@ -272,7 +278,7 @@ function fuse(group) {
 /* ---------- Sculpting ---------- */
 
 // How many times the cloth weave repeats per meter.
-const WEAVE = 36;
+const WEAVE = 8;
 const AXIS_X = [1, 0, 0];
 const AXIS_Z = [0, 0, 1];
 const edgeA = new THREE.Vector3();
@@ -357,8 +363,9 @@ class Sculpt {
         const angle = (j / around) * Math.PI * 2;
         const cu = Math.cos(angle);
         const cv = Math.sin(angle);
-        const pu = cu * (cu >= 0 ? r[0] : r[1]);
-        const pv = cv * (cv >= 0 ? r[2] : r[3]);
+        const fold = ring.wrinkle ? ring.wrinkle(ring.distance, angle) : 0;
+        const pu = cu * ((cu >= 0 ? r[0] : r[1]) + fold);
+        const pv = cv * ((cv >= 0 ? r[2] : r[3]) + fold);
         const woven = [(j / around) * girth * WEAVE, run * WEAVE];
         const [tu, tv] = map ? spot(j / around, ring) : woven;
         this.vertex(
@@ -435,7 +442,8 @@ class Sculpt {
     for (let i = 0; i <= rows; i += 1) {
       for (let j = 0; j <= cols; j += 1) {
         const made = make(i, j);
-        this.vertex(made.at[0], made.at[1], made.at[2], made.color, (j / cols) * 12, (i / rows) * 6, weights);
+        const [u, v] = made.uv || [(j / cols) * 12, (i / rows) * 6];
+        this.vertex(made.at[0], made.at[1], made.at[2], made.color, u, v, weights);
       }
       if (wrap) {
         this.seams.push([first + i * (cols + 1), first + i * (cols + 1) + cols]);
@@ -519,6 +527,7 @@ class Sculpt {
     });
     const mesh = new THREE.SkinnedMesh(geometry, material);
     mesh.castShadow = true;
+    mesh.receiveShadow = true;
     // Its bones move it far from where it was built.
     mesh.frustumCulled = false;
     return mesh;
@@ -530,76 +539,193 @@ class Sculpt {
 // A rounded-end board seen from above, pushed up into a thin slab, with
 // the nose and tail bent up.
 function boardGeometry(width, length, thickness, kick) {
-  const shape = new THREE.Shape();
-  const r = width / 2;
-  const half = length / 2 - r;
-  shape.moveTo(-r, -half);
-  shape.lineTo(-r, half);
-  shape.absarc(0, half, r, Math.PI, 0, true);
-  shape.lineTo(r, -half);
-  shape.absarc(0, -half, r, 0, Math.PI, true);
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 10 });
-  // Shape x stays x, shape y becomes -z, depth becomes up.
-  geometry.rotateX(-Math.PI / 2);
-  const position = geometry.attributes.position;
-  const uv = geometry.attributes.uv;
-  for (let i = 0; i < position.count; i += 1) {
-    const z = position.getZ(i);
-    position.setY(i, position.getY(i) + kick(Math.abs(z)));
-    uv.setXY(i, 0.5 + position.getX(i) / width, 0.5 - z / length);
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  const geometry = new THREE.BufferGeometry();
+  const rows = 48;
+  const across = 8;
+  const radius = width / 2;
+  const half = length / 2;
+  const faceSize = (rows + 1) * (across + 1);
+  const deckIndex = (r, c) => r * (across + 1) + c;
+  for (let r = 0; r <= rows; r += 1) {
+    const z = length * (r / rows - 0.5);
+    const tip = Math.max(0, Math.abs(z) - half + radius);
+    const span = Math.sqrt(Math.max(0.000001, radius * radius - tip * tip));
+    for (let c = 0; c <= across; c += 1) {
+      const x = span * (2 * c / across - 1);
+      positions.push(x, kick(Math.abs(z)) + 0.005 * (x / radius) ** 2 + thickness, z);
+      uvs.push(0.5 + x / width, 0.5 - z / length);
+    }
   }
+  for (let i = 0; i < faceSize; i += 1) {
+    positions.push(positions[i * 3], positions[i * 3 + 1] - thickness, positions[i * 3 + 2]);
+    uvs.push(uvs[i * 2], uvs[i * 2 + 1]);
+  }
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < across; c += 1) {
+      const a = deckIndex(r, c), b = deckIndex(r + 1, c);
+      indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  const topIndices = indices.length;
+  geometry.addGroup(0, topIndices, 0);
+  for (let i = 0; i < topIndices; i += 3) indices.push(indices[i] + faceSize, indices[i + 2] + faceSize, indices[i + 1] + faceSize);
+  geometry.addGroup(topIndices, topIndices, 1);
+  const rim = [];
+  for (let r = 0; r <= rows; r += 1) rim.push(deckIndex(r, 0));
+  for (let c = 1; c <= across; c += 1) rim.push(deckIndex(rows, c));
+  for (let r = rows - 1; r >= 0; r -= 1) rim.push(deckIndex(r, across));
+  for (let c = across - 1; c >= 0; c -= 1) rim.push(deckIndex(0, c));
+  const start = indices.length;
+  for (let i = 1; i < rim.length; i += 1) {
+    const a = rim[i - 1], b = rim[i];
+    indices.push(a, a + faceSize, b, b, a + faceSize, b + faceSize);
+  }
+  geometry.addGroup(start, indices.length - start, 2);
+  geometry.setIndex(indices);
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.computeVertexNormals();
   return geometry;
 }
 
+// A rounded urethane wheel with a recessed bearing seat on each face.
+function skateWheel(pigment) {
+  const section = [[0.008, -0.010], [0.010, -0.013], [0.023, -0.016],
+    [0.029, -0.0145], [0.032, -0.009], [0.032, 0.009], [0.029, 0.0145],
+    [0.023, 0.016], [0.010, 0.013], [0.008, 0.010], [0.008, -0.010]];
+  const geometry = new THREE.LatheGeometry(section.map(([r,y]) => new THREE.Vector2(r,y)), 40);
+  const position = geometry.attributes.position;
+  const colors = [];
+  const tint = new THREE.Color();
+  const original = new THREE.Color(pigment), ink = new THREE.Color('#55565b');
+  for (let i = 0; i < position.count; i += 1) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    const angle = Math.atan2(x, z);
+    const printed = Math.abs(y) > 0.015 && Math.sin(angle * 3) > 0.08 && Math.cos(angle + 1.1) > -0.91;
+    tint.copy(original);
+    if (printed) tint.lerp(ink, 0.65);
+    colors.push(tint.r, tint.g, tint.b);
+  }
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.rotateZ(Math.PI / 2);
+  return geometry;
+}
+
+// Distances in metres, relative to the rider facing +x with the nose
+// along +z. A heel flick leaves on the opposite side to a toe flick.
+const SKATE_FLIPS = {
+  kickflip: { flick: 0.19, scoop: 0, yaw: 0, roll: 1 },
+  heelflip: { flick: -0.21, scoop: 0, yaw: 0, roll: -1 },
+  shove: { flick: 0, scoop: 0.20, yaw: 0.5, roll: 0 },
+  varial: { flick: 0.15, scoop: 0.17, yaw: 0.5, roll: 1 },
+  treflip: { flick: 0.13, scoop: 0.25, yaw: 1, roll: 1 },
+  impossible: { flick: 0, scoop: 0, yaw: 0, roll: 0 },
+};
+
+function buildSkateTrucks(group, pigment) {
+  const metal = mat('#bcc2c4', { metalness: 0.78, roughness: 0.32 });
+  const rubber = mat('#864736', { roughness: 0.77 });
+  const urethane = mat('#ffffff', { vertexColors: true, roughness: 0.52 });
+  const tread = skateWheel(pigment);
+  const wheels = [], hangers = [];
+  const point = (x,y,z) => new THREE.Vector3(x,y,z);
+  for (const end of [-1, 1]) {
+    const z = end * 0.21;
+    group.add(slab(point(0,0.065,z), [0.066,0.010,0.076], metal));
+    for (const x of [-0.027,0.027]) {
+      for (const offset of [-0.021,0.021]) {
+        group.add(tube(point(x,0.086,z+offset),point(x,0.089,z+offset),0.0045,metal,0.0045,8));
+      }
+    }
+    const hanger = new THREE.Group();
+    hanger.position.set(0,0.032,z);
+    group.add(hanger);
+    hangers.push({ end, hanger });
+    hanger.add(tube(point(-0.096,0,0),point(0.096,0,0),0.005,metal,0.005,12));
+    hanger.add(tube(point(-0.068,0,0),point(0.068,0,0),0.010,metal,0.010,16));
+    hanger.add(tube(point(0,0,0),point(0,0.028,end*0.022),0.014,metal,0.008));
+    hanger.add(tube(point(0,0.001,-end*0.014),point(0,0.031,-end*0.023),0.012,rubber,0.015,16));
+    for (const side of [-1,1]) {
+      const wheel = shadowed(new THREE.Mesh(tread, urethane));
+      wheel.position.x = side * 0.088;
+      wheels.push(wheel);
+      const axle = side * 0.088, face = axle + side * 0.014;
+      hanger.add(tube(point(axle,0,0),point(face,0,0),0.0105,metal,0.0105,24));
+      hanger.add(tube(point(face,0,0),point(face+side*0.004,0,0),0.0065,metal,0.0065,6));
+    }
+    fuse(hanger);
+    hanger.add(...wheels.slice(-2));
+  }
+  let spin = 0;
+  let rollingSpeed = 0;
+  return (dt, pose, roll, direction) => {
+    const grounded = pose.state === 'ride';
+    if (grounded) rollingSpeed = direction * (pose.speed || 0);
+    else rollingSpeed *= Math.exp(-dt * 0.33);
+    spin = (spin + rollingSpeed * dt / 0.032) % (2 * Math.PI);
+    for (const wheel of wheels) wheel.rotation.x = spin;
+    for (const { end, hanger } of hangers) {
+      // The truck pivots toward the turn. Counter-roll keeps the axle
+      // parallel to the riding surface as the deck loads the bushings.
+      hanger.rotation.z = grounded ? -roll : 0;
+      hanger.rotation.y = -end * roll * 0.76;
+      hanger.position.y = grounded ? 0.032 * Math.cos(roll) : 0.032;
+      hanger.position.x = grounded ? 0.032 * Math.sin(roll) : 0;
+    }
+  };
+}
+
 function buildBoard(type, look, owned) {
   const group = new THREE.Group();
+  let updateTrucks;
   const texture = boardTexture(look.deck, look.graphic, look.graphicColor);
   owned.push(texture);
   const face = mat('#ffffff', { map: texture, roughness: 0.45 });
-  const edge = mat(new THREE.Color(look.deck).multiplyScalar(0.7), { roughness: 0.5 });
+  const edge = mat(type === 'skate' ? '#ad794c' : '#55575b', { roughness: 0.55 });
   if (type === 'skate') {
-    const deck = new THREE.Mesh(boardGeometry(0.21, 0.82, 0.02, (z) => Math.max(0, z - 0.27) * 0.5), [face, edge]);
+    const grain = bumpTexture(37);
+    grain.repeat.set(3, 10);
+    owned.push(grain);
+    const grip = mat('#242527', { roughness: 0.95, bumpMap: grain, bumpScale: 0.0012 });
+    const deck = new THREE.Mesh(boardGeometry(0.21, 0.82, 0.012, (z) => Math.max(0, z - 0.26) ** 1.55 * 1.12), [grip, face, edge]);
     deck.position.y = 0.075;
     group.add(shadowed(deck));
-    const metal = mat('#b9bec7', { metalness: 0.8, roughness: 0.35 });
-    const wheel = mat(look.wheels, { roughness: 0.5 });
-    const wheelGeometry = new THREE.CylinderGeometry(0.032, 0.032, 0.032, 14);
-    wheelGeometry.rotateZ(Math.PI / 2);
-    [-0.21, 0.21].forEach((z) => {
-      const truck = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.024, 0.04), metal);
-      truck.position.set(0, 0.044, z);
-      group.add(shadowed(truck));
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.07), metal);
-      base.position.set(0, 0.064, z);
-      group.add(base);
-      [-0.088, 0.088].forEach((x) => {
-        const w = new THREE.Mesh(wheelGeometry, wheel);
-        w.position.set(x, 0.032, z);
-        group.add(shadowed(w));
-      });
-    });
+    updateTrucks = buildSkateTrucks(group, look.wheels);
   } else {
-    const deck = new THREE.Mesh(boardGeometry(0.28, 1.45, 0.018, (z) => Math.max(0, z - 0.58) ** 2 * 1.1), [face, edge]);
+    const deck = new THREE.Mesh(boardGeometry(0.28, 1.45, 0.018, (z) => Math.max(0, z - 0.58) ** 2 * 1.1), [face, face, edge]);
     deck.position.y = 0.006;
     group.add(shadowed(deck));
-    const strap = mat(look.wheels, { roughness: 0.6 });
+    const strap = mat(look.wheels, { roughness: 0.67, side: THREE.DoubleSide });
     const dark = mat('#26262e', { roughness: 0.7 });
     [-FEET.snow, FEET.snow].forEach((z) => {
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.02, 0.13), dark);
-      plate.position.set(0, 0.034, z);
-      group.add(plate);
-      const highback = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.16, 0.13), strap);
-      highback.position.set(-0.12, 0.11, z);
-      highback.rotation.z = 0.18;
-      group.add(shadowed(highback));
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.035, 0.14), strap);
-      band.position.set(0.05, 0.1, z);
-      group.add(band);
+      const at = (x, y, offset) => new THREE.Vector3(x, y, z + offset);
+      group.add(slab(at(0, 0.034, 0), [0.245, 0.022, 0.142], dark));
+      // The highback wraps around the heel and flares out below the calf.
+      const shell = new THREE.CylinderGeometry(0.070, 0.088, 0.168, 24, 5, true, Math.PI * 1.10, Math.PI * 0.80);
+      const vertices = shell.attributes.position;
+      for (let i = 0; i < vertices.count; i += 1) {
+        const t = vertices.getY(i) / 0.168 + 0.5;
+        const edge = Math.abs(vertices.getZ(i)) / 0.088;
+        vertices.setXYZ(i, vertices.getX(i) - 0.023 * t, vertices.getY(i) - 0.07 * t * edge ** 2, vertices.getZ(i));
+      }
+      shell.computeVertexNormals();
+      const highback = shadowed(new THREE.Mesh(shell, strap));
+      highback.position.copy(at(-0.059, 0.122, 0));
+      group.add(highback);
+      for (const [x, height] of [[-0.035, 0.134], [0.070, 0.094]]) {
+        const band = hose([at(x, 0.05, -0.063), at(x, height - 0.012, -0.044), at(x, height, 0), at(x, height - 0.012, 0.044), at(x, 0.05, 0.063)], 0.012, dark);
+        band.geometry.translate(-x, 0, 0);
+        band.geometry.scale(1.9, 1, 1);
+        band.geometry.translate(x, 0, 0);
+        group.add(band, slab(at(x, height - 0.022, 0.052), [0.039, 0.018, 0.017], strap));
+      }
     });
   }
   fuse(group);
-  return group;
+  return { group, updateTrucks };
 }
 
 /* ---------- The bicycle ---------- */
@@ -888,6 +1014,10 @@ function onTrunk(x, y) {
 }
 
 function armWeights(side, t) {
+  if (t < 0.06) {
+    const arm = smooth(-0.04, 0.06, t);
+    return [[CHEST, 1 - arm], [boneOf(side, UPPER), arm]];
+  }
   if (t > 0.5) {
     const v = smooth(0.53, 0.6, t);
     return [[boneOf(side, FORE), 1 - v], [boneOf(side, HAND), v]];
@@ -911,9 +1041,22 @@ function lip(ring, depth = 0.012) {
   return { ...ring, r };
 }
 
+// Cloth hangs in long folds from the shoulders, then bunches diagonally
+// above the hem. The seam and the profile move together with the skeleton.
+function torsoWrinkle(y, angle) {
+  const hem = 1 - smooth(0.04, 0.34, y);
+  return hem * (0.004 * Math.sin(angle * 5 + y * 8) + 0.0035 * Math.cos(y * 52 + Math.sin(angle * 2) * 2));
+}
+
+function legWrinkle(t, angle) {
+  const knee = Math.exp(-((t - 0.43) ** 2) / 0.012);
+  const cuff = smooth(0.61, 0.85, t);
+  return 0.004 * Math.sin(angle * 4 + t * 5) + (0.005 * knee + 0.008 * cuff) * Math.sin(t * 73 + 3 * Math.cos(angle) + Math.sin(2 * angle));
+}
+
 // Part of the trunk, from one height to another (above the hips), `pad`
 // thicker than the body and never thinner than `least` [side, front, back].
-function trunk(sculpt, { from, to, pad = 0, least = [0, 0, 0], color, tint = () => color, shape = () => 1, lipStart = false, lipEnd = false, capStart = false, map = null }) {
+function trunk(sculpt, { from, to, pad = 0, least = [0, 0, 0], color, tint = () => color, shape = () => 1, lipStart = false, lipEnd = false, capStart = false, capEnd = false, map = null }) {
   const rings = [];
   const count = Math.max(2, Math.round((to - from) / 0.02));
   for (let i = 0; i <= count; i += 1) {
@@ -930,6 +1073,8 @@ function trunk(sculpt, { from, to, pad = 0, least = [0, 0, 0], color, tint = () 
       color: tint(y),
       // How far up this part it is, for placing a print.
       share: i / count,
+      distance: y,
+      wrinkle: pad && least[0] ? torsoWrinkle : null,
     });
   }
   if (lipStart) {
@@ -938,11 +1083,11 @@ function trunk(sculpt, { from, to, pad = 0, least = [0, 0, 0], color, tint = () 
   if (lipEnd) {
     rings.push(lip(rings[rings.length - 1]));
   }
-  sculpt.tube(rings, { around: 24, color, capStart, map });
+  sculpt.tube(rings, { around: 24, color, capStart, capEnd, map });
 }
 
 // Part of an arm or a leg, from `from` to `to` meters down it.
-function limb(sculpt, table, origin, side, weights, { from, to, pad = 0, least = 0, color, tint = () => color, shape = () => 1, lipStart = false, lipEnd = false, capStart = false, capEnd = false, map = null }) {
+function limb(sculpt, table, origin, side, weights, { from, to, pad = 0, least = 0, color, tint = () => color, shape = () => 1, wrinkle = null, lipStart = false, lipEnd = false, capStart = false, capEnd = false, map = null }) {
   const rings = [];
   const count = Math.max(2, Math.round((to - from) / 0.02));
   for (let i = 0; i <= count; i += 1) {
@@ -952,9 +1097,11 @@ function limb(sculpt, table, origin, side, weights, { from, to, pad = 0, least =
     // The rounded top of a limb stays small, so it closes.
     const fit = (value) => Math.max(value + pad, t > 0.02 ? least : 0) * more;
     rings.push({
-      at: [origin[0], origin[1] - t, origin[2]],
+      at: [origin[0], origin[1] - t, origin[2] - (table === ARM ? side * 0.061 * (1 - smooth(-0.05, 0.075, t)) : 0)],
       r: [fit(front), fit(back), fit(side > 0 ? outer : inner), fit(side > 0 ? inner : outer)],
       weights: weights(side, t),
+      share: i / count,
+      wrinkle, distance: t,
       color: tint(t),
     });
   }
@@ -965,6 +1112,48 @@ function limb(sculpt, table, origin, side, weights, { from, to, pad = 0, least =
     rings.push(lip(rings[rings.length - 1]));
   }
   sculpt.tube(rings, { around: 16, color, capStart, capEnd, map });
+}
+
+// A loose skate trouser breaks over the instep and narrows around the shoe.
+// The lower folds stack on the shin; only the hem follows the ankle.
+function skateTrouser(sculpt, side, hipY, color) {
+  const silhouette = [
+    [-0.04, 0.106, 0.109, 0.104], [0.07, 0.121, 0.123, 0.111],
+    [0.21, 0.112, 0.107, 0.103], [0.35, 0.096, 0.098, 0.098],
+    [0.44, 0.095, 0.086, 0.091], [0.54, 0.082, 0.096, 0.088],
+    [0.65, 0.075, 0.087, 0.084], [0.75, 0.068, 0.075, 0.078],
+    [0.79, 0.071, 0.072, 0.075], [0.815, 0.061, 0.062, 0.063],
+    [0.837, 0.071, 0.070, 0.072], [0.852, 0.064, 0.062, 0.065],
+    [0.863, 0.060, 0.059, 0.060], [0.871, 0.061, 0.060, 0.061],
+  ];
+  const rings = [];
+  function ring(t) {
+    const [, front, back, wide] = measure(silhouette, t);
+    const ankle = smooth(0.75, 0.87, t);
+    const stitch = t >= 0.862;
+    const foot = smooth(0.76, 0.888, t) * 0.88;
+    let weights = legWeights(side, t);
+    if (t > 0.75) weights = [[boneOf(side, SHIN_BONE), 1 - foot], [boneOf(side, FOOT), foot]];
+    return {
+      at: [ankle * 0.009, hipY - t, side * HIP],
+      u: [1, ankle * 0.20, 0], v: [0, side * ankle * 0.047, 1],
+      r: [front, back, wide, wide], distance: t, weights,
+      color: stitch ? shade(color, 0.79) : color,
+      wrinkle: (depth, angle) => {
+        const angleFold = Math.sin(angle * 3 + side * 0.64 + depth * 4);
+        const stack = smooth(0.68, 0.77, depth) * (1 - smooth(0.837, 0.865, depth));
+        return angleFold * (0.0045 - ankle * 0.003) + stack * 0.008 * Math.cos(depth * 99 + side * 2.4 * Math.cos(angle));
+      },
+    };
+  }
+  for (let t = -0.04; t < 0.79; t += 0.021) rings.push(ring(t));
+  for (const [t] of silhouette.slice(-6)) rings.push(ring(t));
+  const inside = lip(rings.at(-1), 0.009);
+  inside.at = [...inside.at];
+  inside.at[1] += 0.004;
+  inside.color = shade(color, 0.60);
+  rings.push(inside);
+  sculpt.tube(rings, { around: 22, color, map: (u, r) => [u, 1 - (r.distance + 0.04) / 0.911] });
 }
 
 // Soft folds in cloth around a height, fading out `reach` away from it.
@@ -981,7 +1170,6 @@ const DARK = new THREE.Color('#22222a');
 const PLAIN = new THREE.Color('#ffffff');
 // Where on the print's picture the sleeves, hem and collar take their
 // color from, and where the body's part of it starts.
-const PRINT_TRIM = [0.5, 0.02];
 const PRINT_FOOT = 0.06;
 
 // The print on a jersey or a T-shirt, wrapped once around the body: the
@@ -990,7 +1178,7 @@ const PRINT_FOOT = 0.06;
 // top's own color. A strip along the bottom is the color of the sleeves,
 // hem and collar. `full` prints the chest too; otherwise only the back,
 // with a small mark on the chest.
-function printTexture(color, full) {
+function printTexture(color, full, drape) {
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -1002,7 +1190,11 @@ function printTexture(color, full) {
   // A dark tone from across the color wheel (teal for an orange jersey),
   // and a brighter, warmer one. Grays and whites get a dark blue instead.
   // It is kept dark and strong so it never looks like bare skin.
-  const deep = hsl.s < 0.15 ? new THREE.Color('#24405e') : new THREE.Color().setHSL((hsl.h + 0.42) % 1, 0.55, 0.2);
+  let deep = base.clone().multiplyScalar(0.72);
+  if (full) {
+    deep = new THREE.Color('#24405e');
+    if (hsl.s >= 0.15) deep.setHSL((hsl.h + 0.42) % 1, 0.55, 0.2);
+  }
   const bright = base.clone().offsetHSL(0.07, 0.05, hsl.l > 0.6 ? -0.2 : 0.16);
   const pale = base.clone().lerp(new THREE.Color('#fff6dc'), 0.78);
   ctx.fillStyle = css(base);
@@ -1024,32 +1216,21 @@ function printTexture(color, full) {
   if (full) {
     panel(0);
     panel(size);
+    panel(size / 2);
   } else {
     shard(size * 0.92, [[-0.04, 0.2], [0.03, 0.2], [0.01, 0.26], [0.04, 0.26], [-0.03, 0.36], [-0.01, 0.29], [-0.05, 0.29]], deep);
   }
-  panel(size / 2);
   // The collar and the strip the sleeves and hem are cut from.
   ctx.fillStyle = css(deep);
   ctx.fillRect(0, 0, size, size * 0.022);
   ctx.fillRect(0, body, size, size - body);
-  // The knit: fine specks, and soft folds running down.
-  let seed = 11;
-  const next = () => {
-    seed = (seed * 1103515245 + 12345) % 2147483648;
-    return seed / 2147483648;
-  };
-  for (let i = 0; i < 9000; i += 1) {
-    ctx.fillStyle = next() < 0.5 ? 'rgba(0, 0, 0, 0.07)' : 'rgba(255, 255, 255, 0.06)';
-    ctx.fillRect(next() * size, next() * size, 2, 2);
-  }
-  for (let i = 0; i < 14; i += 1) {
-    const x = next() * size;
-    const fold = ctx.createLinearGradient(x - 14, 0, x + 14, 0);
-    fold.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    fold.addColorStop(0.5, 'rgba(0, 0, 0, 0.1)');
-    fold.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = fold;
-    ctx.fillRect(x - 14, size * 0.45, 28, size * 0.5);
+  if (drape) {
+    // Two continuous panels, with the fabric grain and folds under the ink.
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.drawImage(drape, -size / 4, 0, size / 2, body);
+    ctx.drawImage(drape, size / 4, 0, size / 2, body);
+    ctx.drawImage(drape, size * 0.75, 0, size / 2, body);
+    ctx.globalCompositeOperation = 'source-over';
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -1058,7 +1239,44 @@ function printTexture(color, full) {
   return texture;
 }
 
-function buildBody(kit, look, board) {
+// The body, shoulder seams and sleeve hems share one garment mesh.
+function buildShirt(sculpt, geometry, pigment, longSleeves = false) {
+  const { position, uv, _sleeve: sleeves, _cloth_uv: clothUv, _shell: shell } = geometry.attributes;
+  const weave = clothUv || uv;
+  const start = sculpt.position.length / 3;
+  for (let i = 0; i < position.count; i += 1) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    const arm = sleeves.getX(i);
+    const [[hips, hipWeight], [chest, chestWeight]] = trunkWeights(y);
+    const side = Math.sign(z);
+    let sleeveWeights = [[boneOf(side, UPPER), 1]];
+    if (longSleeves) sleeveWeights = armWeights(side, CHEST_Y + 0.02 - y);
+    const weights = [[hips, hipWeight * (1 - arm)], [chest, chestWeight * (1 - arm)]];
+    for (const [bone, weight] of sleeveWeights) weights.push([bone, weight * arm]);
+    const thread = shell && !shell.getX(i) ? WHITE : pigment;
+    sculpt.vertex(x, REST_HIPS + y, z, thread, uv.getX(i), uv.getY(i), weights, weave.getX(i), weave.getY(i));
+  }
+  for (let i = 0; i < geometry.index.count; i += 1) {
+    sculpt.index.push(start + geometry.index.getX(i));
+  }
+}
+
+// Keep the seat as a continuous piece of cloth where the hip joints meet.
+function buildJeans(sculpt, geometry, pigment) {
+  const { position, uv } = geometry.attributes;
+  const start = sculpt.position.length / 3;
+  for (let i = 0; i < position.count; i += 1) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    const depth = REST_HIPS - 0.02 - y;
+    const hip = 1 - smooth(-0.02, 0.19, depth);
+    const [[upper, w1], [lower, w2]] = legWeights(z < 0 ? -1 : 1, depth);
+    const weights = [[HIPS, hip], [upper, (1 - hip) * w1], [lower, (1 - hip) * w2]];
+    sculpt.vertex(x, y, z, pigment, uv.getX(i), uv.getY(i), weights);
+  }
+  for (let i = 0; i < geometry.index.count; i += 1) sculpt.index.push(start + geometry.index.getX(i));
+}
+
+function buildBody(kit, look, board, longSleeve) {
   const { skin, cloth, print, gear } = kit;
   // A hoodie or a jacket is made of its own cloth.
   const upper = kit.top;
@@ -1072,7 +1290,9 @@ function buildBody(kit, look, board) {
   const hipY = REST_HIPS - 0.02;
 
   // Skin: the base of the neck and the neck itself, the arms and the legs.
-  trunk(skin, { from: 0.42, to: 0.57, color: skinColor });
+  const jeans = look.bottom === 'pants' && headTemplate?.getObjectByName('Jeans');
+  const fittedTee = headTemplate && look.top === 'tee';
+  trunk(skin, { from: 0.42, to: 0.565, pad: fittedTee || longSleeve ? -0.025 : 0, color: skinColor, capEnd: true });
   skin.tube([
     { at: [0, REST_HIPS + 0.5, 0], r: [0.058, 0.062, 0.058, 0.058], weights: CHEST },
     { at: [0.004, REST_HIPS + 0.54, 0], r: [0.054, 0.056, 0.053, 0.053], weights: [[CHEST, 0.8], [HEAD, 0.2]] },
@@ -1081,59 +1301,88 @@ function buildBody(kit, look, board) {
   ], { around: 16, color: skinColor });
   [-1, 1].forEach((side) => {
     // The shoulders are always under a sleeve.
-    limb(skin, ARM, [0, shoulderY, side * SHOULDER], side, armWeights, { from: look.top === 'tee' ? 0.07 : 0.42, to: 0.585, color: skinColor });
-    limb(skin, LEG, [0, hipY, side * HIP], side, legWeights, { from: 0.1, to: 0.9, color: skinColor, capEnd: true });
+    if (!longSleeve && (!headTemplate || board !== 'skate')) {
+      limb(skin, ARM, [0, shoulderY, side * SHOULDER], side, armWeights, { from: look.top === 'tee' ? 0.07 : 0.42, to: 0.585, color: skinColor });
+    }
+    if (!jeans) limb(skin, LEG, [0, hipY, side * HIP], side, legWeights, { from: 0.1, to: 0.9, color: skinColor, capEnd: true });
   });
 
   // The top. A hoodie hangs loose and boxy, a jacket a little less, a
   // T-shirt follows the body.
   const fit = {
-    tee: { pad: 0.011, hem: 0.005, least: [0, 0, 0], crease: 0, sleeve: 0.008 },
+    tee: { pad: 0.016, hem: -0.035, least: [0.167, 0.117, 0.109], crease: 0.027, sleeve: 0.014 },
     hoodie: { pad: 0.02, hem: -0.025, least: [0.172, 0.118, 0.106], crease: 0.02, sleeve: 0.02 },
     jacket: { pad: 0.015, hem: -0.015, least: [0.164, 0.11, 0.098], crease: 0.016, sleeve: 0.015 },
   }[look.top];
   const tee = look.top === 'tee';
   const frontAt = (y) => Math.max(measure(TORSO, y)[2] + fit.pad, y < 0.4 ? fit.least[1] : 0);
   const neckline = tee ? 0.538 : 0.55;
-  // A T-shirt carries a print, so it is drawn from its picture; the other
-  // tops are plain upper.
-  trunk(tee ? print : upper, {
-    from: fit.hem, to: neckline, pad: fit.pad, least: fit.least, color: tee ? PLAIN : top, lipStart: true, lipEnd: true,
-    shape: folds(0.17, 0.14, fit.crease, 90),
-    tint: (y) => {
-      if (tee) {
-        return PLAIN;
-      }
-      return y < fit.hem + 0.04 ? topTrim : top;
-    },
-    map: tee ? (share, ring) => [share, PRINT_FOOT + (1 - PRINT_FOOT) * ring.share] : null,
-  });
-  [-1, 1].forEach((side) => {
-    const origin = [0, shoulderY, side * SHOULDER];
-    if (tee) {
-      limb(print, ARM, origin, side, armWeights, {
-        from: -0.05, to: 0.15, pad: fit.sleeve + 0.002, least: 0, color: PLAIN, lipEnd: true, capStart: true,
-        shape: folds(0.12, 0.06, 0.02, 150),
-        map: PRINT_TRIM,
-      });
-      return;
-    }
-    limb(upper, ARM, origin, side, armWeights, {
-      from: -0.05, to: 0.56, pad: fit.sleeve, least: 0.04, color: top, lipEnd: true, capStart: true,
-      shape: folds(0.29, 0.1, 0.035, 130),
-      tint: (t) => (t > 0.515 ? topTrim : top),
+  if (tee && headTemplate) {
+    buildShirt(print, headTemplate.getObjectByName('Tee').geometry, PLAIN);
+  } else if (longSleeve) {
+    buildShirt(upper, longSleeve.geometry, top, true);
+  } else {
+    // A T-shirt carries a print, so it is drawn from its picture; the other
+    // tops are plain upper.
+    trunk(tee ? print : upper, {
+      from: fit.hem, to: neckline, pad: fit.pad, least: fit.least, color: tee ? PLAIN : top, lipStart: true, lipEnd: true,
+      shape: folds(0.17, 0.14, fit.crease, 90),
+      tint: (y) => {
+        if (tee) {
+          return PLAIN;
+        }
+        return y < fit.hem + 0.04 ? topTrim : top;
+      },
+      map: tee ? (share, ring) => [share, PRINT_FOOT + (1 - PRINT_FOOT) * ring.share] : null,
     });
-  });
-  if (look.top === 'hoodie') {
-    // The hood lying on the back, a pouch pocket and two drawstrings.
-    upper.ball([-0.1, REST_HIPS + 0.535, 0], [0.062, 0.09, 0.118], top, CHEST, { segments: 14, turn: [0, 0, 0.35] });
-    upper.ball([-0.05, REST_HIPS + 0.56, 0], [0.085, 0.03, 0.1], topTrim, CHEST, { segments: 12 });
-    upper.block([frontAt(0.15) - 0.002, REST_HIPS + 0.15, 0], [0.016, 0.1, 0.2], topTrim, onTrunk);
     [-1, 1].forEach((side) => {
-      upper.path([[frontAt(0.52) - 0.004, REST_HIPS + 0.53, side * 0.03], [frontAt(0.47) + 0.004, REST_HIPS + 0.47, side * 0.034], [frontAt(0.4) + 0.004, REST_HIPS + 0.4, side * 0.03]], 0.0042, { around: 6, color: WHITE, weights: CHEST });
+      const origin = [0, shoulderY, side * SHOULDER];
+      if (tee) {
+        limb(print, ARM, origin, side, armWeights, {
+          from: -0.05, to: 0.15, pad: fit.sleeve + 0.002, least: 0, color: PLAIN, lipEnd: true, capStart: true,
+          shape: folds(0.12, 0.06, 0.02, 150),
+          map: (share, ring) => [0.49 + share * 0.08, 0.58 + ring.share * 0.19],
+        });
+        return;
+      }
+      limb(upper, ARM, origin, side, armWeights, {
+        from: -0.05, to: 0.56, pad: fit.sleeve, least: 0.04, color: top, lipEnd: true, capStart: true,
+        shape: folds(0.29, 0.1, 0.035, 130),
+        tint: (t) => (t > 0.515 ? topTrim : top),
+      });
     });
   }
-  if (look.top === 'jacket') {
+  if (look.top === 'hoodie') {
+    // The hood lying on the back, a pouch pocket and two drawstrings.
+    // A collapsed hood opens around the neck and falls to a point
+    // between the shoulder blades. Its dark lining shows inside the lip.
+    const collar = [
+      [-0.062, 0.46, 0.068, 0.105, 0.11],
+      [-0.047, 0.48, 0.10, 0.14, 0.087],
+      [-0.036, 0.532, 0.105, 0.141, 0.043],
+      [-0.035, 0.546, 0.095, 0.131, 0.043],
+      [-0.030, 0.507, 0.079, 0.105, 0.038],
+    ];
+    cloth.grid(collar.length - 1, 40, (row, col) => {
+      const [cx, height, rx, rz, sag] = collar[row];
+      const a = col / 40 * Math.PI * 2;
+      const back = (1 - Math.cos(a)) / 2;
+      const fold = 0.004 * Math.sin(a * 7 + row) * back;
+      return { at: [cx + (rx + fold) * Math.cos(a), REST_HIPS + height - sag * back ** 2, rz * Math.sin(a)],
+        color: row < 3 ? top : topTrim };
+    }, { weights: CHEST, center: [-0.04, REST_HIPS + 0.47, 0] });
+    if (!longSleeve) {
+      upper.block([frontAt(0.15) - 0.002, REST_HIPS + 0.15, 0], [0.016, 0.1, 0.2], topTrim, onTrunk);
+    }
+    [-1, 1].forEach((side) => {
+      const cord = longSleeve
+        ? [[0.073, 0.521], [0.094, 0.486], [0.117, 0.447], [0.145, 0.397]]
+        : [[frontAt(0.52) - 0.004, 0.53], [frontAt(0.47) + 0.004, 0.47], [frontAt(0.4) + 0.004, 0.4]];
+      const points = cord.map(([x, y]) => [x, REST_HIPS + y, side * 0.03]);
+      cloth.path(points, 0.0024, { around: 6, color: WHITE, weights: CHEST });
+    });
+  }
+  if (look.top === 'jacket' && !longSleeve) {
     // A stand-up collar, a zip down the front and two chest pockets.
     upper.tube([
       { at: [0.004, REST_HIPS + 0.535, 0], r: [0.075, 0.078, 0.078, 0.078] },
@@ -1150,6 +1399,20 @@ function buildBody(kit, look, board) {
     });
   }
 
+  // The sock follows the shin into the collar as the planted foot turns.
+  // Shorts have their own striped, calf-height socks.
+  if (board === 'skate' && look.bottom !== 'shorts') {
+    for (const side of [-1, 1]) {
+      limb(cloth, LEG, [0, hipY, side * HIP], side, legWeights, {
+        from: 0.755, to: 0.889, pad: 0.0035, color: new THREE.Color('#cecac0'), lipStart: true,
+      });
+    }
+  }
+  if (jeans) {
+    buildJeans(kit.denim, jeans.geometry, bottom);
+    return;
+  }
+
   // The bottoms: the seat, a waistband, then the legs.
   const cut = {
     // Baggy cargo shorts, down to the knee.
@@ -1161,15 +1424,18 @@ function buildBody(kit, look, board) {
     from: -0.105, to: 0.135, pad: cut.pad, color: bottom, capStart: true, lipEnd: true,
     tint: (y) => (y > 0.1 ? bottomTrim : bottom),
   });
-  const seat = measure(TORSO, -0.01)[3] + cut.pad;
   [-1, 1].forEach((side) => {
-    // Back pockets.
-    cloth.block([-seat + 0.004, REST_HIPS - 0.01, side * 0.075], [0.012, 0.085, 0.075], bottomTrim, HIPS);
-    limb(cloth, LEG, [0, hipY, side * HIP], side, legWeights, {
-      from: -0.04, to: cut.to, pad: cut.pad, least: cut.least, color: bottom, lipEnd: true,
-      shape: (t) => folds(0.44, 0.1, 0.03 + cut.loose, 120)(t) * (1 + cut.loose * 1.5 * Math.sin(t * 150) * smooth(0.68, 0.86, t)),
-      tint: (t) => (t > cut.to - 0.03 ? bottomTrim : bottom),
-    });
+    if (board === 'skate' && look.bottom === 'baggy') {
+      skateTrouser(kit.denim, side, hipY, bottom);
+    } else {
+      limb(kit.denim, LEG, [0, hipY, side * HIP], side, legWeights, {
+        wrinkle: legWrinkle,
+        map: (share, ring) => [share, 1 - ring.share * cut.to / 0.875],
+        from: -0.04, to: cut.to, pad: cut.pad, least: cut.least, color: bottom, lipEnd: true,
+        shape: (t) => folds(0.44, 0.1, 0.03 + cut.loose, 120)(t) * (1 + cut.loose * 1.5 * Math.sin(t * 150) * smooth(0.68, 0.86, t)),
+        tint: (t) => (t > cut.to - 0.03 ? bottomTrim : bottom),
+      });
+    }
     if (look.bottom === 'shorts') {
       // Cargo pockets on the thighs, each with a flap, and a seam down
       // the outside of the leg.
@@ -1210,8 +1476,7 @@ function bump(y, z, atY, atZ, tall, wide) {
 
 // A point on the head, from how far down from the crown it is (`polar`)
 // and how far around from the front (`around`), `lift` above the skin. The
-// head is round and soft, with full cheeks and a small chin: a cute
-// cartoon head, not a lifelike one.
+// facial relief follows the landmarks on the portrait wrapped around it.
 function headPoint(polar, around, lift = 0) {
   const ring = Math.sin(polar);
   const dx = ring * Math.cos(around);
@@ -1227,18 +1492,17 @@ function headPoint(polar, around, lift = 0) {
   }
   const front = smooth(0.1, 0.5, dx);
   x += front * (
-    0.02 * smooth(0.03, 0.11, -y)
-    + 0.004 * bump(y, z, -0.022, 0, 0.012, 0.01)
-    + 0.004 * (bump(y, z, -0.03, 0.05, 0.026, 0.026) + bump(y, z, -0.03, -0.05, 0.026, 0.026))
-    + 0.004 * bump(y, z, -0.1, 0, 0.016, 0.022)
+    0.025 * smooth(0.025, 0.1, -y)
+    + 0.017 * bump(y, z, -0.006, 0, 0.032, 0.009)
+    + 0.029 * bump(y, z, -0.032, 0, 0.014, 0.014)
+    + 0.008 * bump(y, Math.abs(z), -0.035, 0.012, 0.008, 0.006)
+    + 0.008 * bump(y, Math.abs(z), 0.028, 0.035, 0.012, 0.027)
+    - 0.006 * bump(y, Math.abs(z), 0.009, 0.035, 0.011, 0.018)
+    + 0.009 * bump(y, Math.abs(z), -0.025, 0.047, 0.025, 0.024)
+    + 0.007 * bump(y, z, -0.067, 0, 0.01, 0.027)
+    + 0.013 * bump(y, z, -0.091, 0, 0.018, 0.032)
   );
   return [x + dx * lift, y + dy * lift, z + dz * lift];
-}
-
-// A point on the front of the head, from how high it is (from the head's
-// middle) and how far to the side, `lift` above the skin.
-function onFace(up, side, lift = 0.001) {
-  return onHead(headPoint(Math.acos(up / 0.1175), Math.atan2(side, 0.085), lift));
 }
 
 // The same point in the rest pose.
@@ -1278,24 +1542,119 @@ function scalp(sculpt, color, { reach, lift, from = 0, rows = 14, cols = 40 }) {
   }, { weights: HEAD, center: [0, REST_HEAD, 0] });
 }
 
+// All riders share the authored topology, skin pigment and iris texture.
+let headTemplate;
+let headRequest;
+export function loadRiderHead() {
+  if (!headRequest) {
+    const url = new URL('./models/rider-head.glb', import.meta.url);
+    headRequest = loadModel(url).then(({ scene }) => {
+      headTemplate = scene;
+    }).catch((error) => {
+      console.warn('Skate could not load the rider head.', error);
+      headRequest = null;
+    });
+  }
+  return headRequest;
+}
+
+function attachHead(body, bones, skeleton, skin) {
+  const source = headTemplate.getObjectByName('Skin');
+  const geometry = source.geometry.clone();
+  const vertices = geometry.attributes.position;
+  const indices = [], weights = [];
+  for (let i = 0; i < vertices.count; i += 1) {
+    // The base of the neck follows the collar. The jaw and skull turn
+    // fully with the head, with a smooth transition along the throat.
+    const headWeight = smooth(-0.15, -0.09, vertices.getY(i));
+    indices.push(CHEST, HEAD, 0, 0);
+    weights.push(1 - headWeight, headWeight, 0, 0);
+  }
+  geometry.translate(0, REST_HEAD, 0);
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indices, 4));
+  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+  const face = new THREE.SkinnedMesh(geometry, source.material.clone());
+  face.material.color.copy(skinTone(skin)).multiplyScalar(1.60);
+  face.castShadow = true;
+  face.receiveShadow = true;
+  face.frustumCulled = false;
+  body.add(face);
+  face.bind(skeleton);
+  const eyes = headTemplate.getObjectByName('Eyes').clone();
+  eyes.userData.sharedGeometry = true;
+  eyes.userData.sharedMaterial = true;
+  eyes.receiveShadow = true;
+  bones[HEAD].add(eyes);
+  return face;
+}
+
+function bareArm(sculpt, side, tone) {
+  const geometry = headTemplate.getObjectByName('Arm').geometry;
+  const { position, color } = geometry.attributes;
+  const skin = new THREE.Color();
+  const wrist = REST_HIPS + CHEST_Y + 0.02 - UPPER_ARM - FOREARM;
+  const start = sculpt.position.length / 3;
+  for (let i = 0; i < position.count; i += 1) {
+    const y = position.getY(i);
+    const curl = smooth(0.075, 0.103, -y);
+    const tip = smooth(0.117, 0.144, -y);
+    let weights = armWeights(side, UPPER_ARM + FOREARM - y);
+    if (y <= -0.03) {
+      weights = [[boneOf(side, HAND), 1 - curl], [boneOf(side, KNUCKLES), curl - tip], [boneOf(side, FINGERS), tip]];
+    }
+    skin.fromBufferAttribute(color, i).multiply(tone).multiplyScalar(1.25);
+    sculpt.vertex(position.getX(i), wrist + y, side * (SHOULDER - position.getZ(i)), skin, 0, 0, weights);
+  }
+  for (let i = 0; i < geometry.index.count; i += 3) {
+    const a = start + geometry.index.getX(i), b = start + geometry.index.getX(i + 1), c = start + geometry.index.getX(i + 2);
+    if (side < 0) sculpt.index.push(a, b, c);
+    else sculpt.index.push(a, c, b);
+  }
+}
+
+function attachSneakers(bones, color) {
+  const source = headTemplate.getObjectByName('Shoe');
+  const material = source.material.clone();
+  const dye = new THREE.Color(color);
+  // Use the blue fabric in the source as a dye mask. Laces, labels and
+  // rubber retain their photographed colors, including the tread.
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.shoeDye = { value: dye };
+    shader.fragmentShader = 'uniform vec3 shoeDye;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+      #include <map_fragment>
+      vec3 texel = diffuseColor.rgb;
+      float fabric = smoothstep(0.024, 0.16, (texel.b - texel.r) / max(0.045, texel.b));
+      diffuseColor.rgb = mix(texel, (shoeDye + vec3(0.045)) * clamp(0.15 + 3.2 * texel.b, 0.0, 1.25), fabric);
+    `);
+  };
+  for (const side of [-1, 1]) {
+    const shoe = new THREE.Mesh(source.geometry, material);
+    shoe.userData.sharedGeometry = true;
+    shoe.castShadow = true;
+    shoe.receiveShadow = true;
+    shoe.position.y = -ANKLE;
+    shoe.scale.z = -side;
+    bones[boneOf(side, FOOT)].add(shoe);
+  }
+}
+
 function buildHead(kit, look) {
-  const { skin, face, eyes } = kit;
+  const { skin, face } = kit;
   const skinColor = skinTone(look.skin);
-  // A simple cute face, the same for every rider: two big shiny dot eyes
-  // set low and wide, pink cheeks and a small smile.
-  const blush = skinTone(look.skin).lerp(new THREE.Color('#ff6f91'), 0.55);
-  [-1, 1].forEach((side) => {
-    const eye = onFace(-0.012, side * 0.036, 0.0005);
-    eyes.ball(eye, [0.005, 0.019, 0.0145], new THREE.Color('#1d1626'), HEAD, { segments: 14, turn: [0, side * -0.38, 0] });
-    eyes.ball([eye[0] + 0.0042, eye[1] + 0.0066, eye[2] + 0.0038], [0.002, 0.0046, 0.0038], new THREE.Color('#ffffff'), HEAD, { segments: 8 });
-    eyes.ball([eye[0] + 0.0046, eye[1] - 0.006, eye[2] - 0.0034], [0.0012, 0.0022, 0.002], new THREE.Color('#ffffff'), HEAD, { segments: 6 });
-    face.ball(onFace(-0.036, side * 0.056, -0.002), [0.004, 0.0085, 0.0135], blush, HEAD, { segments: 10, turn: [0, side * -0.55, 0] });
-  });
-  eyes.path([onFace(-0.04, -0.011), onFace(-0.0455, 0), onFace(-0.04, 0.011)], 0.0016, { around: 6, color: new THREE.Color('#8a3b4a'), weights: HEAD });
-  face.grid(34, 42, (i, j) => ({
-    at: onHead(headPoint((i / 34) * Math.PI, faceAround(j / 42))),
-    color: skinColor.clone(),
-  }), { weights: HEAD, center: [0, REST_HEAD, 0] });
+  face.grid(56, 80, (i, j) => {
+    const polar = (i / 56) * Math.PI;
+    const around = faceAround(j / 80);
+    const at = headPoint(polar, around);
+    const pigment = skinColor.clone();
+    if (Math.abs(around) < 1.0) {
+      const eye = bump(at[1], Math.abs(at[2]), 0.004, 0.034, 0.0042, 0.016);
+      const iris = bump(at[1], Math.abs(at[2]), 0.004, 0.034, 0.0042, 0.0046);
+      const brow = bump(at[1], Math.abs(at[2]), 0.021, 0.034, 0.0042, 0.020);
+      const mouth = bump(at[1], at[2], -0.064, 0, 0.0035, 0.026);
+      pigment.lerp(WHITE, eye).lerp(DARK, Math.min(1, iris + brow * 0.8)).multiplyScalar(1 - 0.58 * mouth);
+    }
+    return { at: onHead(at), color: pigment, uv: [0.5 + around / (2 * Math.PI), 1 - i / 56] };
+  }, { weights: HEAD, center: [0, REST_HEAD, 0] });
   // Ears, each with its darker hollow.
   [-1, 1].forEach((side) => {
     skin.ball([-0.012, REST_HEAD - 0.008, side * 0.0885], [0.019, 0.032, 0.011], skinColor, HEAD, { segments: 12, turn: [side * 0.18, side * -0.28, 0.15] });
@@ -1368,12 +1727,12 @@ function buildHair(kit, look) {
       // Which way the lock runs: around the head and a little down.
       const sweep = (0.3 + chance() * 0.35) * (chance() < 0.82 ? 1 : -1) / Math.max(0.45, Math.sin(polar));
       const down = front ? 0.1 + chance() * 0.08 : (chance() - 0.35) * 0.3;
-      const lift = 0.02 + chance() * 0.018;
+      const lift = 0.016 + chance() * 0.01;
       const at = (step, raise) => {
         const point = headPoint(Math.min(polar + down * step, edge + (front ? 0.07 : 0.02)), around + sweep * step, raise);
         return [point[0], point[1], point[2]];
       };
-      lock(hair, pick(k), [at(0, 0.008), at(0.5, lift), at(1, lift * 0.75)], 0.012 + chance() * 0.006, 0.22);
+      lock(hair, pick(k), [at(0, 0.008), at(0.5, lift), at(1, lift * 0.75)], 0.007 + chance() * 0.005, 0.13);
     }
   }
   if (style === 'long') {
@@ -1381,6 +1740,7 @@ function buildHair(kit, look) {
     // shoulders, with a few loose locks over it.
     const fall = (around, share, lift) => {
       const edge = hairline(around);
+      if (covered) lift *= 0.18 + 0.82 * smooth(0.26, 0.85, share);
       if (share < 0.3) {
         return headPoint(edge - 0.3 + (share / 0.3) * 0.36, around, lift);
       }
@@ -1406,25 +1766,26 @@ function buildHair(kit, look) {
     // Pulled back and plaited into a long braid down the middle of the
     // back. Its top follows the head; the rest lies on the back, so it
     // stays put when the rider bends over the bars.
-    const from = [-0.1, -0.05];
-    const links = 17;
-    hair.ball(onHead([from[0], from[1] + 0.012, 0]), [0.024, 0.024, 0.03], dark, HEAD, { segments: 10 });
-    for (let k = 0; k <= links; k += 1) {
-      const share = k / links;
-      const y = REST_HEAD + from[1] - share * 0.4;
+    const braidAt = (t, phase) => {
+      const y = REST_HEAD - 0.055 - t * 0.37;
       const back = measure(TORSO, Math.min(0.56, y - REST_HIPS))[3];
-      const lying = smooth(0.02, 0.3, share);
-      const x = from[0] + (-(back + 0.034) - from[0]) * lying;
-      const follow = smooth(0.08, 0.34, share);
-      const size = 1 - 0.35 * share;
-      const weave = k % 2 ? 1 : -1;
-      hair.ball([x, y, weave * 0.008 * size], [0.019 * size, 0.021, 0.022 * size], pick(k), [[HEAD, 1 - follow], [CHEST, follow]], { segments: 8, turn: [weave * 0.55, 0, 0] });
-      if (k === links) {
-        // A band, then the loose end.
-        hair.ball([x, y - 0.012, 0], [0.013, 0.008, 0.013], new THREE.Color('#d8452e'), CHEST, { segments: 8 });
-        hair.ball([x + 0.002, y - 0.04, 0], [0.012, 0.03, 0.013], color, CHEST, { segments: 8 });
-      }
+      const follow = smooth(0.02, 0.35, t);
+      const wave = phase + t * Math.PI * 15;
+      const width = 0.013 * (1 - t * 0.52);
+      return [-0.107 + (0.107 - back - 0.038) * follow + Math.cos(wave) * width * 0.66, y, Math.sin(wave) * width];
+    };
+    const braidWeights = (x, y) => {
+      const body = smooth(0.03, 0.14, REST_HEAD - y - 0.055);
+      return [[HEAD, 1 - body], [CHEST, body]];
+    };
+    for (let strand = 0; strand < 3; strand += 1) {
+      const points = Array.from({ length: 57 }, (_, i) => braidAt(i / 56, strand * Math.PI * 2 / 3));
+      hair.path(points, (t) => 0.0105 * (1 - t * 0.48), { around: 6, steps: 72, up: [1, 0, 0], color: pick(strand), weights: braidWeights });
     }
+    const [x, y] = braidAt(1, Math.PI / 2);
+    hair.ball([x, y, 0], [0.011, 0.008, 0.014], DARK, CHEST);
+    hair.path([[x, y, 0], [x - 0.003, y - 0.021, 0], [x + 0.007, y - 0.043, 0.006]],
+      (t) => 0.013 * (1 - 0.94 * t), { around: 6, up: [1, 0, 0], color, weights: CHEST });
   }
   if (style === 'curly') {
     // A mass of tight curls, all over the scalp.
@@ -1434,9 +1795,14 @@ function buildHair(kit, look) {
       if (covered && polar < 1.2) {
         continue;
       }
-      const size = 0.019 + (k % 4) * 0.0032;
-      const at = headPoint(polar, around, 0.012 + (k % 3) * 0.005);
-      hair.ball(onHead(at), [size, size, size], pick(k), HEAD, { segments: 7 });
+      const radius = 0.012 + (k % 4) * 0.0019;
+      const points = [];
+      for (let i = 0; i <= 9; i += 1) {
+        const turn = i / 9 * Math.PI * 2.4;
+        const curl = headPoint(polar + Math.sin(turn) * 0.12, around + Math.cos(turn) * 0.17, 0.010 + Math.sin(i / 9 * Math.PI) * radius);
+        points.push(onHead(curl));
+      }
+      hair.path(points, (t) => radius * (0.59 - t * 0.19), { around: 5, steps: 12, color: pick(k), weights: HEAD, up: [1, 0, 0] });
     }
   }
   if (style === 'mohawk' && hat !== 'helmet' && hat !== 'beanie') {
@@ -1452,7 +1818,7 @@ function buildHair(kit, look) {
 }
 
 function buildHat(kit, look) {
-  const { gear, gloss, cloth } = kit;
+  const { gear, cloth } = kit;
   const color = new THREE.Color(look.hatColor);
   const trim = shade(look.hatColor, 0.7);
   const hat = look.hat;
@@ -1465,6 +1831,11 @@ function buildHat(kit, look) {
       lift: (polar, around) => 0.016 + 0.0016 * Math.cos(around * 6) - 0.004 * smooth(1.1, 1.4, polar),
       rows: 12,
     });
+    for (let panel = 0; panel < 6; panel += 1) {
+      const seam = [];
+      for (let i = 1; i <= 10; i += 1) seam.push(onHead(headPoint(1.38 * i / 10, panel * Math.PI / 3, 0.018)));
+      cloth.path(seam, 0.0012, { around: 4, color: trim, weights: HEAD });
+    }
     cloth.ball(onHead([0, 0.135, 0]), [0.011, 0.006, 0.011], trim, HEAD, { segments: 8 });
     cloth.grid(5, 14, (i, j) => {
       const around = (j / 14 - 0.5) * 1.9;
@@ -1497,27 +1868,23 @@ function buildHat(kit, look) {
     // A skate helmet: a hard shell with vents, a rim, a short visor and
     // straps that meet under the chin.
     const reach = (around) => (64 + 40 * smooth(0.5, 1.5, Math.abs(around)) + 8 * smooth(2, 3, Math.abs(around))) * degrees;
-    scalp(gloss, color, { reach, lift: (polar, around, share) => 0.03 - 0.008 * smooth(0.8, 1, share), rows: 16, cols: 44 });
+    const shellPoint = (around, share, inset) => onHead(headPoint(reach(around) * share, around,
+      0.030 - 0.008 * smooth(0.8, 1, share) + inset));
+    helmetShell(kit.helmet, gear, shellPoint, color, HEAD);
     const rim = [];
     for (let k = 0; k <= 40; k += 1) {
       const around = (k / 40) * Math.PI * 2 - Math.PI;
       rim.push(onHead(headPoint(reach(around), around, 0.021)));
     }
     gear.path(rim, 0.0058, { around: 6, steps: 80, color: DARK, weights: HEAD });
-    // Long vents: three rows on each side from the front to the crown,
-    // and two at the back.
-    const vents = [];
-    for (let k = 0; k < 12; k += 1) {
-      const side = k % 2 ? 1 : -1;
-      vents.push([side * (0.3 + Math.floor(k / 4) * 0.72), 0.28 + Math.floor((k % 4) / 2) * 0.4]);
+    // Low-profile strap rivets sit above the temples, through the shell.
+    for (const side of [-1, 1]) {
+      for (const around of [1.32, 2.24]) {
+        const where = shellPoint(side * around, 0.91, 0.0005);
+        gear.ball(where, [0.0043, 0.0043, 0.003], new THREE.Color('#84888a'), HEAD, { segments: 8 });
+      }
     }
-    vents.push([Math.PI - 0.5, 0.95], [-Math.PI + 0.5, 0.95]);
-    vents.forEach(([around, polar]) => {
-      const a = headPoint(polar, around, 0.0305);
-      const b = headPoint(polar + 0.27, around, 0.0305);
-      gear.path([onHead(a), onHead(b)], [0.0075, 0.002], { around: 6, steps: 3, color: DARK, weights: HEAD, up: [a[0], a[1], a[2]] });
-    });
-    gloss.grid(3, 10, (i, j) => {
+    kit.helmet.grid(3, 10, (i, j) => {
       const around = (j / 10 - 0.5) * 1.5;
       const root = headPoint(62 * degrees, around, 0.03);
       const out = (i / 3) * 0.036;
@@ -1751,14 +2118,18 @@ export function buildRider(look, board) {
   const boardSpin = new THREE.Group();
   const deckY = DECK[board];
   const ride = bike ? buildBike(look) : null;
+  let updateTrucks;
+  let deckMesh;
   if (bike) {
     body.add(ride.root);
   } else {
-    const boardMesh = buildBoard(board, look, owned);
+    const deck = buildBoard(board, look, owned);
     // Spin the board around its middle.
     boardSpin.position.y = deckY / 2;
-    boardMesh.position.y = -deckY / 2;
-    boardSpin.add(boardMesh);
+    deck.group.position.y = -deckY / 2;
+    updateTrucks = deck.updateTrucks;
+    deckMesh = deck.group;
+    boardSpin.add(deckMesh);
     boardHolder.add(boardSpin);
     body.add(boardHolder);
   }
@@ -1766,36 +2137,73 @@ export function buildRider(look, board) {
   // Cloth has a fine weave that catches the light; hair has strands.
   const grain = bumpTexture(19);
   const weave = normalMapFrom(grain.image, { strength: 1.6, size: { width: 128, height: 128 } });
-  const lines = strandTexture();
-  const strands = normalMapFrom(lines.image, { strength: 2.4 });
-  owned.push(grain, weave, lines, strands);
+  owned.push(grain, weave);
+  const groom = hairstyle(look);
+  let hairMaterial;
+  if (groom) {
+    hairMaterial = groom.material.clone();
+    hairMaterial.vertexColors = true;
+    hairMaterial.alphaToCoverage = true;
+  } else {
+    const lines = strandTexture();
+    const strands = normalMapFrom(lines.image, { strength: 2.4 });
+    owned.push(lines, strands);
+    hairMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, normalMap: strands, side: THREE.DoubleSide });
+  }
   // Skin has a soft sheen at its edges, like light through a cheek.
   const skinLook = () => new THREE.MeshPhysicalMaterial({
     vertexColors: true, roughness: 0.62, sheen: 0.1, sheenRoughness: 0.5, envMapIntensity: 0.35,
     sheenColor: skinTone(look.skin).lerp(new THREE.Color('#ff7a5a'), 0.5),
   });
   const materials = {
+    helmet: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.45, clearcoat: 0.38, clearcoatRoughness: 0.34, side: THREE.DoubleSide }),
     skin: skinLook(),
     face: skinLook(),
-    // The eyes are glossy, so they catch a glint.
-    eyes: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.08, side: THREE.DoubleSide }),
+    denim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }),
     cloth: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, normalMap: weave, side: THREE.DoubleSide }),
     top: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: look.top === 'jacket' ? 0.6 : 0.92, normalMap: weave, side: THREE.DoubleSide }),
     gear: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide }),
     gloss: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.14, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.1, side: THREE.DoubleSide }),
-    hair: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, normalMap: strands, side: THREE.DoubleSide }),
+    hair: hairMaterial,
     // A printed jersey or T-shirt: its colors come from a picture.
     print: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide }),
   };
+  const jeans = look.bottom === 'pants' && headTemplate?.getObjectByName('Jeans');
+  const garmentName = { jacket: 'Jacket', hoodie: 'Hoodie' }[look.top];
+  const longSleeve = garmentName && headTemplate?.getObjectByName(garmentName);
+  if (longSleeve) {
+    materials.top.map = longSleeve.material.map;
+    materials.top.normalMap = longSleeve.material.normalMap;
+    materials.top.aoMap = longSleeve.material.aoMap;
+    materials.top.roughness = longSleeve.material.roughness;
+    materials.top.normalScale.setScalar(0.65);
+    materials.top.color.setScalar(1.5);
+  }
+  if (jeans) {
+    materials.denim.map = jeans.material.map;
+    materials.denim.normalMap = jeans.material.normalMap;
+    materials.denim.aoMap = jeans.material.aoMap;
+    materials.denim.normalScale.setScalar(0.7);
+    materials.denim.color.setScalar(1.62);
+  }
   if (look.top === 'tee') {
     materials.print.map = printTexture(look.topColor, bike);
     owned.push(materials.print.map);
+    if (headTemplate) {
+      const shirt = headTemplate.getObjectByName('Tee').material;
+      materials.print.normalMap = shirt.normalMap;
+      materials.print.normalMap.channel = 1;
+      materials.print.normalScale.setScalar(0.35);
+      materials.print.aoMap = shirt.aoMap;
+      materials.print.aoMap.channel = 1;
+    }
   }
-  const kit = { skin: new Sculpt(), face: new Sculpt(), eyes: new Sculpt(), cloth: new Sculpt(), top: new Sculpt(), gear: new Sculpt(), gloss: new Sculpt(), hair: new Sculpt(), print: new Sculpt() };
-  buildBody(kit, look, board);
-  buildHead(kit, look);
-  buildHair(kit, look);
-  loosen(kit.hair);
+  const kit = { helmet: new Sculpt(), skin: new Sculpt(), face: new Sculpt(), denim: new Sculpt(), cloth: new Sculpt(), top: new Sculpt(), gear: new Sculpt(), gloss: new Sculpt(), hair: new Sculpt(), print: new Sculpt() };
+  buildBody(kit, look, board, longSleeve);
+  if (!headTemplate) buildHead(kit, look);
+  if (groom) fitHairstyle(kit.hair, groom.geometry, look, REST_HEAD, HEAD, skinTone(look.skin));
+  else buildHair(kit, look);
+  if (look.hair !== 'buzz' && look.hair !== 'mohawk') loosen(kit.hair);
   buildHat(kit, look);
   buildGlasses(kit, look);
   [-1, 1].forEach((side) => {
@@ -1803,10 +2211,12 @@ export function buildRider(look, board) {
     // on a skateboard.
     if (snow || bike) {
       buildHand(kit.gear, side, DARK, snow ? 1.32 : 1.12);
+    } else if (headTemplate) {
+      bareArm(kit.skin, side, skinTone(look.skin));
     } else {
-      buildHand(kit.skin, side, skinTone(look.skin), 1.2);
+      buildHand(kit.skin, side, skinTone(look.skin));
     }
-    buildShoe(kit, side, snow, look, bike);
+    if (snow || bike || !headTemplate) buildShoe(kit, side, snow, look, bike);
   });
 
   // The bones, standing in the rest pose the body was built in.
@@ -1839,6 +2249,8 @@ export function buildRider(look, board) {
   });
   group.updateMatrixWorld(true);
   const skeleton = new THREE.Skeleton(bones);
+  if (headTemplate && !snow && !bike) attachSneakers(bones, look.shoes);
+  const face = headTemplate && attachHead(body, bones, skeleton, look.skin);
   const meshes = {};
   Object.entries(kit).forEach(([name, sculpt]) => {
     if (sculpt.empty) {
@@ -1850,14 +2262,36 @@ export function buildRider(look, board) {
     mesh.bind(skeleton);
     meshes[name] = mesh;
   });
+  const shirt = meshes[look.top === 'tee' ? 'print' : 'top'];
+  const sleeve = look.top === 'tee' ? null : { center: SHOULDER, elbow: CHEST_Y + 0.02 - UPPER_ARM };
+  const folds = shirt && movingHem(shirt, REST_HIPS, HIPS, CHEST, bike, sleeve);
+  let clothPhase = 0;
 
   // Puts on whichever pictures have arrived and aren't on yet.
   const worn = new Set();
   function dress() {
     const fresh = (name) => pictures[name] && !worn.has(name) && worn.add(name);
+    if (meshes.face && fresh('rider-face')) {
+      const map = new THREE.Texture(pictures['rider-face']);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 8;
+      map.needsUpdate = true;
+      owned.push(map);
+      materials.face.map = map;
+      // Neutral skin in the pigment map is sRGB 207.
+      materials.face.vertexColors = false;
+      materials.face.color.copy(skinTone(look.skin)).multiplyScalar(1.60);
+      materials.face.needsUpdate = true;
+    }
+    if (meshes.print && fresh('rider-drape')) {
+      const print = printTexture(look.topColor, bike, pictures['rider-drape']);
+      owned[owned.indexOf(materials.print.map)] = print;
+      materials.print.map.dispose();
+      materials.print.map = print;
+    }
     // A printed top keeps its picture and only takes the knit's bumps,
     // laid by the weave's own coordinates.
-    if (meshes.print && fresh('rider-knit')) {
+    if (!headTemplate && meshes.print && fresh('rider-knit')) {
       const { map, bumps } = detailTextures(pictures['rider-knit'], 1.8);
       map.dispose();
       bumps.channel = 1;
@@ -1866,9 +2300,10 @@ export function buildRider(look, board) {
       materials.print.needsUpdate = true;
     }
     const upperCloth = look.top === 'jacket' ? 'rider-shell' : 'rider-fleece';
-    [['rider-twill', 'cloth', 2.2, 1.3], [upperCloth, 'top', 2.4, 1.3], ['rider-hair', 'hair', 2.6, 1.45]].forEach(([name, part, strength, lift]) => {
+    [['rider-denim', 'denim', 1.25, 1.58], ['rider-twill', 'cloth', 2.2, 1.3], [upperCloth, 'top', 2.4, 1.3], ['rider-hair', 'hair', 2.6, 1.45]].forEach(([name, part, strength, lift]) => {
       const material = materials[part];
-      if (!meshes[part] || !fresh(name)) {
+      if (part === 'hair' && groom) return;
+      if ((part === 'top' && longSleeve) || (part === 'denim' && jeans) || !meshes[part] || !fresh(name)) {
         return;
       }
       const { map, bumps } = detailTextures(pictures[name], strength);
@@ -1895,13 +2330,15 @@ export function buildRider(look, board) {
   // Sideways on a board, the head turns to look where it's going.
   head.rotation.y = bike ? 0 : -1.05;
   const chestMatrix = new THREE.Matrix4();
+  const shoulderLine = new THREE.Vector3();
+  const chestForward = new THREE.Vector3();
   const headMatrix = new THREE.Matrix4();
   const unused = new THREE.Vector3();
   const legs = [-1, 1].map((side) => ({ side, hip: new THREE.Vector3(), knee: new THREE.Vector3(), ankle: new THREE.Vector3(), normal: new THREE.Vector3(0, 0, 1), turn: new THREE.Euler() }));
   const arms = [-1, 1].map((side) => ({ side, shoulder: new THREE.Vector3(), elbow: new THREE.Vector3(), wrist: new THREE.Vector3(), normal: new THREE.Vector3(0, 0, 1), curl: 0.25, grip: null }));
 
   // Smoothed pose values.
-  const now = { hipY: bike ? 0.98 : 0.86, hipX: -0.2, lean: bike ? 0.75 : 0.15, roll: 0, twist: 0, lift: 0, feet: 0, spin: 0, bail: 0, side: 0, crouch: 0, table: 0 };
+  const now = { hipY: bike ? 0.98 : 0.86, hipX: -0.2, lean: bike ? 0.75 : 0.15, roll: 0, twist: 0, lift: 0, spin: 0, bail: 0, side: 0, crouch: 0, table: 0 };
   const hands = [new THREE.Vector3(0.1, 0.95, -0.5), new THREE.Vector3(0.1, 0.95, 0.5)];
   const handGoal = [new THREE.Vector3(), new THREE.Vector3()];
   const feetNow = [new THREE.Vector3(-BIKE.pedal, 0.39, -FEET.bike), new THREE.Vector3(BIKE.pedal, 0.39, FEET.bike)];
@@ -1927,7 +2364,7 @@ export function buildRider(look, board) {
   // weight when standing still.
   const life = {
     bob: { at: 0, speed: 0 }, hairBack: { at: 0, speed: 0 }, hairSide: { at: 0, speed: 0 },
-    quick: 0, slow: 0, wasAir: false, wasLand: 0, fast: 0, still: 1, breath: 0, shift: 0, glance: 0, air: 0,
+    airTime: 0, quick: 0, slow: 0, wasAir: false, wasLand: 0, fast: 0, still: 1, breath: 0, shift: 0, glance: 0, air: 0,
   };
 
   function live(dt, pose) {
@@ -1935,6 +2372,15 @@ export function buildRider(look, board) {
     const speed = pose.speed || 0;
     const ease = (rate) => Math.min(1, dt * rate);
     life.fast += (Math.min(1, speed / 24) - life.fast) * ease(3);
+    if (folds) {
+      // Fleece is heavier than a T-shirt. Both fill in the slipstream and
+      // ripple faster with airspeed. The phase stays continuous in a turn.
+      const airflow = life.fast * (look.top === 'tee' ? 1 : 0.60);
+      clothPhase += dt * (5.6 + speed * 0.31);
+      folds[0] = airflow;
+      folds[1] = airflow * Math.sin(clothPhase);
+      folds[2] = airflow * Math.cos(clothPhase);
+    }
     life.still += ((riding && speed < 0.6 ? 1 : 0) - life.still) * ease(2.5);
     life.air += ((pose.state === 'air' ? 1 : 0) - life.air) * ease(7);
     // The hips answer the steering first, the chest and head after.
@@ -1946,6 +2392,7 @@ export function buildRider(look, board) {
     const inAir = pose.state === 'air';
     // The game leaves the ground on the tap itself, so the crouch comes
     // in the first moments of the air and the body then opens out.
+    life.airTime = inAir ? life.airTime + dt : 0;
     if (inAir && !life.wasAir) {
       life.bob.speed -= 2;
     }
@@ -1959,8 +2406,8 @@ export function buildRider(look, board) {
     // Standing still: breathe, shift the weight, glance around now and then.
     life.breath = Math.sin(pose.time * 1.7);
     life.shift = Math.sin(pose.time * 0.53) * life.still;
-    const look = Math.sin(pose.time * 0.31 + 1);
-    life.glance = Math.sign(look) * smooth(0.55, 0.9, Math.abs(look)) * life.still;
+    const glance = Math.sin(pose.time * 0.31 + 1);
+    life.glance = Math.sign(glance) * smooth(0.55, 0.9, Math.abs(glance)) * life.still;
     // Hair: blown back by the wind, thrown by turns and landings.
     const wind = life.fast;
     // In a turn the tips hang to the outside for as long as it lasts.
@@ -2016,7 +2463,13 @@ export function buildRider(look, board) {
       bone(FOOT).position.copy(leg.ankle);
       bone(FOOT).quaternion.setFromEuler(leg.turn);
     });
-    arms.forEach((arm) => {
+    if (folds) folds[3] = smooth(0.12, 0.84, now.lean - life.bob.at);
+    arms.forEach((arm, i) => {
+      if (sleeve && folds) {
+        const reachSquared = arm.shoulder.distanceToSquared(arm.wrist);
+        const cosine = (reachSquared - UPPER_ARM ** 2 - FOREARM ** 2) / (2 * UPPER_ARM * FOREARM);
+        folds[4 + i] = 1 - smooth(-0.25, 0.97, cosine);
+      }
       const bone = (part) => bones[boneOf(arm.side, part)];
       bendAxis(arm.normal, arm.shoulder, arm.elbow, arm.wrist, false);
       aim(bone(UPPER), arm.shoulder, arm.elbow, arm.normal);
@@ -2068,7 +2521,7 @@ export function buildRider(look, board) {
     if (move === 'tailwhip') {
       hipY = 1.1;
     }
-    hipY -= pose.land * 0.2;
+    hipY -= pose.land * 0.2 + (pose.groundLoad || 0) * 0.058;
     approach('hipX', hipX, 10, dt);
     approach('hipY', hipY, 12, dt);
     approach('lean', lean, 10, dt);
@@ -2185,22 +2638,127 @@ export function buildRider(look, board) {
 
   // pose: { state: ride | air | grind | bail, steer, spin, flip, grab,
   // side, land (0–1 squash), bail (0–1), speed, time }
+  // The rear foot starts beside the deck. On release the heel comes
+  // through behind the rider and the foot turns back across the tail.
+  let pushPhase = 1;
+  let planted = false;
+  const plantedAnkle = new THREE.Vector3();
+  const rearAnkle = new THREE.Vector3();
+  const localAnkle = new THREE.Vector3();
+  const previousPlant = new THREE.Vector3();
+  const carve = { at: 0, speed: 0 };
+  const stance = { reach: 0, gaze: 0 };
+  let previousHeading;
+
+  // Lean toward the centre of the actual turn, including bends the board
+  // follows on its own. Both feet stay on the deck as the knees take the load.
+  function carveAngle(dt, pose) {
+    if (board !== 'skate') return 0;
+    along.set(0, 0, 1).applyQuaternion(group.quaternion);
+    const heading = Math.atan2(along.x, along.z);
+    let target = 0;
+    if (dt === 0) {
+      carve.at = 0;
+      carve.speed = 0;
+    } else if (previousHeading !== undefined && pose.state === 'ride') {
+      const change = previousHeading - heading;
+      const yawRate = Math.atan2(Math.sin(change), Math.cos(change)) / dt;
+      target = THREE.MathUtils.clamp(Math.atan(yawRate * (pose.speed || 0) / 9.81), -MAX_CARVE_LEAN, MAX_CARVE_LEAN);
+    }
+    previousHeading = heading;
+    return spring(carve, target, dt, 80, 16, MAX_CARVE_LEAN);
+  }
+
+  function kickOff(dt, pose) {
+    if (board !== 'skate' || pose.state !== 'ride' || pose.inShowroom) {
+      pushPhase = 1;
+      planted = false;
+      return 0;
+    }
+    if (pose.waitingToLaunch) {
+      pushPhase = 0.3;
+    } else if (pushPhase < 1) {
+      pushPhase = Math.min(1, pushPhase + dt * 1.65);
+    } else if (pose.speed > 0.25 && pose.speed < 4.5) {
+      pushPhase = 0;
+    }
+    if (pushPhase === 1) return 0;
+    if (pushPhase < 0.3) {
+      // Swing the foot forward outside the rear rail of the board.
+      const reach = smooth(0, 0.3, pushPhase);
+      rearAnkle.set(-0.045 + 0.245 * reach, ANKLE + deckY * (1 - reach) + 0.065 * Math.sin(Math.PI * reach),
+        -feetZ + (feetZ + 0.12) * reach);
+      return reach;
+    }
+    if (!planted && pushPhase < 0.6) {
+      plantedAnkle.set(0.20, ANKLE, 0.12);
+      body.localToWorld(plantedAnkle);
+      planted = true;
+    }
+    if (planted) {
+      // The pavement holds the sole still as the board moves underneath.
+      localAnkle.copy(plantedAnkle);
+      body.worldToLocal(localAnkle);
+      rearAnkle.copy(localAnkle);
+      if (localAnkle.z > -0.43 && pushPhase < 0.6) return 1;
+      rearAnkle.z = Math.max(-0.43, rearAnkle.z);
+      previousPlant.copy(rearAnkle);
+      pushPhase = 0.6;
+      planted = false;
+    }
+    const recover = smooth(0.6, 1, pushPhase);
+    rearAnkle.set(-0.045, deckY + ANKLE, -feetZ).lerp(previousPlant, 1 - recover);
+    rearAnkle.y += 0.19 * Math.sin(Math.PI * recover);
+    return 1 - recover;
+  }
+
+  let caughtDirection = 1;
+  let lastHalfTurn = null;
+  let halfTurnProgress = 0;
   function update(dt, pose) {
+    if (face) {
+      const cycle = pose.time % 7.9;
+      const blink = (start) => smooth(start, start + 0.062, cycle) * (1 - smooth(start + 0.075, start + 0.19, cycle));
+      const closed = blink(2.65) + blink(6.92);
+      face.morphTargetInfluences[0] = closed;
+      face.morphTargetInfluences[1] = (1 - closed) * smooth(12, 30, pose.speed || 0) * 0.31;
+      face.morphTargetInfluences[2] = 0.09 + Math.max(0, Math.sin(pose.time * 0.73)) * 0.065 + (pose.land || 0) * 0.19;
+    }
     if (bike) {
       poseBike(dt, pose);
       return;
     }
     const { state } = pose;
     live(dt, pose);
+    const bank = carveAngle(dt, pose);
+    // When the trucks first bite, the free arm opens to catch the turn.
+    // Once the board holds an edge, the rider settles into the bank.
+    let counterweight = 0;
+    let gaze = 0;
+    if (board === 'skate' && state === 'ride' && !pose.inShowroom) {
+      counterweight = THREE.MathUtils.clamp(bank / MAX_CARVE_LEAN * 0.72 + carve.speed * 0.26, -1, 1);
+      gaze = (pose.downhillGaze || 0) * life.fast - life.quick * 0.20;
+    }
+    stance.reach += (counterweight - stance.reach) * (1 - Math.exp(-dt * 9));
+    stance.gaze += (gaze - stance.gaze) * (1 - Math.exp(-dt * 7));
     // Knees bend more the faster it goes; standing still, nearly straight.
-    let hipY = 0.78 - Math.abs(pose.steer) * 0.04 - life.fast * 0.04;
-    let lean = 0.32 + life.fast * 0.07 - life.still * 0.04;
+    const turning = Math.max(Math.abs(life.quick), Math.abs(bank) / MAX_CARVE_LEAN);
+    const tuck = state === 'ride' ? smooth(13, 29, pose.speed || 0) * (1 - 0.68 * turning) : 0;
+    const load = pose.groundLoad || 0;
+    const push = kickOff(dt, pose);
+    const preload = pose.approachRise || 0;
+    let hipY = 0.78 - tuck * 0.105 - load * 0.085 - Math.abs(pose.steer) * 0.04 - life.fast * 0.04;
+    let lean = 0.32 + tuck * 0.35 + life.fast * 0.07 - life.still * 0.04;
     let lift = 0;
-    let feet = 0;
     const grab = state === 'air' ? pose.grab : null;
+    const freeFlight = board === 'skate' && state === 'air' && !grab && !pose.flip;
+    const touchdown = freeFlight ? 1 - smooth(0.08, 0.40, pose.landingIn ?? Infinity) : 0;
+    const kneeLift = freeFlight ? smooth(0.07, 0.31, life.airTime) * (1 - touchdown) : 0;
+    const impact = board === 'skate' ? pose.land : 0;
     if (state === 'air') {
-      hipY = 0.74;
-      lean = 0.22;
+      hipY = 0.74 - kneeLift * 0.096 + touchdown * 0.043;
+      lean = 0.22 + kneeLift * 0.19 + touchdown * 0.12;
+      lift = kneeLift * 0.115;
     }
     if (state === 'grind') {
       hipY = 0.78;
@@ -2211,19 +2769,25 @@ export function buildRider(look, board) {
       lean = 0.62;
       lift = 0.3;
     }
-    hipY -= pose.land * 0.22;
+    hipY -= pose.land * 0.22 + push * 0.057 + preload * 0.09;
+    lean += push * 0.20 + preload * 0.18 + impact * 0.16;
     const flip = state === 'air' ? pose.flip : null;
-    const skateFlip = flip && board === 'skate';
-    if (skateFlip) {
-      feet = Math.sin(Math.PI * flip.progress) * 0.3;
-      hipY += feet * 0.2;
-    }
+    const trick = board === 'skate' && flip ? SKATE_FLIPS[flip.move] : null;
+    const phase = trick ? flip.progress : 0;
+    // The flick happens at release. The board turns under raised feet,
+    // slows into the catch, then stays still for the end of the trick.
+    const release = smooth(0, 0.27, phase) * (1 - smooth(0.30, 0.72, phase));
+    const frontLift = smooth(0, 0.29, phase) * (1 - smooth(0.53, 0.84, phase));
+    const backLift = smooth(0.05, 0.38, phase) * (1 - smooth(0.59, 0.91, phase));
+    const pop = board === 'skate' && state === 'air' && !grab
+      ? smooth(0, 0.08, life.airTime) * (1 - smooth(0.09, 0.30, life.airTime))
+      : 0;
+    hipY += frontLift * 0.045;
     approach('hipY', hipY, 12, dt);
     approach('lean', lean - pose.steer * 0.12 * (state === 'ride' ? 1 : 0), 10, dt);
     approach('roll', state === 'ride' ? pose.steer * 0.12 : 0, 8, dt);
     approach('twist', pose.steer * 0.25, 6, dt);
     approach('lift', lift, 14, dt);
-    approach('feet', feet, 30, dt);
     approach('side', pose.side ? 1 : 0, 12, dt);
     approach('bail', pose.bail, 10, dt);
 
@@ -2249,26 +2813,32 @@ export function buildRider(look, board) {
     boardHolder.position.set(0, now.lift, 0);
     boardSpin.rotation.set(0, 0, 0);
     boardHolder.rotation.set(0, 0, now.roll);
-    if (skateFlip) {
-      const turn = Math.PI * 2 * flip.progress;
-      boardHolder.position.y += Math.sin(Math.PI * flip.progress) * 0.12;
-      if (flip.move === 'kickflip') {
-        boardSpin.rotation.z = turn;
-      }
-      if (flip.move === 'heelflip') {
-        boardSpin.rotation.z = -turn;
-      }
-      if (flip.move === 'shove') {
-        boardSpin.rotation.y = turn / 2;
-      }
-      if (flip.move === 'varial') {
-        boardSpin.rotation.set(0, turn / 2, turn, 'YXZ');
-      }
-      if (flip.move === 'treflip') {
-        boardSpin.rotation.set(0, turn, turn, 'YXZ');
-      }
-      if (flip.move === 'impossible') {
-        boardSpin.rotation.x = turn;
+    const move = flip?.move;
+    if (lastHalfTurn && lastHalfTurn !== move) {
+      // A shove-it or varial lands with the tail forwards.
+      if (halfTurnProgress > 0.5 && state !== 'bail') caughtDirection *= -1;
+      lastHalfTurn = null;
+    }
+    if (trick?.yaw === 0.5) {
+      lastHalfTurn = move;
+      halfTurnProgress = phase;
+    }
+    if (pose.waitingToLaunch || pose.inShowroom) caughtDirection = 1;
+    deckMesh.rotation.y = caughtDirection < 0 ? Math.PI : 0;
+    updateTrucks?.(dt, pose, now.roll * caughtDirection, caughtDirection);
+    boardHolder.rotation.x -= pop * (trick ? 0.20 : 0.52);
+    boardHolder.position.y += pop * 0.105;
+    if (trick) {
+      const turn = 2 * Math.PI * smooth(0.05, 0.81, phase);
+      boardSpin.rotation.set(0, turn * trick.yaw, turn * trick.roll, 'YXZ');
+      boardHolder.position.y += frontLift * 0.085;
+      if (move === 'impossible') {
+        // The deck wraps around the rear shoe instead of pitching
+        // through its centre. Rotate the centre around that contact.
+        const pivotZ = -0.16;
+        boardSpin.rotation.x = -turn;
+        boardHolder.position.y += pivotZ * Math.sin(-turn);
+        boardHolder.position.z = pivotZ * (1 - Math.cos(turn));
       }
     }
     if (grab === 'method') {
@@ -2290,45 +2860,107 @@ export function buildRider(look, board) {
     const drift = life.quick - life.slow;
     // The shoulders are wound toward the way of travel, over the front
     // foot, so the head needs to turn less.
-    const open = 0.4 * (1 - now.side);
-    hips.position.set(-0.03 - drift * 0.02, now.hipY + now.lift * 0.4 + life.bob.at + life.breath * life.still * 0.012, 0.03 + life.shift * 0.055);
-    hips.rotation.set(life.shift * 0.04, now.twist * 0.5 + drift * 0.18 - open * 0.3, -now.lean * 0.75);
-    waist.rotation.set(0, now.twist * 0.5 - drift * 0.3 - open * 0.7, -now.lean * 0.25 + life.breath * 0.03 * (0.3 + life.still));
-    head.rotation.set(0, -1.05 + open - life.slow * 0.22 + life.glance * 0.45, now.lean * 0.7 - life.air * 0.14 + life.bob.at * 0.8);
+    const counterTwist = (trick?.scoop || 0) * release;
+    const open = (0.4 + tuck * 0.43 + push * 0.56 + counterTwist) * (1 - now.side);
+    const hipOffset = -Math.sin(bank) * 0.45;
+    hips.position.set(-0.03 - drift * 0.02 + hipOffset, now.hipY + now.lift * 0.4 + life.bob.at + life.breath * life.still * 0.012, 0.03 + life.shift * 0.055 + tuck * 0.065 + push * 0.07);
+    hips.rotation.set(life.shift * 0.04, now.twist * 0.5 + drift * 0.18 - open * 0.3, -now.lean * 0.75 + bank * 0.76);
+    waist.rotation.set(-stance.reach * 0.085, now.twist * 0.5 - drift * 0.3 - open * 0.7 + stance.reach * 0.19, -now.lean * 0.25 + life.breath * 0.03 * (0.3 + life.still));
+    head.rotation.set(-touchdown * 0.17, -1.05 + open - life.slow * 0.22 - bank * 0.26 + stance.gaze + life.glance * 0.45, now.lean * 0.7 - bank * 0.43 - life.air * 0.14 - frontLift * 0.18 + life.bob.at * 0.8);
     settleSpine();
 
     // Legs: feet on the board.
     legs.forEach((leg) => {
       leg.hip.set(0, -0.02, leg.side * HIP).applyMatrix4(hips.matrix);
-      footGoal.set(-0.045, deckY + ANKLE + (snow ? 0.02 : 0) + now.feet, leg.side * feetZ);
+      const front = leg.side > 0;
+      footGoal.set(-0.045, deckY + ANKLE + (snow ? 0.02 : 0), leg.side * feetZ);
+      if (front) footGoal.z += pop * 0.085;
       footGoal.applyEuler(boardHolder.rotation).add(boardHolder.position);
+      if (trick && front) {
+        footGoal.x += trick.flick * release;
+        footGoal.z += (0.065 + Math.abs(trick.flick) * 0.38) * release;
+        footGoal.y += frontLift * 0.23;
+        if (move === 'impossible') {
+          footGoal.z -= boardHolder.position.z;
+          footGoal.x += frontLift * 0.11;
+          footGoal.y += frontLift * 0.16;
+        }
+      } else if (trick && move === 'impossible') {
+        // Follow the inside face of the deck while the tail circles
+        // the back foot. Unwrap the ankle before both trucks level.
+        const turn = boardSpin.rotation.x;
+        footGoal.z += 0.09 * backLift - boardHolder.position.z;
+        footGoal.y += 0.14 * backLift + 0.16 * Math.sin(turn);
+        footGoal.x -= 0.085 * backLift;
+      } else if (trick) {
+        footGoal.x -= trick.scoop * release;
+        footGoal.z -= (0.025 + trick.scoop * 0.26) * release;
+        footGoal.y += 0.20 * backLift;
+      }
+      if (push && !front) footGoal.copy(rearAnkle);
       pole.set(1, 0.1, leg.side * 0.35);
       twoBone(leg.hip, footGoal, THIGH, SHIN, pole, leg.knee, leg.ankle);
       leg.turn.copy(boardHolder.rotation);
+      if (!snow) leg.turn.y -= leg.side > 0 ? 0.37 : 0.08;
+      leg.turn.y -= push * (front ? 0.65 : 1.28);
+      if (trick && front) {
+        leg.turn.z -= trick.flick * release * 2.4;
+        leg.turn.y -= release * 0.24;
+      } else if (trick) {
+        leg.turn.y += trick.scoop * release * 1.7;
+      }
     });
 
     // Arms: out for balance, up in the air, or grabbing the board.
-    const swing = Math.sin(pose.time * 2.2) * 0.04;
+    const skating = board === 'skate' && state === 'ride';
+    if (skating) {
+      shoulderLine.setFromMatrixColumn(chestMatrix, 2);
+      shoulderLine.y = 0;
+      shoulderLine.normalize();
+      chestForward.crossVectors(UP, shoulderLine);
+    }
     arms.forEach((arm, i) => {
       const { side } = arm;
       const goal = handGoal[i];
-      arm.close = 0.22;
+      arm.close = 0.29 + life.fast * 0.09;
       arm.grip = null;
+      arm.shoulder.set(0, 0.02, side * SHOULDER).applyMatrix4(chestMatrix);
       if (state === 'air') {
         // Arms tuck in the crouch and open as the body stretches out.
         goal.set(0.18, 1.27 + life.bob.at * 2.6, side * (0.56 + life.bob.at * 1.2));
+        goal.x -= side * (pop * 0.08 + counterTwist * 0.85);
+        goal.y += side * (frontLift * 0.075 + pop * 0.045);
+        goal.y += side * kneeLift * 0.13 - touchdown * (side > 0 ? 0.19 : 0.08);
+        goal.z += side * (touchdown * 0.14 - kneeLift * 0.06);
       } else if (state === 'grind') {
         goal.set(0.05, 1.18, side * 0.72);
       } else if (state === 'bail') {
         goal.set(0.4, 0.9, side * 0.45);
         arm.close = 0.05;
+      } else if (skating) {
+        // Measure the reach from the moving shoulder. The trailing wrist
+        // hangs beside the thigh even when the shoulders turn into a tuck.
+        const leading = side > 0;
+        const raised = Math.max(0, side * stance.reach);
+        const low = Math.max(0, -side * stance.reach);
+        const forward = leading ? 0.23 + tuck * 0.06 : 0.10 - tuck * 0.25;
+        const spread = (leading ? 0.15 : 0.12 + tuck * 0.12) + raised * 0.26 + low * 0.085;
+        const drop = leading ? 0.36 + life.still * 0.07 : 0.46 - tuck * 0.10;
+        goal.copy(arm.shoulder)
+          .addScaledVector(chestForward, forward - side * (push * 0.14 + stance.reach * 0.10))
+          .addScaledVector(shoulderLine, side * (spread + push * 0.09 + impact * 0.14));
+        goal.y += -drop + raised * 0.27 - low * 0.05 + impact * 0.13;
+        arm.close -= raised * 0.18 + impact * 0.16;
       } else {
-        // One arm rises and the other drops against the turn; standing
-        // still, they hang lower and looser.
-        // The leading arm is held further out than the trailing one, both
-        // with a bend at the elbow.
+        // A snowboarder holds both arms further out across the edge.
+        const swing = Math.sin(pose.time * 2.2) * (0.035 + life.fast * 0.03);
         const loose = Math.sin(pose.time * 1.7 + side * 1.3) * 0.03 * life.still;
         goal.set(0.27 - side * 0.04, 1.03 + swing * side - side * life.quick * 0.11 - life.still * 0.07 + loose + life.bob.at * 0.6, side * (side > 0 ? 0.4 : 0.31) - life.still * side * 0.04 + pose.steer * 0.1 + drift * 0.08);
+        if (state === 'ride') {
+          goal.y -= tuck * (side > 0 ? 0.20 : 0.12) + preload * 0.10;
+          goal.z -= tuck * (side > 0 ? 0.10 : 0.20);
+          goal.x -= tuck * (side > 0 ? 0.015 : 0.37);
+        }
       }
       if (grab) {
         const boardY = now.lift + deckY + 0.07;
@@ -2349,8 +2981,13 @@ export function buildRider(look, board) {
         }
       }
       hands[i].lerp(goal, Math.min(1, dt * 14));
-      arm.shoulder.set(0, 0.02, side * SHOULDER).applyMatrix4(chestMatrix);
-      pole.set(-0.35, -1, side * 0.6);
+      if (skating) {
+        // The elbow trails the wrist instead of folding against the ribs.
+        pole.copy(chestForward).multiplyScalar(-0.75).addScaledVector(shoulderLine, side * 0.54);
+        pole.y = -0.36;
+      } else {
+        pole.set(-0.35, -1, side * 0.6);
+      }
       twoBone(arm.shoulder, hands[i], UPPER_ARM, FOREARM, pole, arm.elbow, arm.wrist);
     });
     driveBones(dt);
@@ -2385,8 +3022,8 @@ export function buildRider(look, board) {
     dispose() {
       fitting.delete(dress);
       group.traverse((object) => {
-        object.geometry?.dispose();
-        [object.material].flat().forEach((material) => material?.dispose());
+        if (!object.userData.sharedGeometry) object.geometry?.dispose();
+        if (!object.userData.sharedMaterial) [object.material].flat().forEach((material) => material?.dispose());
       });
       skeleton.dispose();
       owned.forEach((texture) => texture.dispose());

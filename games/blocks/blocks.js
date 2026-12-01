@@ -1,4 +1,5 @@
 import { registerServiceWorker, setupFavoriteButton, setupFullscreen, setupLanguage, STAR_SVG } from '../../shared/chrome.js';
+import { loadedStep } from '../../shared/game-loader.js';
 import { explainNoWebGL, hasWebGL } from '../../shared/webgl.js';
 import { t } from '../../shared/i18n.js';
 import './strings.js';
@@ -621,11 +622,17 @@ setupFavoriteButton(els.favorite, GAME_ID, t('game.blocks.title'));
 renderSound();
 renderDock();
 
-try {
-  if (!hasWebGL()) {
-    throw new Error('WebGL is off');
-  }
+if (!hasWebGL()) {
+  explainNoWebGL(els.loading);
+  els.loading.textContent = t('common.needsWebgl');
+  const error = new Error('WebGL 2 is unavailable');
+  error.code = 'NO_WEBGL';
+  throw error;
+}
+
+function startWorld() {
   scene = createScene(els.holder);
+  loadedStep('renderer');
   els.loading.hidden = true;
   if (isFirstVisit) {
     world = World.fromJSON(starterBlocks());
@@ -635,7 +642,7 @@ try {
   renderStats();
   renderTime();
   setupPointer(scene.canvas);
-} catch {
-  explainNoWebGL(els.loading);
-  els.loading.textContent = t('common.needsWebgl');
+  return scene.firstFrame;
 }
+
+export const ready = startWorld();

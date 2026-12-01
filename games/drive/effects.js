@@ -3,6 +3,7 @@
 // soft and see-through, one glowing) drawn as points, so it's cheap.
 
 import * as THREE from '../../vendor/three/three.min.js';
+import { tireMarks } from './tire-marks.js';
 
 const VERTEX = `
   attribute float size;
@@ -57,6 +58,8 @@ class Pool {
     });
     this.points = new THREE.Points(geometry, this.material);
     this.points.frustumCulled = false;
+    this.points.visible = false;
+    geometry.setDrawRange(0, 0);
   }
 
   emit({ color, ...options }) {
@@ -64,9 +67,13 @@ class Pool {
     this.next = (this.next + 1) % this.count;
     Object.assign(particle, { age: 0, grow: 0, gravity: 0, drag: 0, fade: 1 }, options);
     particle.color.set(color);
+    this.points.visible = true;
   }
 
   update(dt) {
+    if (!this.points.visible) return;
+    let first = this.count;
+    let last = -1;
     this.particles.forEach((particle, i) => {
       if (particle.age >= particle.life) {
         this.alphas[i] = 0;
@@ -83,6 +90,10 @@ class Pool {
       particle.z += particle.vz * dt;
       particle.size += particle.grow * dt;
       const left = 1 - particle.age / particle.life;
+      if (left > 0) {
+        first = Math.min(first, i);
+        last = i;
+      }
       this.positions[i * 3] = particle.x;
       this.positions[i * 3 + 1] = particle.y;
       this.positions[i * 3 + 2] = particle.z;
@@ -92,11 +103,14 @@ class Pool {
       this.tints[i * 3 + 1] = particle.color.g;
       this.tints[i * 3 + 2] = particle.color.b;
     });
-    const attributes = this.points.geometry.attributes;
-    attributes.position.needsUpdate = true;
-    attributes.size.needsUpdate = true;
-    attributes.alpha.needsUpdate = true;
-    attributes.tint.needsUpdate = true;
+    this.points.visible = last >= first;
+    if (!this.points.visible) return;
+    const count = last - first + 1;
+    this.points.geometry.setDrawRange(first, count);
+    for (const attr of Object.values(this.points.geometry.attributes)) {
+      attr.addUpdateRange(first * attr.itemSize, count * attr.itemSize);
+      attr.needsUpdate = true;
+    }
   }
 }
 
@@ -105,9 +119,12 @@ export function createEffects(scene, dotTexture) {
   const glow = new Pool(220, dotTexture, true);
   scene.add(soft.points);
   scene.add(glow.points);
+  const tracks = tireMarks();
+  scene.add(tracks.mesh);
   let carry = 0;
 
   return {
+    resetTracks: tracks.reset,
     // Matches the point size to the screen height in pixels.
     resize(height) {
       soft.material.uniforms.scale.value = height * 0.5;
@@ -117,6 +134,7 @@ export function createEffects(scene, dotTexture) {
     // Behind the rear wheels. `kind`: 'smoke' (city), 'dust' (jungle),
     // 'snow' or 'sand' (wasteland). More when fast, sliding or boosting.
     wheels(dt, { wheels, speed, slide, kind, nitro, exhausts }) {
+      tracks.draw(wheels, kind, slide, speed);
       const rate = Math.min(1, speed / 30) * (kind === 'smoke' ? slide * 26 : 10 + slide * 30);
       carry += rate * dt;
       while (carry >= 1) {

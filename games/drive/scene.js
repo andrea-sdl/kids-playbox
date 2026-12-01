@@ -11,6 +11,16 @@
 // color grading (see gfx/post.js).
 
 import * as THREE from '../../vendor/three/three.min.js';
+import { loadCoupe, loadRock } from '../../assets/scenery/models.js';
+import { displayBehindWall, nearbyBuildings } from './storefront-culling.js';
+import { shopFascia, shopLettering, windowDisplay } from './retail.js';
+import { crownTexture, rainforestPlants } from './rainforest.js';
+import { jungleMasonry, outsideTemple, templeSites } from './jungle-ruins.js';
+import { jungleFloor } from './jungle-floor.js';
+import { ruinBuilder } from './wasteland.js';
+import { buildMetro } from './metro.js';
+import { agaves, cacti } from '../../assets/scenery/succulents.js';
+import { abandonedCars, bareTree, palms, plantInstances, snowyOutcrops, talus } from './landscape.js';
 import { CIRCUITS, ROAD_WIDTH, sampleTrack, sideMeters, snowiness } from './world.js';
 import {
   beamTexture,
@@ -18,9 +28,9 @@ import {
   checkerTexture,
   facadeFromPicture,
   facadeTextures,
-  fernTexture,
-  frondTexture,
   groundDetail,
+  officeGlass,
+  oldBrickTexture,
   random,
   roadTextures,
   signTexture,
@@ -30,20 +40,21 @@ import {
 } from './textures.js';
 import { createEffects } from './effects.js';
 import { createPipeline } from '../../gfx/post.js';
+import { frameQuality } from '../../gfx/frame-quality.js';
+import { DRIVE_LEVELS, driveDevice, driveFrameClock, drivePixelRatio, driveScenery } from './graphics.js';
 import { createSky, skyDirection } from '../../gfx/sky.js';
 import { matchTiling, normalMapFrom } from '../../gfx/surface.js';
 
+import { Clearance } from './road-clearance.js';
+
 const HALF = ROAD_WIDTH / 2;
 
-// Phones get smaller shadow maps, less smoothing and a lower top resolution;
-// the resolution also adapts to keep the game smooth (see adapt()).
 function pickQuality() {
-  const small = Math.min(window.screen.width, window.screen.height) < 700;
-  const touch = window.matchMedia('(pointer: coarse)').matches;
-  if (small || touch) {
-    return { name: 'low', maxRatio: Math.min(window.devicePixelRatio, 2), minRatio: 0.75, msaa: 2, shadowSize: 1024, sceneryShadows: false };
-  }
-  return { name: 'high', maxRatio: Math.min(window.devicePixelRatio, 2), minRatio: 1, msaa: 4, shadowSize: 2048, sceneryShadows: true };
+  return driveDevice({
+    dpr: window.devicePixelRatio || 1, shortSide: Math.min(window.innerWidth, window.screen.width, window.screen.height),
+    coarse: window.matchMedia('(pointer: coarse)').matches,
+    cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory,
+  });
 }
 
 // Sky, light and air for each place, then the lens and the film: glow
@@ -54,27 +65,27 @@ function pickQuality() {
 const LOOKS = {
   city: {
     top: '#07061c', horizon: '#8a3a78', bottom: '#1b1226', fog: '#2a1a40', fogDensity: 0.0024,
-    sunElevation: 3, sunAzimuth: 200, sunColor: '#ff9a5a', sunSize: 0.03, disc: 10, lightElevation: 55,
-    sunPower: 1.0, hemiSky: '#7d6cff', hemiGround: '#2a1a36', hemiPower: 0.85,
-    stars: 1, moon: 1, clouds: 0.2, bloom: 0.62, threshold: 0.92, radius: 0.6, exposure: 1.08,
-    rays: 0.25, rayFloor: 1.4, flare: 0.5, vignette: 0.42, grain: 0.04, aberration: 0.02,
-    saturation: 1.16, contrast: 1.08, tint: '#fff2fb', shadowTint: '#04061a',
+    sunElevation: 3, sunAzimuth: 200, sunColor: '#ffe2bb', sunSize: 0.03, disc: 10, lightElevation: 55,
+    sunPower: 1.5, hemiSky: '#c0d0e3', hemiGround: '#383136', hemiPower: 1.05,
+    stars: 1, moon: 1, clouds: 0.2, bloom: 0.27, threshold: 1.06, radius: 0.6, exposure: 1.08,
+    rays: 0.25, rayFloor: 1.4, flare: 0.2, vignette: 0.23, grain: 0.012, aberration: 0.001,
+    saturation: 0.91, contrast: 1.04, tint: '#fffbf6', shadowTint: '#04061a',
   },
   // Late afternoon: low golden light through the mist.
   jungle: {
-    top: '#3d6fc0', horizon: '#ffc78a', bottom: '#4d6e3c', fog: '#d9c9a0', fogDensity: 0.0026,
-    sunElevation: 13, sunAzimuth: 130, sunColor: '#ffd9a0', sunSize: 0.03, disc: 10, lightElevation: 34,
-    sunPower: 3.2, hemiSky: '#ffe6c4', hemiGround: '#3a5a22', hemiPower: 1.1,
-    stars: 0, moon: 0, clouds: 0.46, bloom: 0.42, threshold: 0.95, radius: 0.5, exposure: 1,
-    rays: 0.5, rayFloor: 1.8, flare: 0.9, vignette: 0.34, grain: 0.028, aberration: 0.012,
-    saturation: 1.16, contrast: 1.07, tint: '#fff2dc', shadowTint: '#060a02',
+    top: '#3d6fc0', horizon: '#ffc78a', bottom: '#4d6e3c', fog: '#b5c8ae', fogDensity: 0.0022,
+    sunElevation: 13, sunAzimuth: 130, sunColor: '#ffe2b7', sunSize: 0.03, disc: 10, lightElevation: 34,
+    sunPower: 2.55, hemiSky: '#c7e4ea', hemiGround: '#51735a', hemiPower: 1.22,
+    stars: 0, moon: 0, clouds: 0.46, bloom: 0.24, threshold: 0.95, radius: 0.5, exposure: 1,
+    rays: 0.29, rayFloor: 1.8, flare: 0.52, vignette: 0.34, grain: 0.012, aberration: 0.001,
+    saturation: 1.12, contrast: 1.06, tint: '#fffdf8', shadowTint: '#050a05',
   },
   snow: {
-    top: '#74839a', horizon: '#d5dae1', bottom: '#c6ccd6', fog: '#c9cfd8', fogDensity: 0.0066,
+    top: '#74839a', horizon: '#d5dae1', bottom: '#c6ccd6', fog: '#a5b3c2', fogDensity: 0.0031,
     sunElevation: 22, sunAzimuth: 160, sunColor: '#eaf0ff', sunSize: 0.03, disc: 6, lightElevation: 40,
     sunPower: 1.5, hemiSky: '#e2e8f3', hemiGround: '#9aa3b2', hemiPower: 1.6,
     stars: 0, moon: 0, clouds: 1, bloom: 0.34, threshold: 1, radius: 0.5, exposure: 1,
-    rays: 0.2, rayFloor: 1.6, flare: 0.3, vignette: 0.36, grain: 0.035, aberration: 0.012,
+    rays: 0.2, rayFloor: 1.6, flare: 0.3, vignette: 0.36, grain: 0.012, aberration: 0.001,
     saturation: 0.96, contrast: 1.06, tint: '#f4f8ff', shadowTint: '#02050c',
   },
   desert: {
@@ -82,7 +93,7 @@ const LOOKS = {
     sunElevation: 16, sunAzimuth: 230, sunColor: '#ffd29a', sunSize: 0.032, disc: 12, lightElevation: 32,
     sunPower: 3.1, hemiSky: '#ffe2bd', hemiGround: '#a8703a', hemiPower: 1.05,
     stars: 0, moon: 0, clouds: 0.3, bloom: 0.32, threshold: 1.05, radius: 0.55, exposure: 0.9,
-    rays: 0.35, rayFloor: 2.2, flare: 0.9, vignette: 0.36, grain: 0.03, aberration: 0.014,
+    rays: 0.35, rayFloor: 2.2, flare: 0.9, vignette: 0.36, grain: 0.012, aberration: 0.001,
     saturation: 1.12, contrast: 1.08, tint: '#fff1dc', shadowTint: '#0a0402',
   },
 };
@@ -91,18 +102,17 @@ const LOOKS = {
 const ART = {
   city: {
     pano: 'pano-city', road: 'road-wet', ground: 'ground-city', facades: ['facade-a', 'facade-b'],
-    palms: ['cut-palm'], bushes: ['cut-flowerbush'],
+    bushes: ['cut-flowerbush'],
   },
   jungle: {
-    pano: 'pano-jungle', road: 'road-jungle', ground: 'ground-jungle',
-    trees: ['cut-jungletree', 'cut-palm', 'cut-jungletree'], giants: ['cut-jungletree'], plants: ['cut-fern', 'cut-flowerbush', 'cut-fern'],
-    falls: 'cut-waterfall', ruins: ['cut-ruinhead'],
+    pano: 'pano-jungle', road: 'road-jungle', ground: 'rainforest-floor', moss: 'rainforest-moss', canopy: 'rainforest-canopy',
+    falls: 'cut-waterfall', ruins: ['cut-ruinhead'], masonry: 'temple-stone',
   },
   wasteland: {
     pano: 'pano-snow', panoDesert: 'pano-desert', road: 'road-desert', roadSnow: 'road-snow', ground: 'ground-snow',
     wall: 'tile-ruin', rock: 'tile-redrock',
-    deadTrees: ['cut-deadtree'], wrecks: ['cut-wreck'], towers: ['cut-ruin'], overpasses: ['cut-overpass'],
-    cacti: ['cut-cactus', 'cut-drybush', 'cut-cactus'], spires: ['cut-spire'], pylons: ['cut-pylon'], desertRuins: ['cut-desertruin'],
+    towers: ['cut-ruin'], overpasses: ['cut-overpass'],
+    spires: ['cut-spire'], pylons: ['cut-pylon'], desertRuins: ['cut-desertruin'],
   },
 };
 
@@ -158,6 +168,34 @@ function ribbon(samples, length, first, second, metersPerTile = 16) {
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
+  return geometry;
+}
+
+// Accumulation follows each surface, including the raised concrete curbs.
+// Outer shoulders retain more slush than the traveled part of the road.
+function snowCover(samples, length) {
+  function strip(from, to, up, opacity, u0, u1, tint) {
+    const geometry = ribbon(samples, length, { side: from, up }, { side: to, up });
+    const color = [];
+    const uv = geometry.attributes.uv;
+    for (let i = 0; i <= samples.length; i += 1) {
+      const alpha = opacity * snowiness(samples[i % samples.length].t);
+      color.push(...tint, alpha, ...tint, alpha);
+      uv.setX(2 * i, u0);
+      uv.setX(2 * i + 1, u1);
+    }
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(color, 4));
+    return geometry;
+  }
+  const ice = [1.13, 1.16, 1.19];
+  const slush = [0.83, 0.88, 0.92];
+  const sections = [
+    strip(HALF, -HALF, 0.065, 0.83, 0, 1, ice),
+    strip(HALF + 1.2, HALF, 0.105, 0.94, 0.21, 0.27, slush),
+    strip(-HALF, -HALF - 1.2, 0.105, 0.94, 0.73, 0.79, slush),
+  ];
+  const geometry = THREE.mergeGeometries(sections);
+  sections.forEach((section) => section.dispose());
   return geometry;
 }
 
@@ -230,13 +268,13 @@ class Batch {
   }
 }
 
-// The same, split into square chunks of ground. Each chunk is its own mesh,
-// so the GPU can skip chunks the camera (or the shadow box) can't see,
-// instead of drawing a whole forest every frame.
+// Group scenery by location so both the camera and the shadow box can
+// discard a whole district before submitting its geometry.
 const CHUNK = 160;
 
 class ChunkedBatch {
-  constructor() {
+  constructor(multiDraw) {
+    this.multiDraw = multiDraw;
     this.chunks = new Map();
   }
 
@@ -250,10 +288,63 @@ class ChunkedBatch {
     this.chunks.get(key).add(geometry, matrix, color, options);
   }
 
-  mesh(material, options) {
-    const group = new THREE.Group();
-    this.chunks.forEach((batch) => group.add(batch.mesh(material, options)));
-    return group;
+  display(wall) {
+    if (!this.multiDraw) return this;
+    const batch = new Batch();
+    batch.wall = wall;
+    this.chunks.set(wall, batch);
+    return batch;
+  }
+
+  mesh(material, options = {}) {
+    const parts = Array.from(this.chunks.values(), (batch) => {
+      const part = batch.mesh(material, options);
+      if (batch.wall) part.userData.hiddenByWall = displayBehindWall(batch.wall, batch.positions);
+      return part;
+    });
+    // Keep independently sorted glass and lamps. Opaque districts can share
+    // one material binding while Three culls each one for camera and shadows.
+    if (!this.multiDraw || material.transparent || parts.length < 2) {
+      const group = new THREE.Group();
+      for (const part of parts) {
+        part.userData.sceneryChunk = !options.keepAtDistance;
+        group.add(part);
+      }
+      return group;
+    }
+    let vertices = 0, indices = 0;
+    for (const { geometry } of parts) {
+      vertices += geometry.attributes.position.count;
+      indices += geometry.index.count;
+    }
+    const mesh = new THREE.BatchedMesh(parts.length, vertices, indices, material);
+    mesh.castShadow = parts[0].castShadow;
+    mesh.receiveShadow = parts[0].receiveShadow;
+    for (const { geometry } of parts) {
+      mesh.addInstance(mesh.addGeometry(geometry));
+      geometry.dispose();
+    }
+    // Batch.add already baked each district's transform into its vertices.
+    // Avoid reading four identity matrix texels for every vertex.
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace('#include <batching_vertex>', 'mat4 batchingMatrix = mat4(1.0);');
+    };
+    mesh.userData.sceneryDistricts = !options.keepAtDistance;
+    const behindWall = parts.map((part) => part.userData.hiddenByWall);
+    if (behindWall.some(Boolean)) {
+      // Three has already discarded districts outside this camera or shadow
+      // frustum. Test just the surviving display windows before submission.
+      mesh.setCustomSort((list, camera) => {
+        let visible = 0;
+        for (const item of list) {
+          if (!behindWall[item.index]?.(camera)) list[visible++] = item;
+        }
+        list.length = visible;
+        list.sort((a, b) => a.z - b.z);
+      });
+    }
+    mesh.computeBoundingSphere();
+    return mesh;
   }
 }
 
@@ -287,149 +378,7 @@ function facadeUv(width, height, depth, tile, shift) {
   };
 }
 
-// Lumpy, smooth leaf clumps (a few shapes, reused). Phones get fewer
-// triangles per clump.
-function leafClumps(detail) {
-  return [0, 1.7, 3.9].map((seed) => {
-    const geometry = new THREE.IcosahedronGeometry(1, detail);
-    const position = geometry.attributes.position;
-    const vector = new THREE.Vector3();
-    for (let i = 0; i < position.count; i += 1) {
-      vector.fromBufferAttribute(position, i);
-      // The bump depends only on the position, so the copies of a corner
-      // shared by several faces move together and weld back into one.
-      const bump = 0.86 + 0.16 * Math.sin(vector.x * 3.1 + seed) * Math.cos(vector.z * 2.7 + seed) + 0.08 * Math.sin(vector.y * 5 + seed * 2);
-      vector.multiplyScalar(bump);
-      position.setXYZ(i, vector.x, vector.y * 0.85, vector.z);
-    }
-    geometry.deleteAttribute('normal');
-    const merged = mergeVertices(geometry);
-    merged.computeVertexNormals();
-    return merged;
-  });
-}
-
-// Icosahedron vertices come split per face; welding them makes the
-// computed normals smooth.
-function mergeVertices(geometry) {
-  const position = geometry.attributes.position;
-  const map = new Map();
-  const positions = [];
-  const indices = [];
-  for (let i = 0; i < position.count; i += 1) {
-    const key = `${position.getX(i).toFixed(3)},${position.getY(i).toFixed(3)},${position.getZ(i).toFixed(3)}`;
-    let index = map.get(key);
-    if (index === undefined) {
-      index = positions.length / 3;
-      map.set(key, index);
-      positions.push(position.getX(i), position.getY(i), position.getZ(i));
-    }
-    indices.push(index);
-  }
-  const merged = new THREE.BufferGeometry();
-  merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  merged.setIndex(indices);
-  return merged;
-}
-
-// Two crossed cards: grass clumps seen from any side.
-function crossedCards(width, height) {
-  const first = new THREE.PlaneGeometry(width, height);
-  first.translate(0, height / 2, 0);
-  const second = first.clone();
-  second.rotateY(Math.PI / 2);
-  const positions = [...first.attributes.position.array, ...second.attributes.position.array];
-  const normals = [...first.attributes.normal.array, ...second.attributes.normal.array];
-  const uvs = [...first.attributes.uv.array, ...second.attributes.uv.array];
-  const indices = [...first.index.array, ...second.index.array.map((index) => index + 4)];
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  return geometry;
-}
-
-// A palm frond: a long card that arches over and droops.
-function frondGeometry() {
-  const geometry = new THREE.PlaneGeometry(1.6, 6, 1, 8);
-  const position = geometry.attributes.position;
-  for (let i = 0; i < position.count; i += 1) {
-    const along = (position.getY(i) + 3) / 6;
-    position.setXYZ(i, position.getX(i), Math.sin(along * Math.PI * 0.75) * 2.2 - along * along * 1.2, along * 5.5);
-  }
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
 /* ---------- Where scenery can go ---------- */
-
-// Answers "how far is the road?" quickly, for tracks of any length: road
-// points are sorted into a grid of square cells, and only nearby cells are
-// searched.
-const CELL = 40;
-
-class Clearance {
-  constructor(samples) {
-    this.cells = new Map();
-    // Every few meters is enough to know if a spot is on the road.
-    samples.forEach((sample, i) => {
-      if (i % 3 !== 0) {
-        return;
-      }
-      const key = this.key(Math.floor(sample.x / CELL), Math.floor(sample.z / CELL));
-      if (!this.cells.has(key)) {
-        this.cells.set(key, []);
-      }
-      this.cells.get(key).push(sample);
-    });
-    this.fallback = samples[0];
-  }
-
-  key(cx, cz) {
-    return `${cx},${cz}`;
-  }
-
-  // Nearest road point to (x, z): { sample, distance }. Searches rings of
-  // cells outward until nothing closer can be found.
-  nearest(x, z) {
-    const cx = Math.floor(x / CELL);
-    const cz = Math.floor(z / CELL);
-    let best = null;
-    let bestDistance = Infinity;
-    for (let ring = 0; ring < 400; ring += 1) {
-      if (best && (ring - 1) * CELL > Math.sqrt(bestDistance)) {
-        break;
-      }
-      for (let dx = -ring; dx <= ring; dx += 1) {
-        for (let dz = -ring; dz <= ring; dz += 1) {
-          if (Math.max(Math.abs(dx), Math.abs(dz)) !== ring) {
-            continue;
-          }
-          const cell = this.cells.get(this.key(cx + dx, cz + dz));
-          if (!cell) {
-            continue;
-          }
-          cell.forEach((sample) => {
-            const distance = (sample.x - x) ** 2 + (sample.z - z) ** 2;
-            if (distance < bestDistance) {
-              best = sample;
-              bestDistance = distance;
-            }
-          });
-        }
-      }
-    }
-    if (!best) {
-      return { sample: this.fallback, distance: Infinity };
-    }
-    return { sample: best, distance: Math.sqrt(bestDistance) };
-  }
-
-  isClear(x, z, radius) {
-    return this.nearest(x, z).distance > HALF + 3 + radius;
-  }
-}
 
 // Spots on both sides of the road, every `step` meters, `from`–`to`
 // meters beyond the edge. Spots that would sit on another part of the
@@ -463,21 +412,129 @@ function glowColor(hex, strength) {
 function buildCity(group, samples, clearance, groundY, quality, dot, beamMap) {
   const rand = random(101);
   const facade = facadeTextures('city');
-  const buildings = new ChunkedBatch();
+  const buildings = new ChunkedBatch(quality.multiDraw);
+  const solidBuildings = [], shopWalls = [];
   // The tall towers further back are their own batch, so they can wear a
   // different front.
-  const towers = new ChunkedBatch();
-  const roofs = new ChunkedBatch();
-  const neon = new ChunkedBatch();
-  const signs = new ChunkedBatch();
+  const towers = new ChunkedBatch(quality.multiDraw);
+  const roofs = new ChunkedBatch(quality.multiDraw);
+  const neon = new ChunkedBatch(quality.multiDraw);
+  const signs = new ChunkedBatch(quality.multiDraw);
   const signShape = new THREE.PlaneGeometry(1, 1);
   const tints = ['#c9c4e8', '#b8c4ea', '#d8c6d8', '#c2b8dc', '#aebde0', '#d4d0e6'];
   const neonColors = ['#ff3fa4', '#35f2ff', '#a45bff', '#ffd23f', '#39ff88'];
+  const poles = new ChunkedBatch(quality.multiDraw);
+  const bulbs = new ChunkedBatch(quality.multiDraw);
+  const metro = buildMetro({ group, samples, clearance, groundY, poles, bulbs, Batch, box: UNIT_BOX, place });
+  const shopGlass = new ChunkedBatch(quality.multiDraw);
+  const fascias = new ChunkedBatch(quality.multiDraw);
+  const offices = new ChunkedBatch(quality.multiDraw);
+  const drum = new THREE.CylinderGeometry(0.5, 0.5, 1, 36);
+  drum.translate(0, 0.5, 0);
+  function streetFront(spot, width, depth, y, height, index) {
+    const { dx, dz, nx, nz } = spot.sample;
+    function frame(out, up, along, thick, tall, wide) {
+      const face = (width / 2 + out) * spot.side;
+      return place(spot.x - nx * face + dx * along, y + up,
+        spot.z - nz * face + dz * along, spot.yaw, thick, tall, wide);
+    }
+    function panel(batch, out, up, along, thick, tall, wide, color) {
+      batch.add(UNIT_BOX, frame(out, up, along, thick, tall, wide), color);
+    }
+    const wall = { x: spot.x - nx * spot.side * width / 2, y, z: spot.z - nz * spot.side * width / 2,
+      nx: -nx * spot.side, nz: -nz * spot.side, dx, dz, width, depth, height };
+    shopWalls.push(wall);
+    const fixtures = roofs.display(wall);
+    const merchandise = neon.display(wall);
+    const bays = Math.max(2, Math.floor(depth / 3.8));
+    const span = (depth - 1) / bays;
+    const stone = ['#92989b', '#a69d91', '#857e78'][index % 3];
+    panel(roofs, 0.85, 0.25, 0, 2.7, 0.36, depth + 0.6, stone);
+    panel(roofs, 0.78, 4.38, 0, 2.42, 0.34, depth + 0.32, stone);
+    const kind = index % 3;
+    const signWidth = Math.min(depth - 1, 9.8);
+    panel(roofs, 1.78, 4.27, 0, 0.20, 1.07, signWidth + 0.12, '#525953');
+    const signDistance = spot.side * (width / 2 + 1.90);
+    shopFascia(fascias, signShape, place(spot.x - nx * signDistance, y + 4.80, spot.z - nz * signDistance,
+      Math.atan2(-nx * spot.side, -nz * spot.side), signWidth, 0.94, 1), kind);
+    for (let bay = 0; bay < bays; bay += 1) {
+      const along = (bay + 0.5 - bays / 2) * span;
+      const entry = bay === Math.floor(bays / 2);
+      const light = ['#958878', '#a98b68', '#879591'][kind];
+      panel(neon, 0.13, 0.64, along, 0.16, 3.55, span - 0.12, entry ? '#485355' : light);
+      if (entry) {
+        for (const side of [-1, 1]) {
+          panel(roofs, 0.93, 0.65, along + side * 0.68, 0.14, 2.75, 0.10, '#777d77');
+          panel(roofs, 0.96, 1.60, along + side * 0.10, 0.14, 0.39, 0.038, '#b1b8ae');
+        }
+        panel(roofs, 0.93, 3.30, along, 0.14, 0.10, 1.45, '#777d77');
+        panel(shopGlass, 0.92, 0.65, along, 0.035, 2.65, 1.33, '#8caaa2');
+      } else {
+        windowDisplay(kind, span, along, frame, fixtures, merchandise, UNIT_BOX);
+        panel(shopGlass, 1.20, 0.63, along, 0.04, 3.7, span - 0.12, '#a2b3af');
+      }
+      panel(roofs, 1.22, 3.25, along, 0.13, 0.10, span, '#343839');
+      panel(roofs, 1.22, 0.66, along, 0.12, 3.66, 0.075, '#353d40');
+      panel(roofs, 1.37, 0.57, along - span / 2, 0.36, 3.88, 0.39, stone);
+      panel(neon, 1.32, 4.32, along, 0.16, 0.04, span * 0.61, glowColor('#ffe6b7', 1.45));
+    }
+    const floors = Math.floor(height / 4.1);
+    if (index % 4 === 1) {
+      // Projecting balconies cast real shadows onto the floors below.
+      for (let floor = 2; floor < floors; floor += 1) {
+        const level = floor * 4.1;
+        const span = depth * 0.62;
+        const along = (floor % 2 - 0.5) * depth * 0.22;
+        panel(roofs, 0.96, level, along, 2.15, 0.27, span, stone);
+        panel(shopGlass, 1.99, level + 0.27, along, 0.07, 0.96, span, '#859a9a');
+        panel(roofs, 1.99, level + 1.23, along, 0.09, 0.085, span, '#687879');
+        for (const edge of [-1, 1]) {
+          panel(roofs, 1.94, level + 0.27, along + edge * span * 0.49, 0.08, 0.99, 0.08, '#55646a');
+          panel(shopGlass, 0.99, level + 0.27, along + edge * span / 2, 1.98, 0.96, 0.07, '#8a9e9e');
+        }
+      }
+      return;
+    }
+    for (let floor = 2; floor < floors; floor += 3) {
+      panel(roofs, 0.12, floor * 4.1, 0, 0.43, 0.22, depth, stone);
+    }
+  }
+  let frontIndex = 0;
   const addBuilding = (batch, spot, width, depth, height, withSign) => {
+    // Leave room for the platform and lift on the railway side of the street.
+    if (spot.side < 0 && metro?.terminals.some((stop) => {
+      const x = stop.x - spot.x, z = stop.z - spot.z;
+      const along = x * spot.sample.dx + z * spot.sample.dz;
+      const across = x * spot.sample.nx + z * spot.sample.nz;
+      return Math.abs(along) < depth / 2 + 24 && Math.abs(across) < width / 2 + 7.2;
+    })) return;
     const y = groundY(spot.x, spot.z) - 0.5;
     const shift = Math.floor(rand() * 8) / 8;
     const tint = tints[Math.floor(rand() * tints.length)];
-    batch.add(UNIT_BOX, place(spot.x, y, spot.z, spot.yaw, width, height, depth), tint, { uv: facadeUv(width, height, depth, 24, shift) });
+    if (withSign && frontIndex % 4 === 1) batch = towers;
+    const tile = batch === towers ? 27 : 36;
+    const curved = withSign && frontIndex % 4 === 2;
+    let podium = height;
+    if (curved) podium = 5.2;
+    batch.add(UNIT_BOX, place(spot.x, y, spot.z, spot.yaw, width, podium, depth), tint, { uv: facadeUv(width, podium, depth, tile, shift) });
+    solidBuildings.push({x: spot.x, z: spot.z, base: y + 0.02, top: y + podium - 0.02,
+      radius: Math.min(width, depth) / 2 - 0.02, extent: Math.hypot(width, depth) / 2});
+    if (withSign) streetFront(spot, width, depth, y, podium, frontIndex++);
+    if (curved) {
+      const levels = Math.max(4, Math.floor((height - podium) / 3.65));
+      const perimeter = Math.PI * (width + depth) / 2;
+      const repeats = Math.max(1, Math.round(perimeter / 26));
+      const wall = place(spot.x, y + podium, spot.z, spot.yaw, width, levels * 3.65, depth);
+      offices.add(drum, wall, '#d0dde2', { uv: (i, u, v) => [u * repeats + shift, v * levels / 8] });
+      for (let level = 0; level <= levels; level += 1) {
+        const floorY = y + podium + level * 3.65;
+        roofs.add(drum, place(spot.x, floorY, spot.z, spot.yaw, width + 0.21, 0.16, depth + 0.21), '#68737a');
+      }
+      const parapetY = y + podium + levels * 3.65;
+      roofs.add(drum, place(spot.x, parapetY, spot.z, spot.yaw, width + 0.30, 0.66, depth + 0.30), '#626972');
+      roofs.add(drum, place(spot.x, parapetY + 0.66, spot.z, spot.yaw, width * 0.68, 2.55, depth * 0.59), '#47545a');
+      return;
+    }
     // Tall towers step in near the top.
     let top = y + height;
     let topWidth = width;
@@ -486,7 +543,7 @@ function buildCity(group, samples, clearance, groundY, quality, dot, beamMap) {
       const more = height * (0.18 + rand() * 0.2);
       topWidth = width * 0.66;
       topDepth = depth * 0.66;
-      batch.add(UNIT_BOX, place(spot.x, top, spot.z, spot.yaw, topWidth, more, topDepth), tint, { uv: facadeUv(topWidth, more, topDepth, 24, shift) });
+      batch.add(UNIT_BOX, place(spot.x, top, spot.z, spot.yaw, topWidth, more, topDepth), tint, { uv: facadeUv(topWidth, more, topDepth, tile, shift) });
       // A glowing band where the tower steps in.
       neon.add(UNIT_BOX, place(spot.x, top - 0.1, spot.z, spot.yaw, topWidth + 0.5, 0.35, topDepth + 0.5), glowColor(neonColors[Math.floor(rand() * neonColors.length)], 2.2));
       top += more;
@@ -532,6 +589,7 @@ function buildCity(group, samples, clearance, groundY, quality, dot, beamMap) {
   roadsideSpots(samples, clearance, rand, { step: 34, from: 40, to: 80, radius: 16 }).forEach((spot) => {
     addBuilding(towers, spot, 18 + rand() * 14, 18 + rand() * 14, 50 + rand() * 80, false);
   });
+  if (quality.multiDraw) nearbyBuildings(shopWalls, solidBuildings);
   const fronts = [buildings, towers].map((batch) => {
     const material = new THREE.MeshStandardMaterial({
       map: facade.map,
@@ -549,15 +607,23 @@ function buildCity(group, samples, clearance, groundY, quality, dot, beamMap) {
     group.add(batch.mesh(material, { cast: quality.sceneryShadows }));
     return material;
   });
+  drum.dispose();
+  group.add(offices.mesh(new THREE.MeshPhysicalMaterial({
+    ...officeGlass(), emissive: 0xffffff, emissiveIntensity: 0.78,
+    metalness: 0.50, roughness: 0.23, clearcoat: 0.8, vertexColors: true,
+  }), { cast: quality.sceneryShadows }));
+  group.add(shopGlass.mesh(new THREE.MeshPhysicalMaterial({
+    vertexColors: true, transparent: true, opacity: 0.27, depthWrite: false, metalness: 0.28, roughness: 0.12, clearcoat: 0.9,
+  })));
   group.add(roofs.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), { cast: quality.sceneryShadows }));
   group.add(signs.mesh(new THREE.MeshBasicMaterial({ map: signTexture(), vertexColors: true })));
+  group.add(fascias.mesh(new THREE.MeshBasicMaterial({ map: shopLettering() })));
 
   // Street lights, each with a cone of light in the haze and a warm pool
   // of light on the road.
-  const poles = new ChunkedBatch();
-  const bulbs = new ChunkedBatch();
-  const pools = new ChunkedBatch();
-  const cones = new ChunkedBatch();
+  const pools = new ChunkedBatch(quality.multiDraw);
+  const lampRows = [[], []];
+  const cones = new ChunkedBatch(quality.multiDraw);
   // Narrow at the lamp, wide at the road. Turned over so the bright end
   // of the beam picture is at the lamp.
   const cone = new THREE.CylinderGeometry(4.6, 0.35, 8.4, 14, 1, true);
@@ -572,6 +638,7 @@ function buildCity(group, samples, clearance, groundY, quality, dot, beamMap) {
     const armZ = spot.z - spot.sample.nz * spot.side * 1.6;
     poles.add(UNIT_BOX, place((spot.x + armX) / 2, y + 8.8, (spot.z + armZ) / 2, spot.yaw + Math.PI / 2, 0.2, 0.2, 3.2), '#2e2d3a');
     bulbs.add(UNIT_BOX, place(armX, y + 8.5, armZ, spot.yaw, 0.9, 0.2, 0.5), glowColor('#ffe2a8', 6));
+    lampRows[spot.side === 1 ? 0 : 1].push(new THREE.Vector3(armX, y + 8.5, armZ));
     const poolX = spot.sample.x + spot.sample.nx * spot.side * (HALF - 3.5);
     const poolZ = spot.sample.z + spot.sample.nz * spot.side * (HALF - 3.5);
     pools.add(poolShape, place(poolX, y + 0.12, poolZ, spot.yaw, 13, 1, 13), '#ffcf8a');
@@ -586,38 +653,6 @@ function buildCity(group, samples, clearance, groundY, quality, dot, beamMap) {
     poles.add(UNIT_BOX, place(spot.x, y - 0.3, spot.z, spot.yaw, 2.2, 1, 2.2), '#3b3948', { shade: true });
     neon.add(UNIT_BOX, place(spot.x, y + 0.62, spot.z, spot.yaw, 2.3, 0.08, 2.3), glowColor(neonColors[Math.floor(extra() * 2)], 1.6));
     planters.push({ x: spot.x, y: y + 0.6, z: spot.z });
-  });
-
-  // An elevated rail along the first half of the lap: pillars, a beam
-  // with a glowing strip under it, and a train of lit cars.
-  const railTops = [];
-  for (let i = Math.floor(samples.length * 0.04); i < samples.length * 0.5; i += 14) {
-    const sample = samples[i];
-    const x = sample.x - sample.nx * (HALF + 5.2);
-    const z = sample.z - sample.nz * (HALF + 5.2);
-    if (clearance.isClear(x, z, 1)) {
-      poles.add(UNIT_BOX, place(x, sample.y - 0.5, z, Math.atan2(sample.dx, sample.dz), 1.3, 14.5, 1.3), '#2b2a36', { shade: true });
-      railTops.push(new THREE.Vector3(x, sample.y + 14, z));
-    } else {
-      railTops.push(null);
-    }
-  }
-  const span = (from, to, wide, thick, lift) => {
-    const flat = Math.hypot(to.x - from.x, to.z - from.z);
-    return place((from.x + to.x) / 2, (from.y + to.y) / 2 + lift, (from.z + to.z) / 2, Math.atan2(to.x - from.x, to.z - from.z), wide, thick, flat + 0.4, -Math.atan2(to.y - from.y, flat));
-  };
-  railTops.forEach((top, i) => {
-    const next = railTops[i + 1];
-    if (!top || !next) {
-      return;
-    }
-    poles.add(UNIT_BOX, span(top, next, 2.6, 1.1, 0), '#33323f', { shade: true });
-    neon.add(UNIT_BOX, span(top, next, 0.3, 0.16, -0.2), glowColor(i % 2 ? '#35f2ff' : '#ff3fa4', 2.6));
-    // Train cars on a stretch of it.
-    if (i % 9 > 1 && i % 9 < 6) {
-      poles.add(UNIT_BOX, span(top, next, 2.4, 2.6, 1.15), '#c9d2e6', { shade: true });
-      neon.add(UNIT_BOX, span(top, next, 2.46, 0.7, 2.3), glowColor('#ffe9b0', 2.2));
-    }
   });
 
   // Neon gateways over the road, every few hundred meters.
@@ -647,7 +682,7 @@ function buildCity(group, samples, clearance, groundY, quality, dot, beamMap) {
   group.add(neon.mesh(new THREE.MeshBasicMaterial({ vertexColors: true })));
   if (quality.name === 'high') {
     const coneMesh = cones.mesh(new THREE.MeshBasicMaterial({
-      map: beamMap, vertexColors: true, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+      map: beamMap, vertexColors: true, forceSinglePass: true, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
     }), { receive: false });
     coneMesh.renderOrder = 3;
     group.add(coneMesh);
@@ -659,132 +694,161 @@ function buildCity(group, samples, clearance, groundY, quality, dot, beamMap) {
   }));
   poolMesh.renderOrder = 1;
   group.add(poolMesh);
-  return { fronts, planters };
+  // Only the closest lamp on each side needs to illuminate the car.
+  // Fade it at the midpoint where the next physical fixture takes over.
+  const streetlights = lampRows.map((locations, side) => {
+    const light = new THREE.PointLight(side ? 0xffe6c6 : 0xe7efff, 0, 29, 2);
+    group.add(light);
+    return { locations, light };
+  });
+  function lightStreet(x, z) {
+    for (const { locations, light } of streetlights) {
+      let nearest = null, first = Infinity, second = Infinity;
+      for (const point of locations) {
+        const distance = (x - point.x) ** 2 + (z - point.z) ** 2;
+        if (distance < first) {
+          second = first;
+          first = distance;
+          nearest = point;
+        } else if (distance < second) {
+          second = distance;
+        }
+      }
+      if (!nearest) continue;
+      light.position.copy(nearest);
+      const margin = Math.sqrt(second) - Math.sqrt(first);
+      light.intensity = 350 * THREE.MathUtils.smoothstep(margin, 0, 6);
+    }
+  }
+  return { fronts, planters, lightStreet, metro };
 }
 
-function buildJungle(group, samples, clearance, groundY, quality) {
-  const rand = random(202);
-  let detail = 2;
-  if (quality.name === 'low') {
-    detail = 1;
-  }
-  const clumps = leafClumps(detail);
-  // The trees, palms and ferns drawn in code stand in until the pictures
-  // of real ones arrive; where each one stands is kept for those.
-  const standIn = new THREE.Group();
-  const near = [];
-  const far = [];
-  const edge = [];
-  const trees = new ChunkedBatch();
-  const fronds = new ChunkedBatch();
-  const ferns = new ChunkedBatch();
-  const trunk = new THREE.CylinderGeometry(0.3, 0.55, 1, 10, 4);
-  trunk.translate(0, 0.5, 0);
-  const palmTrunk = new THREE.CylinderGeometry(0.22, 0.38, 1, 10, 6);
-  palmTrunk.translate(0, 0.5, 0);
-  const frond = frondGeometry();
-  const card = crossedCards(2.6, 1.6);
-  const greens = ['#2f8f2f', '#3fa53a', '#2a7a2c', '#4cb043', '#226b28', '#5aa83a'];
-  let sprays = 7;
-  if (quality.name === 'low') {
-    sprays = 0;
-  }
+// The road banks use triangles about 14 m wide. Root the shortest plants
+// on those triangles even where the continuous hillside bends between them.
+function groundSampler(geometry) {
+  const pos = geometry.attributes.position;
+  const segments = geometry.parameters.widthSegments;
+  const stride = segments + 1;
+  const left = pos.getX(0), top = pos.getZ(0);
+  const cell = geometry.parameters.width / segments;
+  return (x, z) => {
+    const u = THREE.MathUtils.clamp((x - left) / cell, 0, segments - 1e-6);
+    const v = THREE.MathUtils.clamp((z - top) / cell, 0, segments - 1e-6);
+    const col = Math.floor(u), row = Math.floor(v);
+    const a = row * stride + col;
+    const dx = u - col, dz = v - row;
+    const b = pos.getY(a + stride), d = pos.getY(a + 1);
+    if (dx + dz > 1) return b * (1 - dx) + d * (1 - dz) + pos.getY(a + stride + 1) * (dx + dz - 1);
+    return pos.getY(a) * (1 - dx - dz) + b * dz + d * dx;
+  };
+}
 
-  const addTree = (x, y, z, scale) => {
-    const height = (6 + rand() * 6) * scale;
-    trees.add(trunk, place(x, y, z, rand() * 6, scale, height, scale, (rand() - 0.5) * 0.1), '#5b3b22', { shade: true });
-    const blobs = 3 + Math.floor(rand() * 2);
-    for (let i = 0; i < blobs; i += 1) {
-      const size = (2.4 + rand() * 2.2) * scale;
-      const cx = x + (rand() - 0.5) * 3 * scale;
-      const cy = y + height - 0.5 + rand() * 2.4 * scale;
-      const cz = z + (rand() - 0.5) * 3 * scale;
-      trees.add(clumps[Math.floor(rand() * clumps.length)], place(cx, cy, cz, rand() * 6, size, size * 0.85, size), greens[Math.floor(rand() * greens.length)], { shade: true });
-      // Sprays of leaves poke out of each clump, so its edge isn't smooth.
-      for (let k = 0; k < sprays; k += 1) {
-        const around = rand() * Math.PI * 2;
-        const lift = (rand() - 0.25) * 0.8;
-        const reach = size * 0.82;
-        const spray = size * (0.4 + rand() * 0.3);
-        ferns.add(card, place(
-          cx + Math.cos(around) * reach * Math.cos(lift),
-          cy + Math.sin(lift) * reach * 0.8 - spray * 0.2,
-          cz + Math.sin(around) * reach * Math.cos(lift),
-          rand() * 6, spray, spray, spray, (rand() - 0.5) * 1.2, (rand() - 0.5) * 1.2,
-        ), rand() < 0.5 ? '#e4f5c4' : '#a9d58a');
+// A stand has an emergent tree, a taller overstory and low crowns that
+// close the sunlit gaps. Clearings between stands still expose the temples.
+function jungleStands(samples, clearance, groundY, forestSpot) {
+  const rand = random(293);
+  const mid = roadsideSpots(samples, clearance, rand, { step: 29, from: 22, to: 62, radius: 8 });
+  const outer = roadsideSpots(samples, clearance, rand, { step: 42, from: 64, to: 123, radius: 10 });
+  const trees = [];
+  const occupied = new Map();
+  for (const stand of [...mid, ...outer]) {
+    const turn = rand() * Math.PI * 2;
+    const count = 4 + Math.floor(rand() * 4);
+    for (let i = 0; i < count; i += 1) {
+      const a = turn + i * 2.4 + rand() * 0.38;
+      const r = i ? 5 + Math.sqrt(i / count) * 11 : 0;
+      const x = stand.x + r * Math.cos(a), z = stand.z + r * Math.sin(a);
+      if (!clearance.isClear(x, z, 13) || !forestSpot({ x, z })) continue;
+      const gx = Math.floor(x / 6), gz = Math.floor(z / 6);
+      let crowded = false;
+      for (let dx = -1; dx <= 1; dx += 1) {
+        for (let dz = -1; dz <= 1; dz += 1) {
+          const neighbor = occupied.get((gx + dx) + ',' + (gz + dz));
+          if (neighbor && (x - neighbor.x) ** 2 + (z - neighbor.z) ** 2 < 38) crowded = true;
+        }
+      }
+      if (crowded) continue;
+      const canopyHeight = i % 3 === 0 ? 21 + rand() * 10 : 9 + rand() * 12;
+      const tree = { x, z, y: groundY(x, z) - 0.12, canopyHeight, crownSpan: 1.05 + rand() * 0.33 };
+      occupied.set(gx + ',' + gz, tree);
+      trees.push(tree);
+    }
+  }
+  return trees;
+}
+
+function buildJungle(group, samples, clearance, groundY, quality, wind, plantGround = groundY) {
+  const rand = random(202);
+  const sites = templeSites(samples, clearance, groundY);
+  const low = quality.name === 'low';
+  // Keep the entry stairs visible through the gaps between trunks on
+  // approach. Smaller understory can still grow beside the forecourt.
+  const sightlines = sites.map((site) => {
+    const { sample } = clearance.nearest(site.x, site.z);
+    const x = sample.x - sample.dx * 58, z = sample.z - sample.dz * 58;
+    return { x, z, dx: site.x - x, dz: site.z - z };
+  });
+  const forestSpot = (spot) => outsideTemple(sites, spot.x, spot.z, 3) && sightlines.every((line) => {
+    const px = spot.x - line.x, pz = spot.z - line.z;
+    const t = (px * line.dx + pz * line.dz) / (line.dx ** 2 + line.dz ** 2);
+    return t < 0.1 || t > 1 || (px - t * line.dx) ** 2 + (pz - t * line.dz) ** 2 > 5.2 ** 2;
+  });
+  const grounded = (spot) => ({ x: spot.x, z: spot.z, y: plantGround(spot.x, spot.z) - 0.12 });
+  const near = roadsideSpots(samples, clearance, rand, { step: 9, from: 2, to: 30, radius: 3 })
+    .filter(forestSpot).map(grounded);
+  const far = jungleStands(samples, clearance, plantGround, forestSpot);
+  const edge = [];
+  const rock = new THREE.DodecahedronGeometry(1, 1);
+  const rocks = new ChunkedBatch(quality.multiDraw);
+  roadsideSpots(samples, clearance, rand, { step: 4, from: 0.4, to: 6, radius: 1.5 }).forEach((spot) => {
+    if (!outsideTemple(sites, spot.x, spot.z)) return;
+    const y = plantGround(spot.x, spot.z) - 0.055;
+    if (rand() < 0.12) {
+      const size = 0.7 + rand() * 0.9;
+      rocks.add(rock, place(spot.x, y - 0.3, spot.z, rand() * 6, size * 1.4, size, size * 1.2), '#7d8572', { shade: true });
+    } else {
+      edge.push({ x: spot.x, y, z: spot.z });
+      if (rand() < 0.39) {
+        const a = rand() * Math.PI * 2;
+        const x = spot.x + Math.cos(a) * 2.1, z = spot.z + Math.sin(a) * 2.1;
+        if (clearance.isClear(x, z, 1.65) && outsideTemple(sites, x, z)) {
+          edge.push({ x, y: plantGround(x, z) - 0.055, z });
+        }
       }
     }
-  };
-  const addPalm = (x, y, z, scale) => {
-    const height = (8 + rand() * 5) * scale;
-    const lean = (rand() - 0.5) * 0.4;
-    const yaw = rand() * Math.PI * 2;
-    trees.add(palmTrunk, place(x, y, z, yaw, scale, height, scale, lean), '#7a5a36', { shade: true });
-    const topX = x + Math.sin(yaw) * Math.sin(lean) * height;
-    const topZ = z + Math.cos(yaw) * Math.sin(lean) * height;
-    const topY = y + height * Math.cos(lean);
-    for (let i = 0; i < 8; i += 1) {
-      fronds.add(frond, place(topX, topY, topZ, (i / 8) * Math.PI * 2 + rand() * 0.3, scale, scale, scale, -0.1 + rand() * 0.2), i % 2 ? '#ffffff' : '#d8f0c8');
+  });
+  rock.dispose();
+  group.add(rocks.mesh(new THREE.MeshStandardMaterial({ roughness: 0.89, vertexColors: true }), { cast: quality.sceneryShadows }));
+  // Shorter figs and shade plants fill the space below the taller forest.
+  // Palms occupy the open gaps between groups of figs.
+  near.forEach((spot, i) => {
+    if (i % 3 !== 0) far.push({ ...spot, canopyHeight: 8.5 + 2.5 * Math.sin(spot.x + spot.z) });
+    for (let j = 0; j < 3; j++) {
+      const turn = rand() * Math.PI * 2;
+      const r = 2.6 + rand() * 4.4;
+      const x = spot.x + r * Math.cos(turn), z = spot.z + r * Math.sin(turn);
+      if (clearance.isClear(x, z, 2.8) && outsideTemple(sites, x, z, 1)) {
+        edge.push({ x, z, y: plantGround(x, z) - 0.09, height: 1.6 + rand() * 1.7 });
+      }
     }
-  };
+  });
+  const canopy = rainforestPlants(far, true, low, wind, far.length ? crownTexture() : null);
+  group.add(canopy);
+  group.add(rainforestPlants(edge, false, low, wind));
+  group.add(palms(near.filter((spot, i) => i % 3 === 0)));
 
-  roadsideSpots(samples, clearance, rand, { step: 9, from: 2, to: 30, radius: 3 }).forEach((spot) => {
-    const y = groundY(spot.x, spot.z) - 0.2;
-    near.push({ x: spot.x, y, z: spot.z });
-    if (rand() < 0.4) {
-      addPalm(spot.x, y, spot.z, 0.8 + rand() * 0.5);
-    } else {
-      addTree(spot.x, y, spot.z, 0.8 + rand() * 0.6);
-    }
+  const stone = new ChunkedBatch(quality.multiDraw);
+  const carved = new ChunkedBatch(quality.multiDraw);
+  const vines = new ChunkedBatch(quality.multiDraw);
+  const gates = [0.2, 0.55, 0.82].map((t) => {
+    const s = samples[Math.floor(t * samples.length)];
+    return { x: s.x, y: s.y, z: s.z, turn: Math.atan2(s.dx, s.dz), scale: 1 };
   });
-  roadsideSpots(samples, clearance, rand, { step: 18, from: 32, to: 110, radius: 4 }).forEach((spot) => {
-    far.push({ x: spot.x, y: groundY(spot.x, spot.z) - 0.2, z: spot.z });
-    addTree(spot.x, groundY(spot.x, spot.z) - 0.2, spot.z, 1.2 + rand() * 0.8);
-  });
-  // Ferns and grass right along the roadside, and mossy rocks.
-  const rock = new THREE.DodecahedronGeometry(1, 1);
-  const rocks = new ChunkedBatch();
-  roadsideSpots(samples, clearance, rand, { step: 4, from: 0.4, to: 6, radius: 0.8 }).forEach((spot) => {
-    const y = groundY(spot.x, spot.z) - 0.05;
-    const size = 0.7 + rand() * 0.9;
-    if (rand() < 0.12) {
-      rocks.add(rock, place(spot.x, y - 0.3, spot.z, rand() * 6, size * 1.4, size, size * 1.2), '#7d8572', { shade: true });
-      return;
-    }
-    edge.push({ x: spot.x, y, z: spot.z });
-    ferns.add(card, place(spot.x, y, spot.z, rand() * 6, size, size, size), rand() < 0.5 ? '#ffffff' : '#cfe8b0');
-  });
-  const leafy = { roughness: 0.85, vertexColors: true };
-  standIn.add(trees.mesh(new THREE.MeshStandardMaterial(leafy), { cast: quality.sceneryShadows }));
-  standIn.add(fronds.mesh(new THREE.MeshStandardMaterial({ ...leafy, map: frondTexture(), alphaTest: 0.45, side: THREE.DoubleSide }), { cast: quality.sceneryShadows }));
-  standIn.add(ferns.mesh(new THREE.MeshStandardMaterial({ ...leafy, map: fernTexture(), alphaTest: 0.4, side: THREE.DoubleSide })));
-  group.add(standIn);
-  group.add(rocks.mesh(new THREE.MeshStandardMaterial(leafy), { cast: quality.sceneryShadows }));
+  jungleMasonry(sites, gates, { stone: carved, growth: vines }, place);
+  const templeMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 });
+  group.add(carved.mesh(templeMaterial, { cast: quality.sceneryShadows }));
+  group.add(vines.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })));
 
-  // Ancient stone: gateways over the road and stepped temples in the trees.
-  const stone = new ChunkedBatch();
-  const moss = new ChunkedBatch();
-  [0.2, 0.55, 0.82].forEach((t) => {
-    const sample = samples[Math.floor(t * samples.length)];
-    const yaw = Math.atan2(sample.dx, sample.dz);
-    [-1, 1].forEach((side) => {
-      const x = sample.x + sample.nx * side * (HALF + 2.2);
-      const z = sample.z + sample.nz * side * (HALF + 2.2);
-      stone.add(UNIT_BOX, place(x, sample.y - 1, z, yaw, 2.4, 12, 2.4), '#a59f88', { shade: true });
-      stone.add(UNIT_BOX, place(x, sample.y + 11, z, yaw, 3, 1.2, 3), '#958f78', { shade: true });
-    });
-    stone.add(UNIT_BOX, place(sample.x, sample.y + 11.4, sample.z, yaw + Math.PI / 2, 2.2, 2, ROAD_WIDTH + 8), '#aea891', { shade: true });
-    moss.add(UNIT_BOX, place(sample.x, sample.y + 13.3, sample.z, yaw + Math.PI / 2, 2.3, 0.25, ROAD_WIDTH + 7), '#4f8d3a');
-  });
-  roadsideSpots(samples, clearance, rand, { step: 260, from: 45, to: 70, radius: 26 }).forEach((spot) => {
-    const y = groundY(spot.x, spot.z) - 1;
-    for (let level = 0; level < 6; level += 1) {
-      const size = 36 - level * 5.5;
-      stone.add(UNIT_BOX, place(spot.x, y + level * 4, spot.z, spot.yaw, size, 4, size), level % 2 ? '#a39c84' : '#948d76', { shade: true });
-      moss.add(UNIT_BOX, place(spot.x, y + level * 4 + 4, spot.z, spot.yaw, size - 1, 0.3, size - 1), '#4a8a36');
-    }
-    stone.add(UNIT_BOX, place(spot.x, y + 24, spot.z, spot.yaw, 6, 6, 6), '#857e68', { shade: true });
-  });
   // A rope bridge high over the road: posts, sagging planks and ropes.
   const bridgeAt = samples[Math.floor(samples.length * 0.44)];
   const across = { x: bridgeAt.nx, z: bridgeAt.nz };
@@ -811,7 +875,6 @@ function buildJungle(group, samples, clearance, groundY, quality) {
     });
   }
   group.add(stone.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { cast: quality.sceneryShadows }));
-  group.add(moss.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })));
 
   // Where the waterfall and the overgrown gateways (pictures) will stand.
   const extra = random(252);
@@ -822,43 +885,26 @@ function buildJungle(group, samples, clearance, groundY, quality) {
     y: groundY(fallsAt.x + fallsAt.nx * fallsOut, fallsAt.z + fallsAt.nz * fallsOut) - 3,
     turn: Math.atan2(fallsAt.dz, fallsAt.dx),
   };
-  const ruins = roadsideSpots(samples, clearance, extra, { step: 150, from: 7, to: 16, radius: 5 }).map((spot) => ({
+  const ruins = roadsideSpots(samples, clearance, extra, { step: 150, from: 7, to: 16, radius: 5 }).filter((spot) => outsideTemple(sites, spot.x, spot.z)).map((spot) => ({
     x: spot.x, y: groundY(spot.x, spot.z) - 0.6, z: spot.z, turn: Math.atan2(spot.sample.dz, spot.sample.dx) + (extra() - 0.5) * 0.5,
   }));
-  return { standIn, near, far, edge, falls, ruins };
+  return { falls, ruins, templeMaterial, canopyMaterials: canopy.userData.atlasMaterials, sites };
 }
 
 function buildWasteland(group, samples, clearance, groundY, quality) {
   const rand = random(303);
   const ruinFacade = facadeTextures('ruin');
-  const walls = new ChunkedBatch();
-  const plain = new ChunkedBatch();
-  const rocks = new ChunkedBatch();
+  const walls = new ChunkedBatch(quality.multiDraw);
+  const plain = new ChunkedBatch(quality.multiDraw);
+  const rocks = new ChunkedBatch(quality.multiDraw);
   // Box wrecks stand in until the pictures of real ones arrive.
   const standIn = new THREE.Group();
-  const boxWrecks = new ChunkedBatch();
+  const boxWrecks = new ChunkedBatch(quality.multiDraw);
   const wrecks = [];
   const dune = new THREE.SphereGeometry(1, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2);
 
-  const addRuin = (x, y, z, yaw, snowy) => {
-    const tint = snowy ? ['#9aa0aa', '#b0b4bc', '#8c919a'] : ['#e0c4a4', '#d0b090', '#e8cfb0'];
-    let width = 12 + rand() * 14;
-    let depth = 12 + rand() * 12;
-    let height = 10 + rand() * 30;
-    let base = y - 0.5;
-    const floors = 1 + Math.floor(rand() * 3);
-    for (let i = 0; i < floors; i += 1) {
-      const shift = Math.floor(rand() * 8) / 8;
-      walls.add(UNIT_BOX, place(x + (rand() - 0.5) * 3, base, z + (rand() - 0.5) * 3, yaw, width, height, depth, 0, (rand() - 0.5) * 0.06), tint[i % tint.length], { uv: facadeUv(width, height, depth, 22, shift) });
-      if (snowy) {
-        plain.add(UNIT_BOX, place(x, base + height, z, yaw, width * 0.94, 0.7, depth * 0.94), '#f4f7fb', { shade: true });
-      }
-      base += height;
-      width *= 0.5 + rand() * 0.3;
-      depth *= 0.5 + rand() * 0.3;
-      height *= 0.4 + rand() * 0.4;
-    }
-  };
+  const masonry = new ChunkedBatch(quality.multiDraw);
+  const addRuin = ruinBuilder({ masonry, walls, plain }, UNIT_BOX, place, facadeUv);
   const addWreck = (x, y, z, yaw) => {
     const rust = ['#7a3f22', '#5e4a3a', '#8c5a2e', '#4a5560'][Math.floor(rand() * 4)];
     const tilt = (rand() - 0.5) * 0.5;
@@ -882,12 +928,18 @@ function buildWasteland(group, samples, clearance, groundY, quality) {
   });
   const mesa = new THREE.CylinderGeometry(0.8, 1, 1, 14, 1);
   mesa.translate(0, 0.5, 0);
+  const winterRoad = samples.filter((sample, i) => i % 8 === 0 && snowiness(sample.t) > 0.48);
+  const nearWinterRoad = (spot, radius) => winterRoad.some((s) => (s.x - spot.x) ** 2 + (s.z - spot.z) ** 2 < radius * radius);
+  const outcrops = [];
   roadsideSpots(samples, clearance, rand, { step: 120, from: 80, to: 160, radius: 30 }).forEach((spot) => {
-    if (snowiness(spot.sample.t) > 0.5) {
-      return;
-    }
     const size = 20 + rand() * 25;
     const height = 25 + rand() * 40;
+    // On a folded circuit, scenery placed from a desert bend can stand
+    // directly beside the winter road on the opposite side of the loop.
+    if (snowiness(spot.sample.t) > 0.5 || nearWinterRoad(spot, 130 + size)) {
+      outcrops.push({ x: spot.x, y: groundY(spot.x, spot.z), z: spot.z, turn: spot.yaw, size: size * 0.64 });
+      return;
+    }
     rocks.add(mesa, place(spot.x, groundY(spot.x, spot.z) - 2, spot.z, rand() * 6, size, height, size), '#ffffff', { uv: (i, u, v) => [u * 4, v * height / 40] });
   });
   roadsideSpots(samples, clearance, rand, { step: 30, from: 0.8, to: 4, radius: 2.5 }).forEach((spot) => {
@@ -910,6 +962,11 @@ function buildWasteland(group, samples, clearance, groundY, quality) {
     metalness: 1,
     vertexColors: true,
   });
+  const brick = oldBrickTexture();
+  const brickMaterial = new THREE.MeshStandardMaterial({
+    map: brick, normalMap: normalMapFrom(brick.image, { strength: 2.4 }), vertexColors: true, roughness: 0.97,
+  });
+  group.add(masonry.mesh(brickMaterial, { cast: quality.sceneryShadows }));
   group.add(walls.mesh(wallMaterial, { cast: quality.sceneryShadows }));
   group.add(plain.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { cast: quality.sceneryShadows }));
   standIn.add(boxWrecks.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { cast: quality.sceneryShadows }));
@@ -937,10 +994,11 @@ function buildWasteland(group, samples, clearance, groundY, quality) {
     wrecks,
     wallMaterial,
     rockMaterial,
+    outcrops,
     deadTrees: small.snow.map((spot) => at(spot)),
     cacti: small.sand.map((spot) => at(spot)),
     towers: big.snow.map((spot) => at(spot, 2)),
-    spires: big.sand.map((spot) => at(spot, 2)),
+    spires: big.sand.filter((spot) => !nearWinterRoad(spot, 155)).map((spot) => at(spot, 2)),
     overpasses: beside.snow.map((spot) => at(spot, 1)),
     pylons: beside.sand.map((spot) => at(spot, 0.5)),
     desertRuins: midway.sand.map((spot) => at(spot, 1.2)),
@@ -976,12 +1034,14 @@ function pointLook(scenario) {
 export function createScene(container) {
   const quality = pickQuality();
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-  let pixelRatio = quality.maxRatio;
+  quality.multiDraw = renderer.extensions.has('WEBGL_multi_draw');
+  const adaptive = frameQuality(DRIVE_LEVELS.length - 1, quality.initial);
+  let pixelRatio = drivePixelRatio(quality, adaptive.level, container.clientWidth, container.clientHeight);
   renderer.setPixelRatio(pixelRatio);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.info.autoReset = false;
   container.append(renderer.domElement);
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -1011,40 +1071,63 @@ export function createScene(container) {
   let lightDirection = new THREE.Vector3(0.3, 1, 0.2).normalize();
 
   const sky = createSky(1500, { detail: quality.name === 'high' });
-  const skyMaterial = sky.material;
+  const skyGeometry = sky.mesh.geometry;
+  const fullSkyIndex = skyGeometry.index.array.slice();
+  // The unblended portion of each panorama covers a known band of the
+  // sphere. Keep the original sky triangles everywhere its color can show.
+  function maskPaintedSky(low, high) {
+    const position = skyGeometry.attributes.position;
+    const slopes = Array.from({ length: position.count }, (_, i) =>
+      position.getY(i) / Math.max(0.001, Math.hypot(position.getX(i), position.getZ(i))));
+    const destination = skyGeometry.index.array;
+    let count = 0;
+    for (let i = 0; i < fullSkyIndex.length; i += 3) {
+      const a = fullSkyIndex[i], b = fullSkyIndex[i + 1], c = fullSkyIndex[i + 2];
+      const min = Math.min(slopes[a], slopes[b], slopes[c]);
+      const max = Math.max(slopes[a], slopes[b], slopes[c]);
+      // The safety margin covers both meshes' chord lengths across a facet.
+      if (min >= low + 0.012 && max <= high - 0.012) continue;
+      destination[count++] = a;
+      destination[count++] = b;
+      destination[count++] = c;
+    }
+    skyGeometry.setDrawRange(0, count);
+    skyGeometry.index.needsUpdate = true;
+  }
+  const wind = { value: 0 };
   scene.add(sky.mesh);
   scene.fog = new THREE.FogExp2(0xffffff, 0.003);
 
-  // Reflections on cars and coins come from the sky itself.
+  // Capture the course at car height for roughness-filtered reflections.
   const pmrem = new THREE.PMREMGenerator(renderer);
   let environment = null;
   function updateEnvironment() {
-    const envScene = new THREE.Scene();
-    const envSky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), skyMaterial);
-    envScene.add(envSky);
-    if (scenarioName === 'city') {
-      // A few neon blocks, so car paint picks up city colors.
-      ['#ff3fa4', '#35f2ff', '#a45bff', '#ffd23f'].forEach((color, i) => {
-        const block = new THREE.Mesh(new THREE.BoxGeometry(14, 8, 2), new THREE.MeshBasicMaterial({ color: glowColor(color, 2.5) }));
-        const angle = (i / 4) * Math.PI * 2;
-        block.position.set(Math.sin(angle) * 40, 6, Math.cos(angle) * 40);
-        block.lookAt(0, 6, 0);
-        envScene.add(block);
-      });
+    const start = track.samples[track.samples.length - 6];
+    const position = new THREE.Vector3(start.x, start.y + 1.4, start.z);
+    const hidden = scene.children.filter((object) => object.visible && object !== world && object !== sky.mesh && !object.isLight && object !== sun.target);
+    hidden.forEach((object) => { object.visible = false; });
+    sky.mesh.position.copy(position);
+    farViews.forEach((view) => view.mesh.position.copy(position));
+    sun.target.position.copy(position);
+    sun.position.copy(position).addScaledVector(lightDirection, 120);
+    scene.environment = null;
+    try {
+      const size = quality.name === 'high' ? 256 : 128;
+      const next = pmrem.fromScene(scene, 0, 0.15, 3200, { size, position });
+      environment?.dispose();
+      environment = next;
+    } finally {
+      hidden.forEach((object) => { object.visible = true; });
+      scene.environment = environment?.texture || null;
     }
-    const next = pmrem.fromScene(envScene, 0, 0.1, 200).texture;
-    if (environment) {
-      environment.dispose();
-    }
-    environment = next;
-    scene.environment = environment;
-    envSky.geometry.dispose();
+    scene.environmentIntensity = 0.9;
   }
 
   // The scene is drawn with smooth edges (multisampling) into a bright
   // picture, then finished: glow, sun shafts, flares and the color grade.
   const pipeline = createPipeline(renderer, scene, camera, {
     full: quality.name === 'high',
+    contactAO: quality.name === 'high',
     msaa: quality.msaa,
     halfBloom: quality.name === 'low',
   });
@@ -1119,7 +1202,9 @@ export function createScene(container) {
   // This scenario's own copy of the looks: a painting changes the sky's
   // colors to match itself.
   let looks = LOOKS;
+  let previousWeather = NaN;
   let building = 0;
+  let sceneryReady;
   let built = null;
   let roadSurface = null;
   let groundMesh = null;
@@ -1138,14 +1223,15 @@ export function createScene(container) {
     }
     scene.remove(world);
     world.traverse((object) => {
-      if (object.geometry && object.geometry !== UNIT_BOX) {
+      if (!object.isBatchedMesh && object.geometry && object.geometry !== UNIT_BOX && !object.userData.sharedGeometry) {
         object.geometry.dispose();
       }
+      if (object.isInstancedMesh || object.isBatchedMesh) object.dispose();
       object.customDepthMaterial?.dispose();
       if (object.material) {
         [object.material].flat().forEach((material) => {
           Object.values(material).forEach((value) => {
-            if (value && value.isTexture && value !== dot && value !== beamMap) {
+            if (value && value.isTexture && value !== dot && value !== beamMap && !object.userData.sharedMaps) {
               value.dispose();
             }
           });
@@ -1189,12 +1275,31 @@ export function createScene(container) {
     return blended;
   }
 
+  // Street lamps and headlights have short, finite ranges. The stock
+  // lighting chunk still evaluates each BRDF when its incident light is zero.
+  const nightMaterials = new WeakSet();
+  function limitLocalLights(material) {
+    if (nightMaterials.has(material) || !material.isMeshStandardMaterial) return;
+    nightMaterials.add(material);
+    const compile = material.onBeforeCompile;
+    const cacheKey = material.customProgramCacheKey();
+    let test = 'directLight.visible';
+    if (!material.isMeshPhysicalMaterial) test += ' && dot(geometryNormal, directLight.direction) > 0.0';
+    const lights = THREE.ShaderChunk.lights_fragment_begin.replaceAll('RE_Direct( directLight,', 'if (' + test + ') RE_Direct( directLight,');
+    material.onBeforeCompile = function (shader, renderer) {
+      compile.call(this, shader, renderer);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', lights);
+    };
+    material.customProgramCacheKey = () => cacheKey + '-finite-lights';
+  }
+
   function sharpen(object) {
     object.traverse((child) => {
       if (!child.material) {
         return;
       }
       [child.material].flat().forEach((material) => {
+        if (scenarioName === 'city') limitLocalLights(material);
         ['map', 'roughnessMap', 'emissiveMap', 'normalMap'].forEach((key) => {
           if (material[key]) {
             material[key].anisotropy = anisotropy;
@@ -1241,7 +1346,7 @@ export function createScene(container) {
     const rand = random(5);
     let base = new THREE.Color('#3e3c48');
     if (scenarioName === 'jungle') {
-      base = new THREE.Color('#4f8a32');
+      base = new THREE.Color('#806e50');
     }
     const sand = new THREE.Color('#e3b277');
     const snow = new THREE.Color('#f2f6fb');
@@ -1271,6 +1376,9 @@ export function createScene(container) {
     detail.repeat.set(size / 10, size / 10);
     const bumps = matchTiling(normalMapFrom(detail.image, { strength: kind === 'paving' ? 2.5 : 3.5 }), detail);
     const ground = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map: detail, normalMap: bumps, vertexColors: true, roughness: kind === 'paving' ? 0.8 : 0.95 }));
+    // Terrain covers most of the view below the horizon. Shade only the
+    // fragments still visible after the road, structures and car draw.
+    ground.renderOrder = 1;
     ground.receiveShadow = true;
     ground.userData.tiles = size / 10;
     groundMesh = ground;
@@ -1301,29 +1409,42 @@ export function createScene(container) {
 
     // Striped curbs, then a low barrier with a glowing (city) or plain top.
     let stripes = stripesTexture('#f4f4f4', '#e3242b');
-    let barrierColor = 0xb4b8c4;
-    let topMaterial = new THREE.MeshBasicMaterial({ color: glowColor('#35f2ff', 3) });
-    if (scenarioName === 'jungle') {
-      stripes = stripesTexture('#e8d9a8', '#3f7d2c');
-      barrierColor = 0x9a8a68;
-      topMaterial = new THREE.MeshStandardMaterial({ color: 0x6a9a4a, roughness: 0.9 });
-    }
-    if (scenarioName === 'wasteland') {
-      stripes = stripesTexture('#d9d2c0', '#2b2b2b');
-      barrierColor = 0x8a5a3a;
-      topMaterial = new THREE.MeshStandardMaterial({ color: 0xd07a3a, roughness: 0.5, metalness: 0.6 });
-    }
-    const curbMaterial = new THREE.MeshStandardMaterial({ map: stripes, roughness: 0.6 });
-    const barrierMaterial = new THREE.MeshStandardMaterial({ color: barrierColor, side: THREE.DoubleSide, roughness: 0.7, metalness: scenarioName === 'wasteland' ? 0.5 : 0.1 });
-    [1, -1].forEach((side) => {
+    if (scenarioName === 'jungle') stripes = stripesTexture('#e8d9a8', '#536c43');
+    if (scenarioName === 'wasteland') stripes = stripesTexture('#d9d2c0', '#3c3b39');
+    const curbMaterial = new THREE.MeshStandardMaterial({ map: stripes, roughness: 0.8 });
+    const guard = new THREE.MeshStandardMaterial({
+      color: scenarioName === 'wasteland' ? '#887867' : '#a9ada9',
+      side: THREE.DoubleSide, roughness: 0.54, metalness: 0.65,
+    });
+    const posts = new ChunkedBatch(quality.multiDraw);
+    const markers = new ChunkedBatch(quality.multiDraw);
+    for (const side of [-1, 1]) {
       const curb = new THREE.Mesh(ribbon(samples, length, { side: side * HALF, up: 0.09 }, { side: side * (HALF + 1.2), up: 0.09 }, 4), curbMaterial);
       curb.receiveShadow = true;
       group.add(curb);
-      const barrier = new THREE.Mesh(ribbon(samples, length, { side: side * (HALF + 1.2), up: 0 }, { side: side * (HALF + 1.2), up: 1 }), barrierMaterial);
-      barrier.receiveShadow = true;
-      group.add(barrier);
-      group.add(new THREE.Mesh(ribbon(samples, length, { side: side * (HALF + 1.2), up: 1 }, { side: side * (HALF + 1.45), up: 1 }), topMaterial));
-    });
+      // Folded steel beam in section. The openings below the beam reveal
+      // the ground and the posts that attach it to the shoulder.
+      const profile = [[1.45,0.42],[1.30,0.50],[1.41,0.59],[1.30,0.70],[1.45,0.78]];
+      const folds = profile.slice(1).map(([out,up], i) => ribbon(samples, length,
+        { side: side * (HALF + profile[i][0]), up: profile[i][1] }, { side: side * (HALF + out), up }));
+      const rail = new THREE.Mesh(THREE.mergeGeometries(folds), guard);
+      folds.forEach((fold) => fold.dispose());
+      rail.receiveShadow = true;
+      rail.castShadow = true;
+      group.add(rail);
+      for (let i = 0; i < samples.length; i += 3) {
+        const sample = samples[i], yaw = Math.atan2(sample.dx, sample.dz);
+        const x = sample.x + sample.nx * side * (HALF + 1.5);
+        const z = sample.z + sample.nz * side * (HALF + 1.5);
+        posts.add(UNIT_BOX, place(x, sample.y - 0.32, z, yaw, 0.12, 1.12, 0.18), '#717373');
+        if (i % 12 === 0) {
+          markers.add(UNIT_BOX, place(x, sample.y + 0.78, z, yaw, 0.15, 0.10, 0.06),
+            scenarioName === 'city' ? '#88dfde' : '#e1c29b');
+        }
+      }
+    }
+    group.add(posts.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.45, roughness: 0.61 }), { keepAtDistance: true }));
+    group.add(markers.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }), { keepAtDistance: true }));
 
     // The start line and a gantry over it with a glowing checkered banner.
     const start = samples[0];
@@ -1353,7 +1474,7 @@ export function createScene(container) {
   function buildPoints(group, placed) {
     const { geometry, material, glow } = pointLook(scenarioName);
     pointGlow = glow;
-    const beamMaterial = new THREE.MeshBasicMaterial({ map: beamMap, color: glowColor(glow, 1), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.2, side: THREE.DoubleSide });
+    const beamMaterial = new THREE.MeshBasicMaterial({ map: beamMap, color: glowColor(glow, 1), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.2, side: THREE.DoubleSide, forceSinglePass: true });
     const beamGeometry = new THREE.CylinderGeometry(0.6, 0.6, 26, 16, 1, true);
     beamGeometry.translate(0, 13, 0);
     points = placed.map((point) => {
@@ -1444,6 +1565,14 @@ export function createScene(container) {
     const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
       map, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.3, color: scenarioName === 'city' ? '#ffffff' : '#d9d9d9',
     }));
+    if (scenarioName === 'jungle') {
+      // These painted cutouts all use an upward canopy normal. Keep that
+      // lighting when a fern, flower or distant tree is seen from behind.
+      mesh.material.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>',
+          '#include <normal_fragment_begin>\nnormal *= faceDirection;');
+      };
+    }
     mesh.receiveShadow = false;
     mesh.castShadow = shadows && quality.sceneryShadows;
     if (mesh.castShadow) {
@@ -1506,6 +1635,9 @@ export function createScene(container) {
     const tall = around / copies / wide;
     const columns = 72;
     const heights = [0, horizonAt, horizonAt + (keep - horizonAt) * 0.72, keep];
+    if (scenarioName !== 'wasteland') {
+      maskPaintedSky(-horizonAt * tall / radius, (heights[2] - horizonAt) * tall / radius);
+    }
     const positions = [];
     const uvs = [];
     const colors = [];
@@ -1533,7 +1665,7 @@ export function createScene(container) {
     const map = picture(image);
     map.wrapT = THREE.ClampToEdgeWrapping;
     const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
-      map, vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
+      map, vertexColors: true, transparent: true, forceSinglePass: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
     }));
     mesh.frustumCulled = false;
     mesh.renderOrder = -2;
@@ -1553,7 +1685,20 @@ export function createScene(container) {
     look.horizon = `#${new THREE.Color(tones.top).lerp(new THREE.Color(tones.horizon), 0.25).getHexString()}`;
     look.top = tones.top;
     look.bottom = tones.horizon;
-    look.fog = `#${new THREE.Color(look.fog).lerp(new THREE.Color(tones.horizon), 0.4).getHexString()}`;
+    const fog = new THREE.Color(look.fog).lerp(new THREE.Color(tones.horizon), lookName === 'snow' ? 0.64 : 0.4);
+    look.fog = '#' + fog.getHexString();
+    if (lookName === 'snow') {
+      // The mountain is painted at infinity. Treat its low skyline as
+      // distant air while the sunlit peaks rise above the inversion.
+      mesh.material.onBeforeCompile = (shader) => {
+        shader.uniforms.winterAir = { value: fog };
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform vec3 winterAir;')
+          .replace('#include <map_fragment>', `#include <map_fragment>
+            float valleyHaze = 0.68 * (1.0 - smoothstep(0.20, 0.66, vMapUv.y));
+            diffuseColor.rgb = mix(diffuseColor.rgb, winterAir, valleyHaze);`);
+      };
+    }
     // The painting has its own clouds.
     look.clouds *= 0.35;
     return mesh;
@@ -1563,6 +1708,7 @@ export function createScene(container) {
   function dress(art) {
     const samples = track.samples;
     if (scenarioName === 'wasteland') {
+      previousWeather = NaN;
       farViews = [
         { mesh: paintFarView(art.pano, 'pano-snow', 'snow'), snowy: true },
         { mesh: paintFarView(art.panoDesert, 'pano-desert', 'desert'), snowy: false },
@@ -1571,7 +1717,6 @@ export function createScene(container) {
       farViews = [{ mesh: paintFarView(art.pano, ART[scenarioName].pano, scenarioName), snowy: null }].filter((view) => view.mesh);
       applyLook(looks[scenarioName]);
     }
-    updateEnvironment();
 
     if (art.road) {
       const textures = roadTextures(scenarioName, art.road);
@@ -1580,16 +1725,7 @@ export function createScene(container) {
       roadSurface.normalScale.set(0.45, 0.45);
     }
     if (art.roadSnow) {
-      // Snow lies over the first half of the wasteland's road: a second
-      // road surface on top, see-through where the desert begins.
-      const geometry = ribbon(samples, track.length, { side: HALF, up: 0.065 }, { side: -HALF, up: 0.065 });
-      const fade = [];
-      for (let i = 0; i <= samples.length; i += 1) {
-        // Thin, patchy snow: the asphalt still shows through.
-        const amount = snowiness(samples[i % samples.length].t) * 0.5;
-        fade.push(1.25, 1.25, 1.3, amount, 1.25, 1.25, 1.3, amount);
-      }
-      geometry.setAttribute('color', new THREE.Float32BufferAttribute(fade, 4));
+      const geometry = snowCover(samples, track.length);
       const textures = roadTextures('snowroad', art.roadSnow);
       const cover = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
         ...textures, roughness: 1, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
@@ -1599,8 +1735,10 @@ export function createScene(container) {
     }
     if (art.ground && groundMesh) {
       const map = picture(art.ground);
-      map.repeat.set(groundMesh.userData.tiles, groundMesh.userData.tiles);
+      const tiles = groundMesh.userData.tiles * (scenarioName === 'jungle' ? 3.8 : 1);
+      map.repeat.set(tiles, tiles);
       swapMaps(groundMesh.material, { map, normalMap: bumpsOf(map, 3) });
+      if (scenarioName === 'jungle') groundMesh.material.normalScale.set(0.65, 0.65);
       if (scenarioName !== 'wasteland') {
         // A photo of the ground has its own colors: only tint it lightly.
         const colors = groundMesh.geometry.attributes.color;
@@ -1617,22 +1755,38 @@ export function createScene(container) {
         if (!image) {
           return;
         }
-        swapMaps(material, { ...facadeFromPicture(image), normalMap: null, roughnessMap: null, metalnessMap: null });
+        swapMaps(material, { ...facadeFromPicture(image, i === 1), normalMap: null, roughnessMap: null, metalnessMap: null });
         material.roughness = 0.45;
         material.metalness = 0.25;
-        material.emissiveIntensity = 1.05;
+        material.emissiveIntensity = 1.15;
       });
-      plant(art.palms, built.planters.filter((unused, i) => i % 2 === 0), (r) => 9 + r * 4, { sheets: 2 });
+      world.add(palms(built.planters.filter((unused, i) => i % 2 === 0)));
       plant(art.bushes, built.planters.filter((unused, i) => i % 2 === 1), (r) => 1.8 + r * 0.8, { sheets: 2, shadows: false });
     }
     if (scenarioName === 'jungle') {
-      if (art.trees.length > 0 && art.plants.length > 0) {
-        world.remove(built.standIn);
-        dispose(built.standIn);
+      built.dressFloor(art.moss);
+      if (art.canopy && built.canopyMaterials) {
+        const previous = built.canopyMaterials[0].map;
+        const atlas = picture(art.canopy, THREE.ClampToEdgeWrapping);
+        for (const material of built.canopyMaterials) {
+          material.map = atlas;
+          material.needsUpdate = true;
+        }
+        previous.dispose();
       }
-      plant(art.trees, built.near, (r) => 11 + r * 9, { sheets: quality.name === 'high' ? 3 : 2 });
-      plant(art.giants, built.far, (r) => 20 + r * 14, { sheets: 2 });
-      plant(art.plants, built.edge, (r) => 1.3 + r * 1.6, { sheets: 2, shadows: false });
+      if (art.masonry) {
+        const map = picture(art.masonry, THREE.RepeatWrapping);
+        swapMaps(built.templeMaterial, { map, normalMap: bumpsOf(map, 1.8) });
+        built.templeMaterial.normalScale.set(0.65, 0.65);
+        // The reused rubble photo supplies the grain and mortar. Preserve
+        // the paler reflectance of weathered dressed limestone in the shade.
+        built.templeMaterial.onBeforeCompile = (shader) => {
+          shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+            vec4 sourceStone = texture2D(map, vMapUv);
+            float grey = dot(sourceStone.rgb, vec3(0.21, 0.72, 0.07));
+            diffuseColor.rgb *= vec3(0.21, 0.23, 0.22) + 0.81 * mix(vec3(grey), sourceStone.rgb, 0.72);`);
+        };
+      }
       plant(art.ruins, built.ruins, (r) => 8 + r * 3, { sheets: 1, spin: false });
       if (art.falls) {
         world.add(standing(art.falls, [{ ...built.falls, tall: 52 }], 1, false));
@@ -1649,25 +1803,33 @@ export function createScene(container) {
         const map = picture(art.rock);
         swapMaps(built.rockMaterial, { map, normalMap: bumpsOf(map, 4) });
       }
-      if (art.wrecks.length > 0) {
+      if (art.coupe) {
         world.remove(built.standIn);
         dispose(built.standIn);
+        world.add(abandonedCars(art.coupe, built.wrecks));
       }
-      plant(art.wrecks, built.wrecks, (r) => 1.7 + r * 0.5, { sheets: 1, spin: false });
-      plant(art.deadTrees, built.deadTrees, (r) => 6 + r * 6, { sheets: 2 });
+      if (art.boulder) {
+        world.add(talus(art.boulder, built.cacti.filter((spot, i) => i % 3 === 0)));
+        world.add(snowyOutcrops(art.boulder, built.outcrops));
+      }
+      world.add(plantInstances(bareTree(), built.deadTrees, 6, 6));
       plant(art.towers, built.towers, (r) => 34 + r * 26, { sheets: 1, spin: false, shadows: false });
       plant(art.overpasses, built.overpasses, (r) => 13 + r * 4, { sheets: 1, spin: false });
-      plant(art.cacti, built.cacti, (r) => 2 + r * 5, { sheets: 2 });
+      const specimen = [{ x: 0, y: 0, z: 0, tall: 1, turn: 1.1 }];
+      world.add(plantInstances(cacti(specimen, random(318)), built.cacti.filter((spot, i) => i % 3 !== 2), 2.1, 3.8));
+      world.add(plantInstances(agaves(specimen, random(74)), built.cacti.filter((spot, i) => i % 3 === 2), 1.0, 0.9));
       plant(art.spires, built.spires, (r) => 24 + r * 24, { sheets: 2, shadows: false });
       plant(art.pylons, built.pylons, (r) => 24 + r * 6, { sheets: 1, spin: false });
       plant(art.desertRuins, built.desertRuins, (r) => 8 + r * 6, { sheets: 1, spin: false });
     }
     sharpen(world);
+    updateEnvironment();
   }
 
   function dispose(object) {
     object.traverse((child) => {
-      child.geometry?.dispose();
+      if (child.isBatchedMesh) child.dispose();
+      else child.geometry?.dispose();
       [child.material].flat().forEach((material) => {
         if (!material) {
           return;
@@ -1682,33 +1844,53 @@ export function createScene(container) {
     });
   }
 
-  function setRatio(ratio) {
+  let scenery = null;
+  let shadowFrame = 0;
+  let shadowInterval = 1;
+  let activeFlakes = flakeCount;
+
+  function setRatio() {
+    const ratio = drivePixelRatio(quality, adaptive.level, width, height);
+    if (ratio === pixelRatio) return;
     pixelRatio = ratio;
     renderer.setPixelRatio(ratio);
     pipeline.setPixelRatio(ratio);
     effects.resize(height * ratio);
-    // Changing the size empties the canvas: draw again at once, or the
-    // game flashes blank for a frame.
-    pipeline.render(filmTime);
   }
 
-  // When a device is still slow at the lowest resolution, the glow goes
-  // first, then the shadows.
-  let effectsLevel = 2;
-
-  function dropEffect() {
-    if (effectsLevel === 2) {
-      pipeline.dropBloom();
-    }
-    if (effectsLevel === 1) {
-      sun.castShadow = false;
-    }
-    effectsLevel -= 1;
+  function applyBudget() {
+    const tier = DRIVE_LEVELS[adaptive.level];
+    pipeline.setSamples(Math.min(tier.samples, quality.msaa));
+    pipeline.setLensDetail(tier.detailedLens);
+    pipeline.setBloomEnabled(tier.bloom);
+    shadowInterval = tier.shadowInterval;
+    shadowFrame = 0;
+    sun.castShadow = shadowInterval > 0;
+    sun.shadow.autoUpdate = shadowInterval === 1;
+    sun.shadow.needsUpdate = sun.castShadow;
+    activeFlakes = tier.flakes;
+    flakeGeometry.setDrawRange(0, activeFlakes);
+    scenery?.use(adaptive.level);
+    setRatio();
   }
 
-  let frameAverage = 16;
-  let lastAdapt = 0;
+  function indexScenery() {
+    scenery = driveScenery(world);
+    scenery.use(adaptive.level);
+    scenery.follow(camera.position.x, camera.position.z);
+  }
+
+  function prepareScenario(name) {
+    return Promise.all([
+      loadArt(name),
+      name === 'wasteland' && loadRock('./boulder.glb'),
+      name === 'wasteland' && loadCoupe(),
+    ]);
+  }
+
+  const frameClock = driveFrameClock(adaptive, applyBudget);
   let filmTime = 0;
+  applyBudget();
 
   return {
     renderer,
@@ -1716,14 +1898,21 @@ export function createScene(container) {
     scene,
     effects,
     quality: quality.name,
+    prepareScenario,
 
     // Builds a scenario, on its own circuit or on a built track's points.
     // Returns the track samples and length.
-    setScenario(name, points = CIRCUITS[name]) {
+    setScenario(name, points = CIRCUITS[name], sceneryAssets = prepareScenario(name)) {
+      frameClock.reset();
       disposeWorld();
+      skyGeometry.index.array.set(fullSkyIndex);
+      skyGeometry.index.needsUpdate = true;
+      skyGeometry.setDrawRange(0, fullSkyIndex.length);
+      effects.resetTracks();
       building += 1;
       const mine = building;
       scenarioName = name;
+      previousWeather = NaN;
       looks = JSON.parse(JSON.stringify(LOOKS));
       track = sampleTrack(points);
       if (name === 'wasteland') {
@@ -1731,7 +1920,6 @@ export function createScene(container) {
       } else {
         applyLook(looks[name]);
       }
-      updateEnvironment();
       world = new THREE.Group();
       const clearance = new Clearance(track.samples);
       const groundY = (x, z) => {
@@ -1744,21 +1932,29 @@ export function createScene(container) {
         built = buildCity(world, track.samples, clearance, groundY, quality, dot, beamMap);
       }
       if (name === 'jungle') {
-        built = buildJungle(world, track.samples, clearance, groundY, quality);
+        built = buildJungle(world, track.samples, clearance, groundY, quality, wind, groundSampler(groundMesh.geometry));
+        built.dressFloor = jungleFloor(groundMesh, track.samples, built.sites, groundMesh.material.map, anisotropy);
       }
       if (name === 'wasteland') {
         built = buildWasteland(world, track.samples, clearance, groundY, quality);
       }
       sharpen(world);
       scene.add(world);
+      indexScenery();
       // The pictures go on as soon as they are here (at once, the second
       // time), unless another scenario was built meanwhile.
-      loadArt(name).then((art) => {
+      sceneryReady = sceneryAssets.then(([art, boulder, coupe]) => {
         if (mine === building && world) {
-          dress(art);
+          dress({ ...art, boulder, coupe });
+          indexScenery();
+          frameClock.reset();
         }
       });
       return track;
+    },
+
+    get sceneryReady() {
+      return sceneryReady;
     },
 
     // City nights need headlights; so does the snowstorm.
@@ -1775,6 +1971,11 @@ export function createScene(container) {
         return snowiness(t) > 0.5 ? 'snow' : 'sand';
       }
       return 'smoke';
+    },
+
+    resetTraffic() {
+      effects.resetTracks();
+      built?.metro?.reset();
     },
 
     setPoints(placed) {
@@ -1818,12 +2019,16 @@ export function createScene(container) {
 
     // The shadow box and sun follow the car.
     follow(x, y, z) {
+      built?.lightStreet?.(x, z);
       sun.target.position.set(x, y, z);
       sun.position.set(x + lightDirection.x * 150, y + lightDirection.y * 150, z + lightDirection.z * 150);
     },
 
     // Spin and bob the points, play the collect pop, follow the weather.
     animate(dt, time, carT, cameraPosition) {
+      scenery?.follow(cameraPosition.x, cameraPosition.z);
+      built?.metro?.update(dt);
+      wind.value = time;
       sky.setTime(time);
       filmTime = time;
       if (boostMap) {
@@ -1856,23 +2061,29 @@ export function createScene(container) {
       });
       if (scenarioName === 'wasteland') {
         const amount = snowiness(carT);
-        applyLook(blendLooks(looks.desert, looks.snow, amount));
-        farViews.forEach((view) => {
-          view.mesh.material.opacity = view.snowy ? amount : 1 - amount;
-          view.mesh.visible = view.mesh.material.opacity > 0.01;
-        });
+        // Long sections share the same weather. Only a transition changes
+        // lighting, the horizon blend and the film settings.
+        if (amount !== previousWeather) {
+          previousWeather = amount;
+          applyLook(blendLooks(looks.desert, looks.snow, amount));
+          farViews.forEach((view) => {
+            view.mesh.material.opacity = view.snowy ? amount : 1 - amount;
+            view.mesh.visible = view.mesh.material.opacity > 0.01;
+          });
+        }
         flakeMaterial.opacity = amount;
         flakes.visible = amount > 0.01;
-        const positions = flakeGeometry.attributes.position;
-        for (let i = 0; i < flakeCount; i += 1) {
-          let y = positions.getY(i) - dt * 4;
-          if (y < 0) {
-            y += 50;
+        if (flakes.visible) {
+          const positions = flakeGeometry.attributes.position;
+          for (let i = 0; i < activeFlakes; i += 1) {
+            let y = positions.getY(i) - dt * 4;
+            if (y < 0) y += 50;
+            positions.setY(i, y);
+            positions.setX(i, positions.getX(i) + Math.sin(time + i) * dt * 0.6);
           }
-          positions.setY(i, y);
-          positions.setX(i, positions.getX(i) + Math.sin(time + i) * dt * 0.6);
+          positions.addUpdateRange(0, activeFlakes * 3);
+          positions.needsUpdate = true;
         }
-        positions.needsUpdate = true;
         flakes.position.set(cameraPosition.x, cameraPosition.y - 15, cameraPosition.z);
       } else {
         flakes.visible = false;
@@ -1882,33 +2093,14 @@ export function createScene(container) {
       effects.update(dt);
     },
 
-    // Keeps the game smooth: lowers the resolution when frames are slow,
-    // raises it again when there's room.
-    adapt(frameMs) {
-      frameAverage += (frameMs - frameAverage) * 0.05;
-      const now = performance.now();
-      if (now - lastAdapt < 1500) {
-        return;
-      }
-      if (frameAverage > 24 && pixelRatio > quality.minRatio) {
-        lastAdapt = now;
-        setRatio(Math.max(quality.minRatio, pixelRatio - 0.25));
-        return;
-      }
-      if (frameAverage > 28 && effectsLevel > 0 && now - lastAdapt > 3000) {
-        lastAdapt = now;
-        dropEffect();
-        return;
-      }
-      if (frameAverage < 14 && pixelRatio < quality.maxRatio) {
-        lastAdapt = now;
-        setRatio(Math.min(quality.maxRatio, pixelRatio + 0.25));
-      }
-    },
+    resetFrameSamples: frameClock.reset,
+    measureFrame: frameClock.measure,
 
     resize(nextWidth, nextHeight) {
+      if (nextWidth !== width || nextHeight !== height) frameClock.reset();
       width = nextWidth;
       height = nextHeight;
+      setRatio();
       renderer.setSize(width, height, false);
       pipeline.setSize(width, height);
       effects.resize(height * pixelRatio);
@@ -1918,6 +2110,9 @@ export function createScene(container) {
 
     // Counted over the whole frame (scene, shadows and glow passes).
     render() {
+      if (shadowInterval > 1) {
+        sun.shadow.needsUpdate = (shadowFrame++ % shadowInterval) === 0;
+      }
       renderer.info.reset();
       pipeline.render(filmTime);
     },
@@ -1928,6 +2123,9 @@ export function createScene(container) {
         calls: renderer.info.render.calls,
         triangles: renderer.info.render.triangles,
         ratio: pixelRatio,
+        tier: DRIVE_LEVELS[adaptive.level].name,
+        samples: Math.min(quality.msaa, DRIVE_LEVELS[adaptive.level].samples),
+        shadowInterval,
         bloom: pipeline.bloomOn,
         shadows: sun.castShadow,
       };

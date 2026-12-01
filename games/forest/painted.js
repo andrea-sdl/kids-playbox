@@ -1,11 +1,16 @@
+import { surfaceBudget } from '../../gfx/surface-budget.js';
 import { places, clamp, road, pitch, neighboringPaintings } from './world.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const images = {};
-function picture(name) {
+function picture(name, priority = 'auto') {
   if (!images[name]) {
     images[name] = new Image();
+    images[name].decoding = 'async';
+    images[name].fetchPriority = priority;
     images[name].src = 'art/' + name + '.webp';
+  } else if (priority === 'high' && images[name].fetchPriority !== 'high') {
+    images[name].fetchPriority = priority;
   }
   return images[name];
 }
@@ -17,12 +22,6 @@ const poses = [
   'crouch',
   'rise-low',
   'rise-high',
-  'launch',
-  'fly',
-  'ship',
-  'branches',
-  'birds',
-  'sky',
 ];
 // Hold each drawing for its exposure. Feet stay planted through the rise.
 function rising(elapsed) {
@@ -39,6 +38,7 @@ const fractions = Array.from({ length: 32 }, (_, i) => {
 
 export function createWalkRenderer(world, plate, canvas) {
   const ctx = canvas.getContext('2d');
+  const budget = surfaceBudget();
   let width = 1600,
     height = 900,
     offset = 0,
@@ -174,7 +174,7 @@ export function createWalkRenderer(world, plate, canvas) {
     paintings = neighboringPaintings(name);
     // Keep decoded neighbors when the camera crosses a painting boundary.
     const visible = paintings.map(({ room, offset }) => {
-      const img = picture(room);
+      const img = picture(room, room === name ? 'high' : 'low');
       img.alt = '';
       img.draggable = false;
       img.style.left = offset * 100 + '%';
@@ -183,19 +183,25 @@ export function createWalkRenderer(world, plate, canvas) {
     });
     panorama.replaceChildren(...visible);
     const index = road.indexOf(name);
-    for (const next of [road[index - 2], road[index + 2]]) if (next) picture(next);
+    if (!navigator.connection?.saveData) {
+      for (const next of [road[index - 2], road[index + 2]]) if (next) picture(next, 'low');
+    }
   }
-  function cameraFrame(focus, continuous) {
+  function cameraFrame(focus, continuous, activeStamp) {
     const w = stage.clientWidth,
       h = stage.clientHeight;
     height = Math.max(h, (w * 9) / 16);
     width = (height * 16) / 9;
+    budget.update(w, h, activeStamp);
+    const pixelsWide = Math.max(1, Math.round(w * budget.ratio));
+    const pixelsHigh = Math.max(1, Math.round(h * budget.ratio));
+    if (canvas.width !== pixelsWide || canvas.height !== pixelsHigh) {
+      canvas.width = pixelsWide;
+      canvas.height = pixelsHigh;
+    }
     if (w !== viewW || h !== viewH) {
       viewW = w;
       viewH = h;
-      const ratio = Math.min(devicePixelRatio || 1, 1.5, 2400 / w);
-      canvas.width = Math.round(w * ratio);
-      canvas.height = Math.round(h * ratio);
       Object.assign(canvas.style, { width: w + 'px', height: h + 'px' });
       Object.assign(world.style, { width: width + 'px', height: height + 'px' });
     }
@@ -363,7 +369,7 @@ export function createWalkRenderer(world, plate, canvas) {
     }
     if (room === 'marsh') semaphore(state, motion, t);
   }
-  function render(state, motion, movie, time) {
+  function render(state, motion, movie, time, activeStamp = null) {
     const t = Math.floor(time * 12) / 12;
     const sky = movie?.kind === 'ending' && movie.age > 3.05;
     let name = state.room;
@@ -372,9 +378,11 @@ export function createWalkRenderer(world, plate, canvas) {
     setScenery(name, continuous);
     let focus = state.x;
     if (sky) focus = 0.5;
-    cameraFrame(focus, continuous);
+    cameraFrame(focus, continuous, activeStamp);
     if (!sky)
       for (const tile of paintings) {
+        // Some weather and prop drawings extend a little past the painted edge.
+        if ((tile.offset + 1.1) * width < offset || (tile.offset - 0.1) * width > offset + viewW) continue;
         ctx.save();
         ctx.translate(tile.offset * 1600, 0);
         weather(tile.room, reduced.matches ? 1 : t);
@@ -397,9 +405,13 @@ export function createWalkRenderer(world, plate, canvas) {
   }
   return {
     warm() {
-      poses.forEach(picture);
+      for (const pose of poses) picture(pose);
+    },
+    warmEnding() {
+      for (const name of ['launch', 'fly', 'sky']) picture(name);
     },
     render,
+    resetFrameTiming: budget.reset,
     point(clientX, clientY) {
       const box = stage.getBoundingClientRect();
       return { x: (clientX - box.left + offset) / width, y: (clientY - box.top + top) / height };

@@ -1,9 +1,10 @@
 // Builds offline.json: which files the service worker saves for offline use.
 //   shell  – home page, shared code and icons, saved on the first visit
-//   games  – everything inside games/<id>/, plus any extra files a game
+//   games  – current game files inside games/<id>/, plus any extra files a game
 //            needs from elsewhere (a vendored library, the gfx/ code the
 //            3D games share), saved when the game is opened
 //   notes  – the release notes for What's new, saved when first read
+//   legacyArt – retired illustrations still published at their original URLs
 //
 // Run `npm run offline` after adding, renaming or removing files.
 
@@ -13,12 +14,34 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
+// Earlier courses used these images. Keep their published URLs available
+// while leaving them out of complete games that no longer draw them.
+const legacyArt = new Set([
+  ...['cut-cactus', 'cut-deadtree', 'cut-drybush', 'cut-fern', 'cut-jungletree',
+    'cut-palm', 'cut-wreck', 'ground-jungle'].map((name) => `./games/drive/art/${name}.webp`),
+  './games/skate/art/tile-planks.webp',
+]);
+
 // Files outside games/<id>/ that a game needs.
+const arcade = ['play/studio.css', 'play/studio.js', 'play/words.js', 'gfx/frame-quality.js'];
+const flight = [...arcade, 'vendor/three', 'gfx/surface-budget.js', 'gfx/local-lighting.js'];
 const GAME_EXTRAS = {
-  blocks: ['vendor/three', 'gfx'],
-  drive: ['vendor/three', 'gfx'],
-  skate: ['vendor/three', 'gfx'],
+  forest: ['gfx/frame-quality.js', 'gfx/surface-budget.js'],
+  sock: [...arcade, 'play/comic.css'],
+  moth: flight,
+  puddle: [...arcade, 'play/comic.css', 'play/panorama.js'],
+  moonboot: flight,
+  blocks: ['vendor/three', 'gfx/post.js', 'gfx/surface.js', 'gfx/frame-quality.js', 'gfx/surface-budget.js', 'shared/webgl.js'],
+  drive: ['vendor/three', 'gfx/post.js', 'gfx/sky.js', 'gfx/surface.js', 'gfx/frame-quality.js',
+    'assets/scenery/packed-model.js', 'assets/scenery/models.js', 'assets/scenery/succulents.js',
+    'assets/scenery/coupe.glb.pack', 'assets/scenery/boulder.glb.pack', 'shared/tilt.js', 'shared/webgl.js'],
+  skate: ['vendor/three', 'gfx/post.js', 'gfx/sky.js', 'gfx/sea.js', 'gfx/surface.js',
+    'gfx/frame-quality.js', 'assets/scenery', 'shared/tilt.js', 'shared/webgl.js'],
 };
+
+// These modules are loaded by games and can wait until the first play.
+const GAME_COMMON = ['./shared/audio.js', './shared/game-loader.css', './shared/game-loader.js'];
+const GAME_ONLY = new Set([...GAME_COMMON, './shared/tilt.js', './shared/webgl.js']);
 
 function listFiles(path) {
   const full = join(root, path);
@@ -36,7 +59,7 @@ export function buildManifest() {
     './',
     ...['index.html', 'home.css', 'home.js', 'manifest.webmanifest'].flatMap(listFiles),
     ...listFiles('icons'),
-    ...listFiles('shared'),
+    ...listFiles('shared').filter((file) => !GAME_ONLY.has(file)),
   ];
   const games = {};
   readdirSync(join(root, 'games'))
@@ -44,9 +67,10 @@ export function buildManifest() {
     .sort()
     .forEach((id) => {
       const extras = (GAME_EXTRAS[id] || []).flatMap(listFiles);
-      games[id] = [`./games/${id}/`, ...listFiles(`games/${id}`), ...extras];
+      const current = listFiles(`games/${id}`).filter((file) => !legacyArt.has(file));
+      games[id] = [`./games/${id}/`, ...current, ...GAME_COMMON, ...extras];
     });
-  return { shell, games, notes: listFiles('notes') };
+  return { shell, games, notes: listFiles('notes'), legacyArt: [...legacyArt] };
 }
 
 export function manifestText() {

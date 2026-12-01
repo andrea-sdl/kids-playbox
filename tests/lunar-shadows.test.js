@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from '../vendor/three/three.min.js';
+import { rangeShadows } from '../games/moonboot/range-shadows.js';
+
+test('moving solar shadows refresh their original and new footprint without clearing the whole map', () => {
+  const cache = rangeShadows(T);
+  const pod = new T.Mesh(new T.BoxGeometry(1, 1, 1));
+  cache.track(pod);
+  const crew = new T.Mesh(new T.BoxGeometry(1, 1, 1));
+  crew.castShadow = true;
+  crew.position.x = 35;
+  cache.track(crew);
+  const rock = new T.Mesh(new T.BoxGeometry(2, 2, 2));
+  rock.position.x = 35;
+  rock.castShadow = true;
+  cache.scenery.add(rock);
+  cache.scenery.updateMatrixWorld();
+  const sun = new T.DirectionalLight();
+  // Fixed orthographic sun covers -50 to +50 in each direction.
+  sun.shadow.matrix.makeScale(0.01, 0.01, 0.01).setPosition(0.5, 0.5, 0.5);
+  cache.setSun(sun);
+  assert.equal(cache.update(), true);
+  sun.shadow.map = new T.WebGLRenderTarget(1024, 1024);
+  pod.position.x = 8;
+  assert.equal(cache.update(), true);
+  const { x, y, z: width, w: height } = sun.shadow.map.scissor;
+  assert.ok(x < 512 && x + width > 594, 'both capsule positions are inside the update');
+  assert.ok(y < 512 && y + height > 512);
+  assert.ok(width * height < 1024 * 1024 * 0.06);
+  assert.equal(rock.castShadow, false);
+  assert.equal(crew.castShadow, false);
+  assert.equal(cache.update(), false);
+  pod.position.x = 35;
+  assert.equal(cache.update(), true);
+  assert.equal(rock.castShadow, true);
+  assert.equal(crew.castShadow, true);
+  pod.visible = false;
+  assert.equal(cache.update(), true, 'removing a caster erases its previous shadow');
+  assert.equal(cache.update(), false);
+  cache.setSun(new T.DirectionalLight());
+  assert.equal(rock.castShadow, true);
+  assert.equal(cache.update(), true, 'new ranges start with a complete shadow map');
+});

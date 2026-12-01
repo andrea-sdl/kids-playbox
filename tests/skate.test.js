@@ -99,6 +99,24 @@ test('the lap repeats without a step: the same ground, one drop lower', () => {
   });
 });
 
+test('a snow jump has a level crown and two rideable shoulders that meet the piste', () => {
+  const hill = buildHill('mountain');
+  const jump = hill.pieces.find((piece) => piece.type === 'kicker' && piece.h > 1.4);
+  const position = (across) => [jump.x + across * jump.cos, jump.z - across * jump.sin];
+  const crownHeight = hill.height(jump.x, jump.z) - hill.base(jump.z);
+  for (const side of [-1, 1]) {
+    const [x, z] = position(side * (jump.w / 2 + jump.bankWidth / 2));
+    const { h, gx, gz } = hill.surface(x, z);
+    assert.ok(Math.abs(h - hill.base(z) - crownHeight / 2) < 1e-6);
+    const delta = 0.001;
+    const dx = (hill.height(x + delta, z) - hill.height(x - delta, z)) / (2 * delta);
+    const dz = (hill.height(x, z + delta) - hill.height(x, z - delta)) / (2 * delta);
+    assert.ok(Math.abs(gx - dx) < 1e-5 && Math.abs(gz - dz) < 1e-5);
+    const [edgeX, edgeZ] = position(side * (jump.w / 2 + jump.bankWidth + 0.001));
+    assert.equal(hill.height(edgeX, edgeZ), hill.base(edgeZ));
+  }
+});
+
 /* ---------- Riding ---------- */
 
 test('the hill does the pushing, the wind holds the speed back, and it never ends', () => {

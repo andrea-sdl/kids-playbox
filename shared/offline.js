@@ -26,10 +26,19 @@ async function ask(message) {
   }
   return new Promise((resolve) => {
     const channel = new MessageChannel();
-    const timer = setTimeout(() => resolve(null), TIMEOUT_MS);
-    channel.port1.onmessage = (event) => {
+    const finish = (result) => {
       clearTimeout(timer);
-      resolve(event.data);
+      channel.port1.close();
+      resolve(result);
+    };
+    let timer = setTimeout(() => finish(null), TIMEOUT_MS);
+    channel.port1.onmessage = (event) => {
+      if (event.data?.saving) {
+        clearTimeout(timer);
+        timer = setTimeout(() => finish(null), TIMEOUT_MS);
+        return;
+      }
+      finish(event.data);
     };
     worker.postMessage(message, [channel.port2]);
   });
@@ -41,7 +50,7 @@ export function offlineStatus() {
 }
 
 export function saveForOffline(ids) {
-  return ask({ type: 'save', ids });
+  return ask({ type: 'save', ids, progress: true });
 }
 
 // True when downloading extra files is unlikely to cost the family money or

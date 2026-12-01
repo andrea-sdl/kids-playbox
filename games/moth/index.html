@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111827">
+  <meta name="description" content="Fly through a moonlit city and collect drifting lights.">
+  <title>Moth to the Moon · Playbox</title>
+  <link rel="manifest" href="../../manifest.webmanifest">
+  <link rel="icon" href="../../icons/icon.svg">
+  <link rel="stylesheet" href="../../play/studio.css">
+  <link rel="modulepreload" href="game.js">
+  <link rel="stylesheet" href="../../shared/game-loader.css">
+  <script type="module">import(document.querySelector('[data-game-entry]').dataset.gameEntry).catch(() => {});</script>
+  <script type="module" src="../../shared/game-loader.js" data-game-entry="./game.js"
+    onerror="document.documentElement.dataset.gameReady='error'; document.querySelector('.game-load-retry')?.focus()"></script>
+</head>
+<body data-game="moth">
+  <aside id="game-load" aria-labelledby="game-load-title">
+    <div class="game-load-card">
+      <strong id="game-load-title">Loading game</strong>
+      <p id="game-load-status" role="status">Opening game files…</p>
+      <progress id="game-load-bar" aria-labelledby="game-load-title game-load-status" value="1" max="4"></progress>
+      <div class="game-load-recovery">
+        <p id="game-load-error" role="alert">The game could not start. Check your connection and try again.</p>
+        <a class="game-load-retry" href="">Try again</a>
+        <a class="game-load-home" href="../../">All games</a>
+      </div>
+    </div>
+  </aside>
+  <main data-game-content inert class="stage" aria-label="Moth to the Moon">
+    <canvas class="view" tabindex="0" aria-label="Moth to the Moon"></canvas>
+    <div class="hud"><strong></strong><span></span></div>
+    <button class="menu-key" type="button" aria-label="Menu">☰</button>
+    <div class="notice" role="status" aria-live="polite"></div>
+    <div class="pad left"></div><div class="pad middle"></div><div class="pad right"></div>
+    <dialog aria-labelledby="dialog-title">
+      <img class="intro-cover" src="cover.webp" fetchpriority="low" alt="">
+      <div class="dialog-body">
+        <h1 id="dialog-title">Moth to the Moon</h1>
+        <p class="description">Fly through a moonlit city and collect drifting lights.</p>
+        <div class="choices"></div>
+        <div class="settings" hidden>
+          <button type="button" class="fullscreen-button"></button>
+          <button type="button" class="sound-button"></button>
+          <button type="button" class="favorite-button"></button>
+          <div class="lang-slot"></div>
+        </div>
+        <a class="home-link" href="../../">‹ Playbox</a>
+      </div>
+    </dialog>
+  </main>
+</body>
+</html>

@@ -157,7 +157,9 @@ export function trackTexture(scenario, pictures = {}) {
     ctx.fill();
   };
   let fade = 0.16;
-  if (scenario === 'meadow') {
+  if (scenario === 'meadow' && pictures.path) {
+    ctx.drawImage(pictures.path, 0, 0, width, height);
+  } else if (scenario === 'meadow') {
     // Mown grass with a worn dirt trail down the middle.
     if (pictures.ground && pictures.track) {
       fillWith(ctx, pictures.ground, 0, 0, width, height);
@@ -212,7 +214,7 @@ export function trackTexture(scenario, pictures = {}) {
       }
       overlayNoise(ctx, width, height, fine, 0.3);
     }
-  } else if (scenario === 'sea') {
+  } else if (scenario === 'sea' || scenario === 'japan') {
     fade = 0.05;
     // A coast road: a grass verge and a gravel shoulder on each side, then
     // asphalt with tar seams, worn wheel paths, edge lines and a dashed
@@ -224,7 +226,8 @@ export function trackTexture(scenario, pictures = {}) {
       ctx.fillRect(0, 0, width, height);
       overlayNoise(ctx, width, height, noise, 0.4, 'soft-light');
     }
-    const road = { left: 190, right: width - 190 };
+    fade = 0.035;
+    const road = { left: 70, right: width - 70 };
     ctx.fillStyle = '#a79c88';
     ctx.fillRect(road.left - 56, 0, road.right - road.left + 112, height);
     for (let i = 0; i < 2600; i += 1) {
@@ -273,8 +276,17 @@ export function trackTexture(scenario, pictures = {}) {
     ctx.fillStyle = '#eeeee6';
     ctx.fillRect(road.left + 14, 0, 9, height);
     ctx.fillRect(road.right - 23, 0, 9, height);
-    ctx.fillStyle = '#f0cf5e';
-    [0, 512].forEach((y) => ctx.fillRect(width / 2 - 5, y + 60, 10, 200));
+    if (scenario === 'japan') {
+      // The shopping street has red shoulder lanes and solid amber paint.
+      ctx.fillStyle = 'rgba(177, 64, 46, 0.61)';
+      ctx.fillRect(road.left + 23, 0, 52, height);
+      ctx.fillRect(road.right - 75, 0, 52, height);
+      ctx.fillStyle = '#e9a23c';
+      ctx.fillRect(width / 2 - 4, 0, 8, height);
+    } else {
+      ctx.fillStyle = '#f0cf5e';
+      [0, 512].forEach((y) => ctx.fillRect(width / 2 - 5, y + 60, 10, 200));
+    }
     // Paint wears off in specks.
     for (let i = 0; i < 900; i += 1) {
       ctx.fillStyle = 'rgba(76, 77, 82, 0.8)';
@@ -683,28 +695,40 @@ export function softDotTexture() {
   return toTexture(canvas, { repeat: false });
 }
 
-// A floating letter on a glowing badge.
+// A kiln-fired enamel face inside the collectible's rolled metal rim.
 export function letterTexture(letter, color) {
-  const size = 128;
+  const size = 256, middle = size / 2;
   const canvas = makeCanvas(size, size);
   const ctx = canvas.getContext('2d');
-  const glow = ctx.createRadialGradient(64, 64, 20, 64, 64, 64);
-  glow.addColorStop(0, color);
-  glow.addColorStop(0.7, color);
-  glow.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = glow;
+  ctx.fillStyle = '#bdb9ac';
   ctx.fillRect(0, 0, size, size);
-  ctx.beginPath();
-  ctx.arc(64, 64, 44, 0, Math.PI * 2);
-  ctx.fillStyle = '#ffffff';
-  ctx.fill();
-  ctx.lineWidth = 7;
-  ctx.strokeStyle = '#1a1030';
-  ctx.stroke();
-  ctx.font = '900 64px system-ui, sans-serif';
+  function circle(radius, pigment) {
+    ctx.beginPath();
+    ctx.arc(middle, middle, radius, 0, 2 * Math.PI);
+    ctx.fillStyle = pigment;
+    ctx.fill();
+  }
+  circle(118, color);
+  circle(102, '#514f47');
+  circle(99, '#f4ecd8');
+  for (let i = 0; i < 24; i += 1) {
+    const angle = i * Math.PI / 12;
+    ctx.beginPath();
+    ctx.moveTo(middle + 110 * Math.cos(angle), middle + 110 * Math.sin(angle));
+    ctx.lineTo(middle + 114 * Math.cos(angle), middle + 114 * Math.sin(angle));
+    ctx.lineWidth = 1.65;
+    ctx.strokeStyle = '#e5dfc2';
+    ctx.stroke();
+  }
+  ctx.font = '900 168px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#1a1030';
-  ctx.fillText(letter, 64, 68);
+  ctx.textBaseline = 'alphabetic';
+  const bounds = ctx.measureText(letter);
+  const baseline = middle + (bounds.actualBoundingBoxAscent - bounds.actualBoundingBoxDescent) / 2;
+  ctx.lineWidth = 3.2;
+  ctx.strokeStyle = '#b1a789';
+  ctx.strokeText(letter, middle + 1, baseline + 1);
+  ctx.fillStyle = '#222936';
+  ctx.fillText(letter, middle, baseline);
   return toTexture(canvas, { repeat: false });
 }

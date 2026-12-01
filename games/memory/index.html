@@ -14,10 +14,26 @@
   <meta name="apple-mobile-web-app-title" content="Playbox">
   <link rel="stylesheet" href="../../shared/base.css">
   <link rel="stylesheet" href="memory.css">
-  <script type="module" src="memory.js"></script>
+  <link rel="modulepreload" href="memory.js">
+  <link rel="stylesheet" href="../../shared/game-loader.css">
+  <script type="module">import(document.querySelector('[data-game-entry]').dataset.gameEntry).catch(() => {});</script>
+  <script type="module" src="../../shared/game-loader.js" data-game-entry="./memory.js"
+    onerror="document.documentElement.dataset.gameReady='error'; document.querySelector('.game-load-retry')?.focus()"></script>
 </head>
 <body data-back="classic">
-  <header class="topbar">
+  <aside id="game-load" aria-labelledby="game-load-title">
+    <div class="game-load-card">
+      <strong id="game-load-title">Loading game</strong>
+      <p id="game-load-status" role="status">Opening game files…</p>
+      <progress id="game-load-bar" aria-labelledby="game-load-title game-load-status" value="1" max="4"></progress>
+      <div class="game-load-recovery">
+        <p id="game-load-error" role="alert">The game could not start. Check your connection and try again.</p>
+        <a class="game-load-retry" href="">Try again</a>
+        <a class="game-load-home" href="../../">All games</a>
+      </div>
+    </div>
+  </aside>
+  <header data-game-content inert class="topbar">
     <a class="chunky-button icon-button" href="../../" aria-label="Back to all games" title="All games" data-i18n-attr="aria-label:common.back title:common.allGames">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </a>
@@ -30,7 +46,7 @@
     <button class="chunky-button icon-button star-button favorite-button" type="button"></button>
   </header>
 
-  <main>
+  <main data-game-content inert>
     <section class="setup" aria-label="New game" data-i18n-attr="aria-label:memory.setup">
       <fieldset class="choice">
         <legend data-i18n="memory.pickCards">Pick your cards</legend>
@@ -98,7 +114,7 @@
     </dialog>
   </main>
 
-  <footer class="site-footer">
+  <footer data-game-content inert class="site-footer">
     <p>
       <span data-i18n="common.footer">Brought to you by Andrea Grassi,</span>
       <a href="https://givemethechills.com" target="_blank" rel="noopener">Givemethechills</a>

@@ -10,10 +10,26 @@
     <link rel="apple-touch-icon" href="art/icon-192.png" />
     <link rel="stylesheet" href="forest.css" />
     <link rel="preload" as="image" href="art/cover.webp" />
-    <script type="module" src="forest.js"></script>
+    <link rel="modulepreload" href="forest.js">
+    <link rel="stylesheet" href="../../shared/game-loader.css">
+    <script type="module">import(document.querySelector('[data-game-entry]').dataset.gameEntry).catch(() => {});</script>
+  <script type="module" src="../../shared/game-loader.js" data-game-entry="./forest.js"
+      onerror="document.documentElement.dataset.gameReady='error'; document.querySelector('.game-load-retry')?.focus()"></script>
   </head>
   <body>
-    <main id="game">
+  <aside id="game-load" aria-labelledby="game-load-title">
+    <div class="game-load-card">
+      <strong id="game-load-title">Loading game</strong>
+      <p id="game-load-status" role="status">Opening game files…</p>
+      <progress id="game-load-bar" aria-labelledby="game-load-title game-load-status" value="1" max="4"></progress>
+      <div class="game-load-recovery">
+        <p id="game-load-error" role="alert">The game could not start. Check your connection and try again.</p>
+        <a class="game-load-retry" href="">Try again</a>
+        <a class="game-load-home" href="../../">All games</a>
+      </div>
+    </div>
+  </aside>
+    <main data-game-content inert id="game">
       <section id="opening" aria-labelledby="title">
         <div class="cover"></div>
         <div class="title-block">

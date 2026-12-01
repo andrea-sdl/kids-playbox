@@ -11,6 +11,12 @@ const UPDATE_CHECK_MS = 30 * 60 * 1000;
 // When the app comes back to the front, check at most this often.
 const SHOWN_CHECK_MS = 60 * 1000;
 
+// These hints are optional. Browsers without them use the full animation.
+export function limitedHardware() {
+  const { hardwareConcurrency: cores, deviceMemory: memory } = navigator;
+  return (cores > 0 && cores <= 4) || (memory > 0 && memory <= 4);
+}
+
 // Full-height game screens use --app-height. CSS gives a first guess
 // (100dvh), but iOS can keep the old height after the phone is turned, so
 // measure the space the page really has whenever the size changes. iOS
@@ -185,16 +191,30 @@ export function registerServiceWorker(gameId) {
   const root = siteRoot();
   // The first install also "takes over" the page; that's not an update.
   const hadController = Boolean(navigator.serviceWorker.controller);
-  window.addEventListener('load', () => {
+  function save() {
+    if (window.requestIdleCallback) window.requestIdleCallback(() => saveForOffline([gameId]), { timeout: 5000 });
+    else setTimeout(() => saveForOffline([gameId]), 1500);
+  }
+  function register() {
     navigator.serviceWorker.register(`${root}sw.js`, { scope: root })
-      .then((registration) => watchForUpdates(registration, hadController))
+      .then((registration) => {
+        watchForUpdates(registration, hadController);
+        // A first install can take longer than the message helper's timeout.
+        if (gameId) return navigator.serviceWorker.ready.then(save);
+      })
       .catch(() => {
         // Offline support is a bonus; the site still works without it.
       });
-    if (gameId) {
-      setTimeout(() => saveForOffline([gameId]), 1500);
+  }
+  function afterLoad() {
+    if (gameId && document.querySelector('[data-game-entry]') && document.documentElement.dataset.gameReady !== 'true') {
+      document.addEventListener('playbox:game-ready', register, { once: true });
+    } else {
+      register();
     }
-  });
+  }
+  if (document.readyState === 'complete') afterLoad();
+  else window.addEventListener('load', afterLoad, { once: true });
 }
 
 export function renderFavoriteButton(button, gameId, title) {

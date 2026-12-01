@@ -243,7 +243,8 @@ function handAngles(atom) {
   });
   const angles = [];
   const length = bondLength(atom.el, 'C');
-  for (let hand = 0; hand < freeHands(build, atom.id); hand += 1) {
+  const count = freeHands(build, atom.id);
+  for (let hand = 0; hand < count; hand += 1) {
     let best = null;
     let bestScore = -Infinity;
     for (let step = 0; step < 24; step += 1) {
@@ -317,6 +318,16 @@ function measure() {
   build.atoms.forEach(clampAtom);
 }
 
+function handMarkup(atom, radius) {
+  return handAngles(atom).map((angle) => {
+    const x1 = Math.cos(angle) * (radius - 2);
+    const y1 = Math.sin(angle) * (radius - 2);
+    const x2 = Math.cos(angle) * (radius + 11);
+    const y2 = Math.sin(angle) * (radius + 11);
+    return `<line class="hand-arm" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><circle class="hand" cx="${x2}" cy="${y2}" r="5"/>`;
+  }).join('');
+}
+
 function renderWorkspace() {
   const focusedId = document.activeElement?.closest?.('.workspace .atom')?.dataset.id;
   els.bonds.innerHTML = build.bonds.map((bond) => {
@@ -330,13 +341,6 @@ function renderWorkspace() {
   }).join('');
   els.atoms.innerHTML = build.atoms.map((atom) => {
     const radius = radiusOf(atom.el);
-    const hands = handAngles(atom).map((angle) => {
-      const x1 = Math.cos(angle) * (radius - 2);
-      const y1 = Math.sin(angle) * (radius - 2);
-      const x2 = Math.cos(angle) * (radius + 11);
-      const y2 = Math.sin(angle) * (radius + 11);
-      return `<line class="hand-arm" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><circle class="hand" cx="${x2}" cy="${y2}" r="5"/>`;
-    }).join('');
     let classes = 'atom';
     if (atom.id === selected) {
       classes += ' is-selected';
@@ -349,7 +353,7 @@ function renderWorkspace() {
       <g class="${classes}" data-id="${atom.id}" transform="translate(${atom.x} ${atom.y})" tabindex="0" role="button" aria-pressed="${atom.id === selected}" aria-label="${label}">
         <g class="atom-body">
           <circle class="pick-ring" r="${radius + 7}"/>
-          ${hands}
+          <g class="free-hands">${handMarkup(atom, radius)}</g>
           ${ballMarkup(atom.el, radius)}
         </g>
       </g>`;
@@ -647,6 +651,55 @@ els.workspace.addEventListener('pointerdown', (event) => {
   els.workspace.setPointerCapture(event.pointerId);
 });
 
+// Keep the atom artwork and focused controls mounted while the pointer moves.
+let dragFrame = 0;
+function paintDrag() {
+  dragFrame = 0;
+  if (!drag?.point) return;
+  const atom = atomById(drag.atomId);
+  if (!atom) return;
+  const point = pointInArea(drag.point);
+  atom.x = point.x + drag.dx;
+  atom.y = point.y + drag.dy;
+  clampAtom(atom);
+  els.atoms.querySelector(`[data-id="${atom.id}"]`).setAttribute('transform', `translate(${atom.x} ${atom.y})`);
+  const affected = new Set([atom.id]);
+  for (const bond of build.bonds) {
+    if (bond.a !== atom.id && bond.b !== atom.id) continue;
+    const a = atomById(bond.a);
+    const b = atomById(bond.b);
+    const group = els.bonds.querySelector(`[data-a="${a.id}"][data-b="${b.id}"]`);
+    const hit = group.querySelector('.bond-hit');
+    hit.setAttribute('x1', a.x);
+    hit.setAttribute('y1', a.y);
+    hit.setAttribute('x2', b.x);
+    hit.setAttribute('y2', b.y);
+    group.querySelector('.bond-lines').innerHTML = bondLines(a.x, a.y, b.x, b.y, bond.order, BOND_GAP);
+    affected.add(a.id);
+    affected.add(b.id);
+  }
+  for (const id of affected) updateHands(atomById(id));
+  drag.point = null;
+}
+
+function updateHands(atom) {
+  const group = els.atoms.querySelector(`[data-id="${atom.id}"] .free-hands`);
+  const markup = handMarkup(atom, radiusOf(atom.el));
+  if (group._handMarkup !== markup) {
+    group.innerHTML = markup;
+    group._handMarkup = markup;
+  }
+}
+
+function endDrag() {
+  if (dragFrame) {
+    cancelAnimationFrame(dragFrame);
+    paintDrag();
+  }
+  if (drag?.moved) build.atoms.forEach(updateHands);
+  drag = null;
+}
+
 els.workspace.addEventListener('pointermove', (event) => {
   if (!drag || !event.isPrimary || drag.atomId === null) {
     return;
@@ -655,12 +708,8 @@ els.workspace.addEventListener('pointermove', (event) => {
     return;
   }
   drag.moved = true;
-  const atom = atomById(drag.atomId);
-  const point = pointInArea(event);
-  atom.x = point.x + drag.dx;
-  atom.y = point.y + drag.dy;
-  clampAtom(atom);
-  renderWorkspace();
+  drag.point = event;
+  if (!dragFrame) dragFrame = requestAnimationFrame(paintDrag);
 });
 
 els.workspace.addEventListener('pointerup', (event) => {
@@ -668,7 +717,7 @@ els.workspace.addEventListener('pointerup', (event) => {
     return;
   }
   const done = drag;
-  drag = null;
+  endDrag();
   if (done.moved) {
     return;
   }
@@ -683,9 +732,7 @@ els.workspace.addEventListener('pointerup', (event) => {
   tapBackground();
 });
 
-els.workspace.addEventListener('pointercancel', () => {
-  drag = null;
-});
+els.workspace.addEventListener('pointercancel', endDrag);
 
 els.workspace.addEventListener('keydown', (event) => {
   const atomNode = event.target.closest('.atom');

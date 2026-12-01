@@ -22,32 +22,47 @@ export function normalMapFrom(source, { strength = 2, size = null, repeat = true
   const { canvas, ctx, image } = pixelsOf(source, wanted);
   const { width, height } = wanted;
   const data = image.data;
-  const heights = new Float32Array(width * height);
-  for (let i = 0; i < heights.length; i += 1) {
-    heights[i] = (data[i * 4] * 0.3 + data[i * 4 + 1] * 0.59 + data[i * 4 + 2] * 0.11) / 255;
-  }
-  const edge = (value, max) => {
-    if (repeat) {
-      return (value + max) % max;
+  // Only the two neighboring rows contribute to a normal. Remember the
+  // original first row too, for the wrap at the bottom of the image.
+  const first = new Float32Array(width);
+  let up = new Float32Array(width);
+  let row = new Float32Array(width);
+  let down = new Float32Array(width);
+  function readRow(y, heights) {
+    let pixel = y * width * 4;
+    for (let x = 0; x < width; x++, pixel += 4) {
+      heights[x] = (data[pixel] * 0.3 + data[pixel + 1] * 0.59 + data[pixel + 2] * 0.11) / 255;
     }
-    return Math.min(max - 1, Math.max(0, value));
-  };
+  }
+  readRow(0, first);
+  row.set(first);
+  if (repeat) readRow(height - 1, up);
+  else up.set(first);
+  readRow(Math.min(1, height - 1), down);
+  const firstLeft = repeat ? width - 1 : 0;
+  const lastRight = repeat ? 0 : width - 1;
   for (let y = 0; y < height; y += 1) {
-    const up = edge(y - 1, height) * width;
-    const down = edge(y + 1, height) * width;
-    for (let x = 0; x < width; x += 1) {
-      const left = edge(x - 1, width);
-      const right = edge(x + 1, width);
-      const slopeX = (heights[y * width + right] - heights[y * width + left]) * strength;
+    let i = y * width * 4;
+    for (let x = 0; x < width; x++, i += 4) {
+      const left = x === 0 ? firstLeft : x - 1;
+      const right = x === width - 1 ? lastRight : x + 1;
+      const slopeX = (row[right] - row[left]) * strength;
       // Canvas rows run down, the texture's v runs up.
-      const slopeY = (heights[down + x] - heights[up + x]) * strength;
-      const length = Math.hypot(slopeX, slopeY, 1);
-      const i = (y * width + x) * 4;
-      data[i] = (-slopeX / length) * 127.5 + 127.5;
-      data[i + 1] = (slopeY / length) * 127.5 + 127.5;
-      data[i + 2] = (1 / length) * 127.5 + 127.5;
+      const slopeY = (down[x] - up[x]) * strength;
+      let length = Math.sqrt(slopeX * slopeX + slopeY * slopeY + 1);
+      if (!Number.isFinite(length)) length = Math.hypot(slopeX, slopeY, 1);
+      const scale = 127.5 / length;
+      data[i] = 127.5 - slopeX * scale;
+      data[i + 1] = 127.5 + slopeY * scale;
+      data[i + 2] = 127.5 + scale;
       data[i + 3] = 255;
     }
+    const spare = up;
+    up = row;
+    row = down;
+    down = spare;
+    if (y + 2 < height) readRow(y + 2, down);
+    else down.set(repeat ? first : row);
   }
   ctx.putImageData(image, 0, 0);
   const texture = new THREE.CanvasTexture(canvas);

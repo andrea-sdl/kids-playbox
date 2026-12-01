@@ -1,4 +1,4 @@
-import { registerServiceWorker, setupFavoriteButton, setupFullscreen, setupLanguage, STAR_SVG } from '../../shared/chrome.js';
+import { limitedHardware, registerServiceWorker, setupFavoriteButton, setupFullscreen, setupLanguage, STAR_SVG } from '../../shared/chrome.js';
 import { t } from '../../shared/i18n.js';
 import { readJSON, writeJSON } from '../../shared/store.js';
 import { recordPlay } from '../../shared/progress.js';
@@ -69,6 +69,8 @@ const sounds = createSounds();
 
 // Photos: [{ id, url }]. Object URLs are made once and reused.
 let photos = [];
+let fullAlbumLoaded = false;
+let photoRead = 0;
 
 // Current game.
 let game = null;
@@ -87,11 +89,14 @@ function themeItems(theme) {
   return THEME_INFO[theme].items;
 }
 
-function itemArt(item) {
+function itemArt(item, faceDown = false) {
   if (item.flag) {
     return item.flag();
   }
-  return `<img src="${item.image}" alt="" decoding="async" draggable="false">`;
+  let source = `src="${item.image}"`;
+  if (faceDown && (limitedHardware() || navigator.connection?.saveData)) source = `data-src="${item.image}"`;
+  const priority = faceDown ? 'low' : 'auto';
+  return `<img ${source} alt="" decoding="async" fetchpriority="${priority}" draggable="false">`;
 }
 
 /* ---------- Setup screen ---------- */
@@ -131,6 +136,7 @@ function renderThemes() {
       settings.theme = value;
       save();
       renderSetup();
+      if (value === 'photos' && !fullAlbumLoaded) loadPhotos().then(renderSetup);
     },
   ));
   els.themeOptions.replaceChildren(...options);
@@ -233,10 +239,13 @@ function renderSetup() {
   els.deal.disabled = themeItems(settings.theme).length < pairsFor(settings.size);
 }
 
-async function loadPhotos() {
+async function loadPhotos(coverOnly = false) {
+  const read = ++photoRead;
+  const stored = await listPhotos(coverOnly);
+  if (read !== photoRead) return;
   photos.forEach((photo) => URL.revokeObjectURL(photo.url));
-  const stored = await listPhotos();
   photos = stored.map((photo) => ({ id: photo.id, url: URL.createObjectURL(photo.blob) }));
+  fullAlbumLoaded = !coverOnly;
 }
 
 els.photoInput.addEventListener('change', async () => {
@@ -277,7 +286,7 @@ function createCard(card, index) {
     if (!card.item.isPhoto) {
       name = `<span class="card-name">${card.item.name}</span>`;
     }
-    front = `<span class="${frontClass}">${itemArt(card.item)}${name}</span>`;
+    front = `<span class="${frontClass}">${itemArt(card.item, true)}${name}</span>`;
   } else {
     front = '<span class="card-front card-face"></span>';
   }
@@ -298,15 +307,23 @@ function createCard(card, index) {
 
 // Cards fly in from a deck at the bottom of the table.
 function dealAnimation() {
+  if (!game || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (limitedHardware()) {
+    // Deal the layout on one layer. Each card keeps its normal flip and
+    // match animations when the player turns it over.
+    els.board.animate([
+      { transform: 'translateY(24px) scale(.96)', opacity: .25 },
+      { transform: 'none', opacity: 1 },
+    ], { duration: 300, easing: 'ease-out' });
+    sounds.deal(0);
+    return;
+  }
   const tableRect = els.table.getBoundingClientRect();
   const deckX = tableRect.left + tableRect.width / 2;
   const deckY = tableRect.bottom - 40;
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reduced) {
-    return;
-  }
+  const rects = game.cards.map((card) => card.el.getBoundingClientRect());
   game.cards.forEach((card, i) => {
-    const rect = card.el.getBoundingClientRect();
+    const rect = rects[i];
     const dx = deckX - (rect.left + rect.width / 2);
     const dy = deckY - (rect.top + rect.height / 2);
     const delay = i * 22;
@@ -355,12 +372,27 @@ function startGame() {
 function renderHud() {
   els.pairs.textContent = `${game.matched}/${game.pairs}`;
   els.moves.textContent = String(game.moves);
+  renderClock();
+}
+
+function renderClock() {
   let seconds = 0;
   if (game.startedAt) {
     seconds = (Date.now() - game.startedAt) / 1000;
   }
   els.time.textContent = formatTime(seconds);
 }
+
+function syncClock() {
+  if (!game) return;
+  clearInterval(game.timer);
+  if (game.startedAt && !document.hidden && game.matched < game.pairs) {
+    renderClock();
+    game.timer = setInterval(renderClock, 1000);
+  }
+}
+
+document.addEventListener('visibilitychange', syncClock);
 
 function showFact(item) {
   let text = t('memory.named', { name: item.name });
@@ -383,7 +415,15 @@ function flip(index) {
   }
   if (!game.startedAt) {
     game.startedAt = Date.now();
-    game.timer = setInterval(renderHud, 500);
+    syncClock();
+  }
+  const image = card.el.querySelector('.card-front img');
+  if (image) {
+    image.fetchPriority = 'high';
+    if (image.dataset.src) {
+      image.src = image.dataset.src;
+      delete image.dataset.src;
+    }
   }
   card.el.classList.add('is-flipped');
   card.el.setAttribute('aria-label', cardLabel(card, index));
@@ -394,6 +434,7 @@ function flip(index) {
   }
 
   game.moves += 1;
+  const round = game;
   const [first, second] = game.open.map((i) => game.cards[i]);
   if (first.key === second.key) {
     game.open = [];
@@ -401,6 +442,7 @@ function flip(index) {
     second.matched = true;
     game.matched += 1;
     setTimeout(() => {
+      if (round !== game) return;
       first.el.classList.add('is-matched');
       second.el.classList.add('is-matched');
       sounds.match();
@@ -408,7 +450,9 @@ function flip(index) {
     }, 250);
     renderHud();
     if (game.matched === game.pairs) {
-      setTimeout(finish, 900);
+      setTimeout(() => {
+        if (round === game) finish();
+      }, 900);
     }
     return;
   }
@@ -416,10 +460,12 @@ function flip(index) {
   game.locked = true;
   renderHud();
   setTimeout(() => {
+    if (round !== game) return;
     [first, second].forEach((openCard) => openCard.el.classList.add('is-missed'));
     sounds.miss();
   }, 450);
   setTimeout(() => {
+    if (round !== game) return;
     game.open.forEach((i) => {
       const openCard = game.cards[i];
       openCard.el.classList.remove('is-flipped', 'is-missed');
@@ -486,7 +532,8 @@ function fitBoard() {
   const chrome = tableChrome();
   const tableWidth = els.table.getBoundingClientRect().width - chrome.x;
   const widthForHeight = (available - chrome.y) / CARD_RATIO;
-  const fitWidth = Math.min(tableWidth, widthForHeight, 900);
+  const largeDisplay = matchMedia('(min-width: 2400px) and (min-height: 1200px)').matches;
+  const fitWidth = Math.min(tableWidth, widthForHeight, largeDisplay ? 1800 : 900);
   els.board.style.setProperty('--fit-width', `${Math.floor(fitWidth)}px`);
 }
 
@@ -563,6 +610,7 @@ let focusMode = null;
 function backToSetup() {
   if (game) {
     clearInterval(game.timer);
+    game = null;
   }
   focusMode?.leave();
   if (els.win.open) {
@@ -607,4 +655,6 @@ setupFavoriteButton(els.favorite, GAME_ID, t('game.memory.title'));
 
 renderSound();
 renderSetup();
-loadPhotos().then(renderSetup);
+const usesPhotos = settings.theme === 'photos';
+const photoPreview = loadPhotos(!usesPhotos).then(renderSetup);
+export const ready = usesPhotos ? photoPreview : undefined;

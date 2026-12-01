@@ -57,6 +57,8 @@ let playing = false,
   inFalls = false;
 let time = 0,
   lastStamp = 0,
+  frame = 0,
+  lastPaint = -Infinity,
   nextChirp = 10,
   foot = 0,
   toastUntil = 0,
@@ -121,6 +123,7 @@ function panelTitle(title) {
   return h;
 }
 function openPanel(title, cls = '') {
+  renderer?.resetFrameTiming();
   stopFeet();
   card = null;
   body.replaceChildren(panelTitle(title));
@@ -252,11 +255,12 @@ function begin() {
   sound.wake();
   if (!renderer) {
     renderer = createWalkRenderer($('world'), $('plate'), $('forest-view'));
-    renderer.warm();
   }
   motion.kneel = time + 1.4;
   enterPlace();
   renderer.render(state, motion, movie, time);
+  renderer.warm();
+  wakeLoop();
   syncMusic();
   stage.focus({ preventScroll: true });
   updateCount();
@@ -380,6 +384,7 @@ function objectCard(id, onBack) {
       if (canAnimate) animation.paint(dt);
     },
   };
+  wakeLoop();
   sound.play(id);
   back.focus();
 }
@@ -395,6 +400,7 @@ function discover(id, onBack) {
 }
 function startEnding() {
   stopFeet();
+  renderer.warmEnding();
   $('toast').textContent = '';
   movie = { kind: 'ending', age: 0 };
   document.body.classList.add('filming');
@@ -514,6 +520,10 @@ function floorEvents() {
   }
 }
 function walk(dt) {
+  // A resumed requestAnimationFrame can carry the same (or an earlier)
+  // timestamp as the click that selected a destination. Wait for time to
+  // advance before deciding that the path is blocked.
+  if (dt <= 0) return;
   const touching = [...heldPointers.values()];
   let dx =
     Number(keys.has('arrowright') || keys.has('d') || touching.includes(1)) -
@@ -553,7 +563,7 @@ function walk(dt) {
   if (motion.walking && moved <= 0.00001) save();
   motion.walking = moved > 0.00001;
   if (!motion.walking) {
-    target = null;
+    if (moved === 0) target = null;
     return;
   }
   if (Math.abs(dx) > 0.015) motion.facing = Math.sign(dx);
@@ -575,22 +585,42 @@ function walk(dt) {
     save();
   }
 }
+function needsFrame() {
+  if (document.hidden) return false;
+  return panel.open ? !!card : playing;
+}
+
+function wakeLoop() {
+  if (frame || !needsFrame()) return;
+  lastStamp = performance.now();
+  lastPaint = -Infinity;
+  frame = requestAnimationFrame(loop);
+}
+
 function loop(stamp) {
-  const dt = Math.min(0.055, (stamp - lastStamp) / 1000);
+  frame = 0;
+  if (!needsFrame()) return;
+  const dt = clamp((stamp - lastStamp) / 1000, 0, 0.055);
   lastStamp = stamp;
-  if (card && panel.open && !document.hidden) card.paint(dt);
-  if (playing && !panel.open && !document.hidden) {
+  if (card && panel.open) card.paint(dt);
+  if (playing && !panel.open) {
     time += dt;
     if (movie) tickEnding(dt);
     else walk(dt);
-    if (!panel.open) renderer.render(state, motion, movie, time);
+    // The still scene uses held animation cels. Walking and camera moves
+    // keep the display's refresh rate.
+    if (!panel.open && (motion.walking || movie || stamp - lastPaint >= 1000 / 24)) {
+      const activeStamp = motion.walking || movie ? stamp : null;
+      renderer.render(state, motion, movie, time, activeStamp);
+      lastPaint = stamp;
+    }
     if (!movie && time > nextChirp && state.room !== 'hearth') {
       sound.play('bird');
       nextChirp = time + 12 + Math.random() * 8;
     }
     if (time > toastUntil && $('toast').textContent) $('toast').textContent = '';
   }
-  requestAnimationFrame(loop);
+  if (!frame && needsFrame()) frame = requestAnimationFrame(loop);
 }
 const movement = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'shift'];
 document.addEventListener('keydown', (e) => {
@@ -615,7 +645,13 @@ window.addEventListener('pagehide', () => {
   if (playing) save();
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && playing) {
+  if (!document.hidden) {
+    wakeLoop();
+    return;
+  }
+  cancelAnimationFrame(frame);
+  frame = 0;
+  if (playing) {
     stopFeet();
     save();
   }
@@ -679,6 +715,7 @@ panel.addEventListener('cancel', (event) => {
 panel.addEventListener('close', () => {
   if (panel.open) return;
   card = null;
+  wakeLoop();
   document.body.classList.remove('ending-title');
   if (playing && !movie && !panel.open) stage.focus({ preventScroll: true });
 });
@@ -696,4 +733,3 @@ document.querySelectorAll('[data-icon]').forEach((el) => icon(el, el.dataset.ico
 soundButton();
 syncMusic();
 registerServiceWorker('forest');
-requestAnimationFrame(loop);

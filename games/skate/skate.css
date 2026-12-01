@@ -20,6 +20,16 @@ body[data-scenario="desert"] {
   --accent-2: #ff6a3a;
 }
 
+body[data-scenario="japan"] {
+  --accent: #ff98c7;
+  --accent-2: #ff704d;
+}
+
+.topbar,
+main.skatepark {
+  max-width: 1680px;
+}
+
 /* The game fills the screen below the top bar; the footer is below it. */
 .skatepark {
   flex: none;
@@ -267,6 +277,19 @@ body[data-scenario="desert"] {
     radial-gradient(ellipse at 25% 120%, #d6a466 0 55%, transparent 56%),
     radial-gradient(ellipse at 80% 125%, #e8c48c 0 60%, transparent 61%),
     linear-gradient(#2b78cf, #ffe2b4);
+}
+
+.art-japan {
+  background:
+    linear-gradient(#522c3c, #522c3c) 50% 30% / 34% 4% no-repeat,
+    linear-gradient(#ec5035, #cf392b) 50% 34% / 31% 8% no-repeat,
+    linear-gradient(#d83f2d, #d83f2d) 50% 53% / 29% 6% no-repeat,
+    linear-gradient(#df4632, #b12c28) 41% 65% / 3% 56% no-repeat,
+    linear-gradient(#df4632, #b12c28) 59% 65% / 3% 56% no-repeat,
+    radial-gradient(ellipse at 10% 27%, #ff95bf 0 17%, transparent 18%),
+    radial-gradient(ellipse at 88% 18%, #ffabc8 0 19%, transparent 20%),
+    linear-gradient(168deg, transparent 62%, #547d60 63% 74%, #315c69 75%),
+    linear-gradient(#4ab7df, #d6f1f3);
 }
 
 .card-board svg {

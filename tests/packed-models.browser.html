@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Packed model compatibility test</title>
+<h1>Packed model compatibility test</h1>
+<pre role="status">Decoding with the browser's image decoder…</pre>
+<script type="module">
+import { decodeModel } from '../assets/scenery/packed-model.js';
+import { sources } from './packed-model-sources.js';
+
+const status = document.querySelector('pre');
+Object.defineProperty(globalThis, 'DecompressionStream', { value: undefined, configurable: true });
+try {
+  for (const [file, expected] of sources) {
+    const response = await fetch('../' + file + '.pack');
+    if (!response.ok) throw new Error('Could not fetch ' + file);
+    const bytes = await decodeModel(await response.blob());
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    const hash = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    if (hash !== expected) throw new Error('Digest mismatch for ' + file);
+    status.textContent += '\nPASS ' + file;
+  }
+  status.textContent += '\nAll source models matched.';
+} catch (error) {
+  status.textContent += '\nFAIL ' + error.message;
+  throw error;
+}
+</script>
+</html>

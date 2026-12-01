@@ -13,6 +13,9 @@
 // Every car faces +z, sits on y = 0 and is about 4.7 m long.
 
 import * as THREE from '../../vendor/three/three.min.js';
+import { chassisMotion } from './suspension.js';
+import { roverLinkage, doorHardware, roverFender, roverRim, sidewallRubber, treadBlocks, winch } from './rover.js';
+import { coupeBody, roadWheel, roverDriver } from './vehicle-model.js';
 import { decalTexture, headlightTexture, softDotTexture } from './textures.js';
 
 // hull: cross-sections from tail to nose, [z, floor, shoulder, top, half
@@ -422,7 +425,8 @@ function sharedMaterials() {
   // Glass and lights sit right on the skin: `onSkin` keeps them from
   // flickering against it.
   const onSkin = { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 };
-  shared.glass = new THREE.MeshPhysicalMaterial({ color: 0x0a0c14, metalness: 0.1, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.8, ...onSkin });
+  shared.glass = new THREE.MeshPhysicalMaterial({ color: 0x84989c, transparent: true, opacity: 0.35, depthWrite: false, metalness: 0.16, roughness: 0.075, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.8, ...onSkin });
+  shared.upholstery = new THREE.MeshStandardMaterial({ color: 0x414244, roughness: 0.92 });
   shared.plate = new THREE.MeshStandardMaterial({ color: 0xf2f2ea, roughness: 0.5, emissive: 0x333330 });
   shared.chrome = new THREE.MeshStandardMaterial({ color: 0xe8ecf2, metalness: 1, roughness: 0.15 });
   shared.mirror = new THREE.MeshStandardMaterial({ color: 0x9fb4c8, metalness: 1, roughness: 0.05 });
@@ -449,11 +453,13 @@ function shadowTexture() {
   canvas.width = 64;
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  const gradient = ctx.createRadialGradient(32, 64, 4, 32, 64, 60);
-  gradient.addColorStop(0, 'rgba(0,0,0,0.75)');
+  ctx.scale(canvas.width, canvas.height);
+  const gradient = ctx.createRadialGradient(0.5, 0.5, 0.04, 0.5, 0.5, 0.5);
+  gradient.addColorStop(0, 'rgba(0,0,0,0.9)');
+  gradient.addColorStop(0.54, 'rgba(0,0,0,0.62)');
   gradient.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 64, 128);
+  ctx.fillRect(0, 0, 1, 1);
   return new THREE.CanvasTexture(canvas);
 }
 
@@ -593,19 +599,12 @@ function makeWheel(radius, width, side, materials, knobby) {
     .map(([out, across]) => new THREE.Vector2(out * radius, across * half));
   const lathe = new THREE.LatheGeometry(profile, 40);
   lathe.rotateZ(Math.PI / 2);
-  rubber.add(lathe, materials.tire);
+  rubber.add(lathe, knobby ? materials.offroadTire : materials.tire);
+  lathe.dispose();
   if (knobby) {
-    const count = 20;
-    for (let i = 0; i < count; i += 1) {
-      [-1, 1].forEach((row) => {
-        const angle = ((i + (row > 0 ? 0.5 : 0)) / count) * Math.PI * 2;
-        const y = Math.cos(angle) * radius * 1.02;
-        const z = Math.sin(angle) * radius * 1.02;
-        rubber.box(materials.tire, half * 0.82, radius * 0.1, radius * 0.17, row * half * 0.48, y, z, [angle, 0, 0]);
-        // Lugs wrapping onto the sidewall.
-        rubber.box(materials.tire, half * 0.3, radius * 0.16, radius * 0.13, row * half * 0.98, Math.cos(angle) * radius * 0.93, Math.sin(angle) * radius * 0.93, [angle, 0, 0]);
-      });
-    }
+    const tread = treadBlocks(radius, width);
+    rubber.add(tread, materials.offroadTire);
+    tread.dispose();
   } else {
     // Grooves around a road tire.
     [-0.36, 0, 0.36].forEach((across) => {
@@ -624,22 +623,16 @@ function makeWheel(radius, width, side, materials, knobby) {
   lip.rotateY(Math.PI / 2);
   lip.translate(side * half * 0.9, 0, 0);
   metal.add(lip, materials.rim);
-  const spokes = knobby ? 6 : 10;
-  for (let i = 0; i < spokes; i += 1) {
-    const angle = (i / spokes) * Math.PI * 2;
-    // Road wheels have thin spokes in pairs that lean toward each other.
-    const leanTo = knobby ? 0 : (i % 2 ? 0.12 : -0.12);
-    const middle = rimRadius * 0.56;
-    const thick = knobby ? radius * 0.2 : radius * 0.075;
-    metal.box(materials.rim, 0.03, rimRadius * 0.95, thick, face, Math.cos(angle + leanTo) * middle, Math.sin(angle + leanTo) * middle, [angle + leanTo, 0, 0]);
-  }
-  metal.tube(materials.rim, [face - side * 0.05, 0, 0], [face + side * 0.03, 0, 0], rimRadius * 0.24, ROUND);
   if (knobby) {
-    // A ring of bolts holding the tire on.
-    for (let i = 0; i < 12; i += 1) {
-      const angle = (i / 12) * Math.PI * 2;
-      metal.ball(materials.rim, 0.05, 0.05, 0.05, side * half * 0.93, Math.cos(angle) * rimRadius * 0.96, Math.sin(angle) * rimRadius * 0.96);
+    roverRim(metal, rimRadius, half, side, materials, ROUND);
+  } else {
+    for (let i = 0; i < 10; i += 1) {
+      const angle = i * Math.PI / 5 + (i % 2 ? 0.12 : -0.12);
+      const middle = rimRadius * 0.56;
+      metal.box(materials.rim, 0.03, rimRadius * 0.95, radius * 0.075, face,
+        Math.cos(angle) * middle, Math.sin(angle) * middle, [angle, 0, 0]);
     }
+    metal.tube(materials.rim, [face - side * 0.05, 0, 0], [face + side * 0.03, 0, 0], rimRadius * 0.24, ROUND);
   }
   const spin = new THREE.Group();
   rubber.into(spin);
@@ -745,6 +738,28 @@ function hoodPart(spec, hull, cabinFront, kind, paint, materials) {
 
 // Parts both road cars have: a splitter under the nose, side skirts, a
 // diffuser with fins, mirrors on stalks and a number plate.
+function cockpit(bin, spec, hull, materials) {
+  const center = (spec.glass.front + spec.glass.back) / 2;
+  const floor = hull.at(center).top;
+  const roof = sampler(spec.cabin)(center)[1];
+  const space = roof - floor;
+  bin.box(materials.dark, 1.26, 0.04, 1.08, 0, floor + 0.016, center);
+  for (const x of [-0.31, 0.31]) {
+    bin.ball(materials.upholstery, 0.43, space * 1.05, 0.17, x, floor + space * 0.36, center - 0.20);
+    bin.ball(materials.dark, 0.22, space * 0.38, 0.14, x, floor + space * 0.77, center - 0.22);
+    for (const side of [-1, 1]) {
+      bin.tube(materials.dark, [x + side * 0.17, floor, center - 0.08],
+        [x + side * 0.14, floor + space * 0.66, center - 0.18], 0.035);
+    }
+  }
+  bin.box(materials.upholstery, 1.26, 0.10, 0.22, 0, floor + 0.07, center + 0.38);
+  const wheel = new THREE.TorusGeometry(0.13, 0.016, 8, 24);
+  wheel.rotateX(-0.38);
+  wheel.translate(-0.30, floor + 0.105, center + 0.20);
+  bin.add(wheel, materials.dark);
+  bin.tube(materials.dark, [-0.30, floor + 0.1, center + 0.2], [-0.30, floor + 0.02, center + 0.38], 0.038);
+}
+
 function roadCarParts(bin, spec, hull, cabin, paint, materials) {
   const { front, back } = hull;
   const nose = hull.at(front - 0.25);
@@ -847,6 +862,7 @@ function roverParts(bin, spec, hull, cabin, paint, materials) {
   const cage = materials.dark;
   const roof = 1.9;
   [-1, 1].forEach((side) => {
+    doorHardware(bin, side, hull, materials);
     // Roll cage: up the windshield pillar, along the roof, down behind
     // the cabin and back to the tail, with a brace.
     const x = side * 0.8;
@@ -860,25 +876,8 @@ function roverParts(bin, spec, hull, cabin, paint, materials) {
     // Fender flares over the wheels, and a step tube between them.
     [1, -1].forEach((end) => {
       const z = end * spec.wheelBase;
-      for (let i = 0; i < 7; i += 1) {
-        const angle = -0.95 + (i / 6) * 1.9;
-        const reach = spec.wheel + 0.13;
-        bin.box(materials.dark, 0.34, 0.05, reach * 0.36, side * (spec.track - 0.12), spec.wheel + Math.cos(angle) * reach, z + Math.sin(angle) * reach, [angle, 0, 0]);
-      }
-      // Suspension: two arms and a red coil spring over a damper.
-      const hub = [side * (spec.track - 0.24), spec.wheel, z];
-      bin.tube(materials.chrome, [side * 0.5, 0.74, z + 0.22], hub, 0.03);
-      bin.tube(materials.chrome, [side * 0.5, 0.74, z - 0.22], hub, 0.03);
-      bin.tube(materials.chrome, [side * 0.45, 1.0, z], [hub[0], spec.wheel + 0.2, z], 0.025);
-      const top = [side * 0.62, 1.22, z];
-      const low = [side * (spec.track - 0.34), spec.wheel + 0.12, z];
-      bin.tube(materials.dark, top, low, 0.025);
-      for (let i = 0; i < 7; i += 1) {
-        const t = 0.12 + i * 0.11;
-        const ring = new THREE.TorusGeometry(0.07, 0.016, 6, 14);
-        partTurn.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(low[0] - top[0], low[1] - top[1], 0).normalize());
-        bin.add(ring, materials.spring, partMatrix.compose(partAt.set(top[0] + (low[0] - top[0]) * t, top[1] + (low[1] - top[1]) * t, z), partTurn, partSize.set(1, 1, 1)));
-      }
+      roverFender(bin, spec, side, z, materials.dark, materials.chrome);
+
     });
     bin.tube(cage, [side * 0.92, 0.6, 0.75], [side * 0.92, 0.6, -0.75], 0.04);
     [0.6, -0.6].forEach((z) => bin.tube(cage, [side * 0.8, 0.7, z], [side * 0.92, 0.6, z], 0.03));
@@ -923,6 +922,7 @@ function roverParts(bin, spec, hull, cabin, paint, materials) {
     bin.tube(cage, [side * 0.34, 1.12, bar], [side * 0.34, 0.78, bar], 0.03);
   });
   bin.box(materials.chrome, 0.9, 0.03, 0.5, 0, 0.66, front, [-0.6, 0, 0]);
+  winch(bin, front, materials);
   // Rear bumper tube and a skid plate.
   bin.tube(cage, [-0.72, 0.82, back - 0.16], [0.72, 0.82, back - 0.16], 0.045);
   [-1, 1].forEach((side) => bin.tube(cage, [side * 0.6, 0.82, back - 0.16], [side * 0.6, 0.86, back + 0.3], 0.04));
@@ -941,7 +941,15 @@ function roverParts(bin, spec, hull, cabin, paint, materials) {
 // true spotlight (not on phones).
 export function buildCar(design, color, custom) {
   const spec = DESIGNS[design];
-  const materials = { ...sharedMaterials() };
+  const common = sharedMaterials();
+  if (spec.buggy && !common.offroadTire) common.offroadTire = sidewallRubber();
+  const materials = { ...common };
+  materials.headlight = common.headlight.clone();
+  materials.taillight = common.taillight.clone();
+  if (spec.buggy) {
+    materials.headlight.emissiveIntensity = 0.08;
+    materials.taillight.emissiveIntensity = 0.22;
+  }
   materials.rim = new THREE.MeshStandardMaterial({ ...RIM_COLORS[custom.rims], side: THREE.DoubleSide });
   // Small painted parts (mirrors, wing plates) take the plain color.
   const paint = paintMaterial(custom.finish);
@@ -982,23 +990,38 @@ export function buildCar(design, color, custom) {
     return { end, z, track };
   });
   const arches = spec.buggy ? [] : axles.map(({ z, track }) => ({ z, y: spec.wheel, radius: spec.wheel * 1.09, inner: track - spec.tire / 2 - 0.07 }));
-  const hull = buildHull(spec, arches);
-  const cabin = buildCabin(spec, hull);
-  const { front, back } = hull;
-  const shell = THREE.mergeGeometries([hull.geometry, cabin.frame]);
-  hull.geometry.dispose();
-  cabin.frame.dispose();
-  body.add(new THREE.Mesh(smoothNormals(shell, 38), bodyPaint));
-  const glassMesh = new THREE.Mesh(smoothNormals(cabin.panes, 38), materials.glass);
-  body.add(glassMesh);
-  if (custom.decal !== 'none') {
-    body.add(sideGraphics(spec, hull, arches, custom.decal, custom.decalColor));
-  }
-
+  const imported = coupeBody(design, bodyPaint, custom);
   const bin = partsBin();
-  const makers = { comet: cometParts, racer: racerParts, rover: roverParts };
-  const made = makers[design](bin, spec, hull, cabin, paint, materials);
-  const tailTop = hull.at(back + 0.25).belt;
+  let hull, cabin, made;
+  if (imported) {
+    body.add(imported.shell);
+    hull = { at: measure, back: imported.back, front: imported.front };
+    cabin = { front: 0.8 };
+    made = { exhausts: [[-0.39, 0.28], [0.39, 0.28]] };
+    if (design === 'racer') {
+      made.exhausts = [[-0.12, 0.39], [0.12, 0.39]];
+    }
+  } else {
+    hull = buildHull(spec, arches);
+    cabin = buildCabin(spec, hull);
+    const shell = THREE.mergeGeometries([hull.geometry, cabin.frame]);
+    hull.geometry.dispose();
+    cabin.frame.dispose();
+    body.add(new THREE.Mesh(smoothNormals(shell, 38), bodyPaint));
+    body.add(new THREE.Mesh(smoothNormals(cabin.panes, 38), materials.glass));
+    if (custom.decal !== 'none') {
+      body.add(sideGraphics(spec, hull, arches, custom.decal, custom.decalColor));
+    }
+    cockpit(bin, spec, hull, materials);
+    if (spec.buggy) {
+      const driver = roverDriver();
+      if (driver) body.add(driver);
+    }
+    const makers = { comet: cometParts, racer: racerParts, rover: roverParts };
+    made = makers[design](bin, spec, hull, cabin, paint, materials);
+  }
+  const { front, back } = hull;
+  const tailTop = imported ? imported.deck(back + 0.32) : hull.at(back + 0.25).belt;
 
   // A rear wing: the car's own choice, none, a small lip, or a big wing
   // on two posts with painted end plates.
@@ -1043,19 +1066,28 @@ export function buildCar(design, color, custom) {
   const trim = bin.into(body);
 
   if (custom.hood !== 'none') {
-    body.add(hoodPart(spec, hull, cabin.front, custom.hood, paint, materials));
+    const hood = hoodPart(spec, hull, cabin.front, custom.hood, paint, materials);
+    if (imported) hood.position.y = imported.deck(hood.position.z) + 0.02;
+    body.add(hood);
   }
 
   // Wheels: the front pair steers, all spin; the brakes stay put.
   const wheels = [];
+  const patchShape = new THREE.PlaneGeometry(spec.tire * 2.2, spec.wheel * 2.6);
   axles.forEach(({ end, z, track }) => {
     [1, -1].forEach((side) => {
       const holder = new THREE.Group();
       holder.position.set(side * track, spec.wheel, z);
-      const { spin, brake } = makeWheel(spec.wheel, spec.tire, side, materials, Boolean(spec.buggy));
+      const detailed = !spec.buggy && roadWheel(spec.wheel, spec.tire, side, materials.rim);
+      const { spin, brake } = detailed || makeWheel(spec.wheel, spec.tire, side, materials, Boolean(spec.buggy));
       holder.add(spin, brake);
       group.add(holder);
-      wheels.push({ holder, wheel: spin, front: end === 1 });
+      const patch = new THREE.Mesh(patchShape, materials.shadow);
+      patch.position.set(side * track, 0.019, z);
+      patch.rotation.x = -Math.PI / 2;
+      patch.renderOrder = 1;
+      group.add(patch);
+      wheels.push({ holder, wheel: spin, front: end === 1, patch });
     });
   });
   if (made.spare) {
@@ -1079,7 +1111,7 @@ export function buildCar(design, color, custom) {
   beams.position.set(0, 0.08, front - 0.3);
   beams.visible = false;
   group.add(beams);
-  const lamp = new THREE.SpotLight(0xfff1d8, 110, 80, 0.6, 0.75, 1.25);
+  const lamp = new THREE.SpotLight(0xfff1d8, 195, 72, 0.51, 1, 1.35);
   lamp.position.set(0, 0.75, front - 0.2);
   lamp.target.position.set(0, -0.6, front + 20);
   lamp.visible = false;
@@ -1088,7 +1120,7 @@ export function buildCar(design, color, custom) {
   if (custom.glow.startsWith('#')) {
     glowColor = custom.glow;
   }
-  const glowMaterial = new THREE.MeshBasicMaterial({ map: materials.dot, color: new THREE.Color(glowColor).multiplyScalar(1.4), transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
+  const glowMaterial = new THREE.MeshBasicMaterial({ map: materials.dot, color: new THREE.Color(glowColor).multiplyScalar(1.4), transparent: true, opacity: 0.21, blending: THREE.AdditiveBlending, depthWrite: false });
   const underglow = new THREE.Mesh(new THREE.PlaneGeometry(spec.width + 1.2, front - back + 1.2), glowMaterial);
   underglow.rotation.x = -Math.PI / 2;
   underglow.position.y = 0.06;
@@ -1097,29 +1129,48 @@ export function buildCar(design, color, custom) {
 
   group.traverse((child) => {
     if (child.isMesh && child !== blob && child !== beams && child !== underglow && !flames.includes(child)) {
-      child.castShadow = true;
+      child.castShadow = child.material !== materials.glass && !child.material.transparent;
+      child.receiveShadow = true;
     }
   });
   // Glass and lights throw no shadow worth drawing.
-  [glassMesh, ...trim.filter((mesh) => mesh.material !== materials.dark && mesh.material !== materials.carbon && mesh.material !== paint)].forEach((mesh) => {
+  trim.filter((mesh) => mesh.material !== materials.dark && mesh.material !== materials.carbon && mesh.material !== paint).forEach((mesh) => {
     mesh.castShadow = false;
   });
 
-  let spin = 0;
-  let roll = 0;
+  const moveChassis = chassisMotion(group, body, wheels, spec);
+  const moveLinkage = spec.buggy && roverLinkage(group, body, wheels, materials);
+  let night = false;
+  let braking = false;
+  let brakeHold = 0;
   const point = new THREE.Vector3();
 
   return {
     group,
+    dispose() {
+      const permanent = new Set(Object.values(shared));
+      const release = new Set([paint, bodyPaint, materials.rim, materials.headlight, materials.taillight, glowMaterial, stripes, bodyPaint.userData.decal]);
+      group.traverse((part) => {
+        if (part.isInstancedMesh) part.dispose();
+        if (part.geometry && !part.userData.sharedGeometry) release.add(part.geometry);
+        if (!part.material || part.userData.sharedMaterial || permanent.has(part.material)) return;
+        release.add(part.material);
+        if (part.material.map && !permanent.has(part.material.map)) release.add(part.material.map);
+      });
+      release.forEach((value) => value?.dispose());
+    },
     setColor(next) {
       applyColor(next);
     },
     // Night lights. A chosen underglow color shows everywhere; the car's
     // own ('auto') only at night, and 'off' never.
     setHeadlights(on, real = false) {
+      night = on;
+      if (imported) imported.lightState(on, braking);
+      materials.headlight.emissiveIntensity = on ? 3.2 : 0.16;
       beams.visible = on;
       lamp.visible = on && real;
-      beams.material.opacity = lamp.visible ? 0.3 : 0.55;
+      beams.material.opacity = lamp.visible ? 0.18 : 0.42;
       underglow.visible = custom.glow !== 'off';
       if (custom.glow === 'auto') {
         underglow.visible = on;
@@ -1128,9 +1179,9 @@ export function buildCar(design, color, custom) {
     // Where particles come from, in world space: the rear tires (for
     // smoke and dust) and the exhausts (for nitro sparks).
     emitters(heading) {
-      const rear = wheels.filter((wheel) => !wheel.front).map(({ holder }) => {
-        holder.getWorldPosition(point);
-        return { x: point.x, y: point.y - spec.wheel, z: point.z };
+      const rear = wheels.filter((wheel) => !wheel.front).map(({ patch, surface }) => {
+        patch.getWorldPosition(point);
+        return { x: point.x, y: surface, z: point.z, width: spec.tire };
       });
       const exhausts = exhaustSpots.map((spot) => {
         spot.getWorldPosition(point);
@@ -1140,18 +1191,17 @@ export function buildCar(design, color, custom) {
     },
     // Wheels turn with speed, the front wheels steer, the body leans into
     // bends, and the exhausts flame while using nitro.
-    update(dt, { speed = 0, steer = 0, nitro = false } = {}) {
-      spin += (speed / spec.wheel) * dt;
-      wheels.forEach(({ holder, wheel, front: isFront }) => {
-        wheel.rotation.x = spin;
-        if (isFront) {
-          holder.rotation.y = -steer * 0.4;
-        }
-      });
-      // Lean out of the bend (steering right drops the left side).
-      const targetRoll = -steer * Math.min(1, speed / 30) * 0.06;
-      roll += (targetRoll - roll) * Math.min(1, dt * 6);
-      body.rotation.z = roll;
+    update(dt, { speed, steer, nitro, roadHeight }) {
+      const acceleration = moveChassis(dt, speed, steer, roadHeight);
+      if (moveLinkage) moveLinkage();
+      if (dt === 0) brakeHold = 0;
+      else if (acceleration < -2.5) brakeHold = 0.20;
+      else brakeHold = Math.max(0, brakeHold - dt);
+      braking = brakeHold > 0;
+      if (imported) imported.lightState(night, braking);
+      let intensity = night ? 1.3 : 0.22;
+      if (braking) intensity = 4;
+      materials.taillight.emissiveIntensity = intensity;
       flames.forEach((flame) => {
         flame.visible = nitro;
         flame.scale.set(1, 0.7 + Math.random() * 0.6, 1);

@@ -1,0 +1,170 @@
+import './strings.js';
+import { arcade, clamp } from '../../play/studio.js';
+import { lightsFor, starts, slide } from './flight.js';
+import { flightView } from './night.js';
+import { catchDuration, lanternPose } from './lantern.js';
+
+const game = arcade('moth'),
+  names = ['quay', 'market', 'tower'];
+let scene, chapter, difficulty, s, lights, count, speed, stick, padTime;
+game.control('left', 'left', '←', game.text('left'), ['ArrowLeft', 'KeyA']);
+game.control('left', 'right', '→', game.text('right'), ['ArrowRight', 'KeyD']);
+game.control('right', 'back', '↓', game.text('back'), ['ArrowDown', 'KeyS']);
+game.control('right', 'forward', '↑', game.text('fly'), ['ArrowUp', 'KeyW', 'Space']);
+const map = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+map.setAttribute('viewBox', '-55 -55 110 110');
+map.setAttribute('aria-hidden', 'true');
+map.classList.add('flight-map');
+map.innerHTML =
+  '<g fill="none" stroke="#b3c2d1" stroke-opacity=".46" stroke-width="2">' +
+  [-48, -24, 0, 24, 48].map((n) => '<path d="M' + n + ' -51v102M-51 ' + n + 'h102"/>').join('') +
+  '</g><path class="light-course" fill="none" stroke="#ffe08a" stroke-dasharray="2 3" stroke-width="1.25"/><g class="chart-lights"></g><path class="compass-moth" d="M0 -5l4 8-4-1-4 1z" fill="#fafce2" stroke="#182338" stroke-width="1"/>';
+game.stage.append(map);
+const chart = map.querySelector('.chart-lights'),
+  pointer = map.querySelector('.compass-moth');
+const course = map.querySelector('.light-course');
+function markLights() {
+  chart.innerHTML = lights
+    .slice(count)
+    .map((l, i) => {
+      if (difficulty === 2 && i > 0) return '';
+      return (
+        '<circle cx="' +
+        l.x +
+        '" cy="' +
+        l.z +
+        '" r="' +
+        (i === 0 ? 3.5 : 1.75) +
+        '" fill="' +
+        (i === 0 ? '#ffe08a' : '#d0bb89') +
+        '"/>'
+      );
+    })
+    .join('');
+}
+function prepareView() {
+  if (!scene) scene = flightView(game.canvas);
+}
+function setup() {
+  prepareView();
+  scene.resetTiming();
+  lights = lightsFor(chapter, difficulty);
+  count = 0;
+  speed = 0;
+  stick = null;
+  padTime = 0;
+  s = {
+    x: starts[chapter][0],
+    z: starts[chapter][1],
+    y: 4.2,
+    yaw: 0,
+    bank: 0,
+    time: 0,
+    target: lights[0],
+    level: chapter,
+    finished: false,
+    catchLight: null,
+  };
+  markLights();
+  game.resume();
+  game.say(game.text('guide'), 3);
+  draw();
+}
+function finishStreet() {
+  game.record(count);
+  const next = () => {
+    chapter = (chapter + 1) % 3;
+    setup();
+  };
+  game.panel(
+    game.text('dawn'),
+    game.text(chapter === 2 ? 'win' : 'arrive'),
+    [[game.text(chapter === 2 ? 'again' : 'next'), next]],
+    next,
+  );
+}
+function collect() {
+  const note = [440, 523, 587, 659, 784, 880, 988, 1047, 1175][count];
+  game.tone(note, 0.78, 'sine', 0.075);
+  game.tone(note * 2.01, 1.15, 'sine', 0.024);
+  s.catchLight = { ...lanternPose(s.target, s.time), time: s.time };
+  count++;
+  markLights();
+  s.finished = count === lights.length;
+  if (s.finished) return;
+  s.target = lights[count];
+  game.say(game.text('found'), 1.2);
+}
+function step(dt) {
+  s.time += dt;
+  if (s.finished) {
+    if (s.time - s.catchLight.time >= catchDuration) finishStreet();
+    return;
+  }
+  padTime -= dt;
+  const turn = Number(game.held('right')) - Number(game.held('left')) + (stick?.turn || 0);
+  let forward = Number(game.held('forward')) - Number(game.held('back'));
+  if (stick) forward = 1;
+  s.yaw += clamp(turn, -1, 1) * 1.8 * dt;
+  speed += (forward * (9 + difficulty * 1.6) - speed) * Math.min(1, dt * 4);
+  s.bank += (clamp(-turn, -1, 1) * 0.52 - s.bank) * Math.min(1, dt * 5);
+  const drift = difficulty * 0.24 * Math.sin(s.time * 0.75) * Math.min(1, Math.abs(speed) / 4);
+  slide(s, (Math.sin(s.yaw) * speed + drift) * dt, -Math.cos(s.yaw) * speed * dt);
+  const altitude = clamp(s.target.y + (stick?.lift || 0) * 2.1, 2.1, 7.6);
+  s.y += (altitude - s.y) * Math.min(1, dt * 1.35);
+  if (
+    Math.hypot(s.x - s.target.x, s.z - s.target.z, (s.y - s.target.y) * 0.65) < [3.1, 2.5, 1.85][difficulty]
+  )
+    collect();
+  game.hud(game.text(names[chapter]), game.text('lights', { n: count, total: lights.length }));
+  if (padTime <= 0) {
+    // An airy fifth and a distant bell leave room for the collectible melody.
+    const root = [110, 98, 123.47][chapter];
+    game.tone(root, 2.4, 'sine', 0.032);
+    game.tone(root * 1.5, 2.7, 'sine', 0.018);
+    padTime = 5.5;
+  }
+}
+function draw() {
+  scene.draw(s);
+  course.setAttribute('d', 'M' + s.x + ' ' + s.z + 'L' + s.target.x + ' ' + s.target.z);
+
+  pointer.setAttribute(
+    'transform',
+    'translate(' + s.x + ' ' + s.z + ') rotate(' + (s.yaw * 180) / Math.PI + ')',
+  );
+}
+game.canvas.addEventListener('pointerdown', (e) => {
+  if (!game.active || stick) return;
+  stick = { id: e.pointerId, x: e.clientX, y: e.clientY, turn: 0, lift: 0 };
+  game.canvas.setPointerCapture(e.pointerId);
+});
+game.canvas.addEventListener('pointermove', (e) => {
+  if (stick?.id !== e.pointerId) return;
+  stick.turn = clamp((e.clientX - stick.x) / 65, -1, 1);
+  stick.lift = clamp((stick.y - e.clientY) / 75, -1, 1);
+});
+function endStick(e) {
+  if (stick?.id === e.pointerId) stick = null;
+}
+game.canvas.addEventListener('pointerup', endStick);
+game.canvas.addEventListener('lostpointercapture', endStick);
+game.run({
+  begin(d) {
+    difficulty = d;
+    chapter = 0;
+    setup();
+  },
+  step,
+  draw,
+  cancel() {
+    scene?.resetTiming();
+    stick = null;
+  },
+});
+
+// The city and its materials can warm while the player reads the intro.
+requestAnimationFrame(() => {
+  if (window.requestIdleCallback) requestIdleCallback(prepareView, { timeout: 900 });
+  else setTimeout(prepareView, 0);
+});

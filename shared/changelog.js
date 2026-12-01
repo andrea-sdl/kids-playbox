@@ -1,12 +1,50 @@
-// What changed in each release. The newest release comes first, and its
-// version must match VERSION in sw.js (a test checks this), so every
-// release gets an entry.
-//
-// target: a game id, or 'app' for the whole app.
-// type:   'new', 'updated' or 'fixed'.
-// text:   a translation key, in notes/release-notes.js.
+// Keep releases newest first. The latest version must match sw.js.
+function illustratedRelease(version, type, games) {
+  return {
+    version,
+    date: '2026-11-30',
+    changes: games.map(target => ({ target, type, text: `changes.v${version}.${target}` })),
+  };
+}
 
 export const RELEASES = [
+  {
+    version: 53,
+    date: '2026-12-01',
+    changes: [{ target: 'app', type: 'updated', text: 'changes.v53.app' }],
+  },
+  ...[52, 51].map(version => ({
+    version,
+    date: '2026-12-01',
+    changes: [{ target: 'moth', type: 'updated', text: `changes.v${version}.moth` }],
+  })),
+  {
+    version: 50,
+    date: '2026-12-01',
+    changes: [
+      { target: 'moth', type: 'updated', text: 'changes.v50.moth' },
+      { target: 'puddle', type: 'fixed', text: 'changes.v50.puddle' },
+    ],
+  },
+  {
+    version: 49,
+    date: '2026-11-30',
+    changes: [
+      { target: 'moonboot', type: 'fixed', text: 'changes.v49.moonboot' },
+      { target: 'app', type: 'updated', text: 'changes.v49.app' },
+    ],
+  },
+  illustratedRelease(48, 'updated', ['sock', 'puddle', 'moonboot', 'moth']),
+  illustratedRelease(47, 'updated', ['sock', 'moth', 'puddle', 'moonboot']),
+  illustratedRelease(46, 'new', ['sock', 'moth', 'puddle', 'moonboot']),
+  {
+    version: 45,
+    date: '2026-11-30',
+    changes: [
+      { target: 'skate', type: 'updated', text: 'changes.v45.skate' },
+      { target: 'drive', type: 'updated', text: 'changes.v45.drive' },
+    ],
+  },
   {
     version: 44,
     date: '2026-11-18',
