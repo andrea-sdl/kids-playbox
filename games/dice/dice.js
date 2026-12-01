@@ -498,9 +498,9 @@ function renderSound() {
 
 function renderMusic() {
   els.music.setAttribute('aria-pressed', String(state.music));
-  let label = t('dice.musicOff');
+  let label = t('common.musicOff');
   if (state.music) {
-    label = t('dice.musicOn');
+    label = t('common.musicOn');
   }
   els.music.setAttribute('aria-label', label);
   els.music.title = label;

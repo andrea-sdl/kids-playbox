@@ -9,6 +9,11 @@ function illustratedRelease(version, type, games) {
 
 export const RELEASES = [
   {
+    version: 56,
+    date: '2026-12-01',
+    changes: [{ target: 'app', type: 'updated', text: 'changes.v56.app' }],
+  },
+  {
     version: 55,
     date: '2026-12-01',
     changes: [

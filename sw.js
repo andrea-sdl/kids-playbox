@@ -10,7 +10,7 @@
 // The file lists live in offline.json. Bump VERSION on every release so
 // players get the update on their next visit.
 
-const VERSION = 'playbox-v55';
+const VERSION = 'playbox-v56';
 const MANIFEST_URL = './offline.json';
 const CLIENT_VERSIONS = './.playbox-client-versions';
 

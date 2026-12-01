@@ -7,7 +7,7 @@ import { buildTower, crossing, ledgeY, pace } from './platforms.js';
 
 words('puddle', {
   noteSound: ['Ting!', 'Din!', '¡Tin!', 'Tim!', 'Kling!'],
-  chime: ['Chime', 'Suona', 'Tañer', 'Tocar', 'Klingen'],
+  chime: ['Bell', 'Campana', 'Campana', 'Sino', 'Glocke'],
   chimeHint: [
     'Ring your chime near a bat to send it fluttering away.',
     'Suona vicino a un pipistrello per farlo volare via.',
@@ -26,7 +26,7 @@ let cameraX, facing, on, jumped, notes, finished, scared, sparks, lastWarning;
 
 game.control('left', 'left', '←', game.text('left'), ['ArrowLeft', 'KeyA']);
 game.control('left', 'right', '→', game.text('right'), ['ArrowRight', 'KeyD']);
-game.control('right', 'chime', '♫', game.text('chime'), ['KeyX', 'KeyE']);
+game.control('right', 'chime', game.text('chime'), game.text('chime'), ['KeyX', 'KeyE']);
 game.control('right', 'jump', game.text('jump'), game.text('jump'), ['Space', 'ArrowUp', 'KeyW']);
 
 function respawn() {

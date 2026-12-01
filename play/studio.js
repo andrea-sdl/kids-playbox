@@ -5,6 +5,7 @@ import {
   setupFullscreen,
   STAR_SVG,
 } from '../shared/chrome.js';
+import { createMusic } from '../games/dice/music.js';
 import { t } from '../shared/i18n.js';
 import { readJSON, writeJSON } from '../shared/store.js';
 import { getAudioContext } from '../shared/audio.js';
@@ -14,25 +15,9 @@ import { frameQuality } from '../gfx/frame-quality.js';
 
 words('arcade', {
   play: ['Play', 'Gioca', 'Jugar', 'Jogar', 'Spielen'],
-  menu: ['Game menu', 'Menu di gioco', 'Menú del juego', 'Menu do jogo', 'Spielmenü'],
-  resume: ['Keep playing', 'Continua', 'Continuar', 'Continuar', 'Weiterspielen'],
-  pause: ['Pause', 'Pausa', 'Pausa', 'Pausa', 'Pause'],
-  paused: ['Paused', 'In pausa', 'En pausa', 'Em pausa', 'Pausiert'],
-  change: ['Change difficulty', 'Cambia difficoltà', 'Cambiar dificultad', 'Mudar dificuldade', 'Schwierigkeit ändern'],
-  restart: [
-    'Start a new game',
-    'Inizia una nuova partita',
-    'Empezar de nuevo',
-    'Começar de novo',
-    'Neu beginnen',
-  ],
-  difficulty: ['Difficulty', 'Difficoltà', 'Dificultad', 'Dificuldade', 'Schwierigkeit'],
-  easy: ['Easy', 'Facile', 'Fácil', 'Fácil', 'Leicht'],
-  medium: ['Medium', 'Media', 'Media', 'Média', 'Mittel'],
-  hard: ['Hard', 'Difficile', 'Difícil', 'Difícil', 'Schwer'],
+  music: ['Music', 'Musica', 'Música', 'Música', 'Musik'],
   close: ['Continue', 'Continua', 'Continuar', 'Continuar', 'Weiter'],
 });
-const levels = ['easy', 'medium', 'hard'];
 const common = (key) => t('arcade.' + key);
 export const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 
@@ -50,54 +35,81 @@ export function arcade(id) {
   const stage = document.querySelector('.stage');
   const canvas = stage.querySelector('canvas');
   const dialog = stage.querySelector('dialog');
-  const cover = dialog.querySelector('.intro-cover');
+  const preview = stage.querySelector('.round-preview');
+  const play = preview.querySelector('button');
   const choices = stage.querySelector('.choices');
-  const settings = stage.querySelector('.settings');
-  const home = stage.querySelector('.home-link');
   const notice = stage.querySelector('.notice');
   const title = t('game.' + id + '.title');
   const text = (key, vars) => t(id + '.' + key, vars);
-  const favorite = stage.querySelector('.favorite-button');
-  const sound = stage.querySelector('.sound-button');
-  const menu = stage.querySelector('.menu-key');
+  const bar = document.querySelector('.topbar');
+  const favorite = bar.querySelector('.favorite-button');
+  const music = createMusic();
+  const songs = { moth: 'princess', sock: 'explorer', moonboot: 'pixel', puddle: 'mage' };
   const held = new Map();
   const touchUntil = new Map();
   const edges = new Set();
   const bindings = new Map();
   const buttons = new Map();
-  let audible = readJSON(id + ':sound', true) !== false;
-  let difficulty = readJSON(id + ':difficulty', 0);
-  if (![0, 1, 2].includes(difficulty)) difficulty = 0;
+  const savedLevel = readJSON(id + ':difficulty', 0);
+  const difficulty = [0, 1, 2].includes(savedLevel) ? savedLevel : 0;
   let lifecycle;
   let lastTime = 0;
   let elapsedNotice = 0;
-  let begun = false;
+  let started = false;
   let starting = false;
+  let audioAllowed = false;
   let frame = 0;
   let dismiss = null;
 
   document.title = title + ' · Playbox';
   canvas.setAttribute('aria-label', title);
-  const pauseIcon = menu.firstElementChild;
   favorite.innerHTML = STAR_SVG;
   setupFavoriteButton(favorite, id, title);
-  setupFullscreen(stage.querySelector('.fullscreen-button'));
+  setupFullscreen(bar.querySelector('.fullscreen-button'), { slot: document.querySelector('.focus-slot') });
   setupLanguage();
   registerServiceWorker(id);
 
-  function soundIcon() {
-    sound.textContent = audible ? '♫' : '♩';
-    sound.setAttribute('aria-label', t('common.sound'));
-    sound.setAttribute('aria-pressed', String(audible));
+  function audioButton(kind, onChange) {
+    const button = bar.querySelector('.' + kind + '-button');
+    const storageKey = id + ':' + kind;
+    function render(on) {
+      button.setAttribute('aria-pressed', String(on));
+      const state = on ? 'On' : 'Off';
+      const label = t('common.' + kind + state);
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      button.querySelector('.' + kind + '-on').toggleAttribute('hidden', !on);
+      button.querySelector('.' + kind + '-off').toggleAttribute('hidden', on);
+    }
+    render(readJSON(storageKey, true) === true);
+    button.onclick = () => {
+      const on = button.getAttribute('aria-pressed') !== 'true';
+      writeJSON(storageKey, on);
+      render(on);
+      onChange?.(on);
+    };
+    return button;
   }
-  soundIcon();
-  sound.onclick = () => {
-    audible = !audible;
-    writeJSON(id + ':sound', audible);
-    soundIcon();
-  };
+  const sound = audioButton('sound', () => tone(480, 0.06));
+  const musicButton = audioButton('music', syncMusic);
+
+  function syncMusic() {
+    if (audioAllowed && !document.hidden && musicButton.getAttribute('aria-pressed') === 'true') {
+      music.play(songs[id]);
+    } else {
+      music.stop();
+    }
+  }
+  function allowAudio() {
+    if (audioAllowed) return;
+    audioAllowed = true;
+    syncMusic();
+  }
+  document.addEventListener('click', allowAudio, { once: true });
+  document.addEventListener('keydown', allowAudio, { once: true });
+
   function tone(hz, duration = 0.18, wave = 'sine', volume = 0.075) {
-    if (!audible || document.hidden) return;
+    if (sound.getAttribute('aria-pressed') === 'false' || document.hidden) return;
     const context = getAudioContext();
     if (!context) return;
     const osc = context.createOscillator();
@@ -128,11 +140,9 @@ export function arcade(id) {
     stage.querySelector('.description').textContent = body;
     dialog.querySelector('.dialog-art')?.remove();
     choices.replaceChildren();
-    stage.append(menu);
-    settings.hidden = screen !== 'menu';
-    home.hidden = !['menu', 'intro', 'error'].includes(screen);
+    canvas.inert = true;
     dismiss = null;
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) dialog.show();
   }
   function tick(now) {
     frame = 0;
@@ -151,33 +161,32 @@ export function arcade(id) {
   function resume() {
     if (starting) return;
     if (dialog.open) dialog.close();
-    stage.append(menu);
-    menu.replaceChildren(pauseIcon);
-    menu.setAttribute('aria-label', common('pause'));
+    canvas.inert = false;
     dismiss = null;
     clearInput();
     canvas.focus({ preventScroll: true });
     lastTime = 0;
     if (!frame) frame = requestAnimationFrame(tick);
   }
-  async function startRound(fresh = false) {
-    if (starting) return;
+  async function startRound() {
+    if (starting || started) return;
     starting = true;
+    preview.hidden = true;
     open('loading', title, t('load.preparing'));
     dialog.querySelector('.description').setAttribute('role', 'status');
+    const cover = preview.querySelector('img');
     if (!cover.complete) cover.removeAttribute('src');
     notice.textContent = '';
-    writeJSON(id + ':difficulty', difficulty);
     try {
       // Give the browser a paint before synchronous scene and shader construction.
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       await lifecycle.prepare?.();
-      lifecycle.begin(difficulty, fresh);
+      lifecycle.begin(difficulty);
       lifecycle.draw();
-      begun = true;
+      started = true;
     } catch (error) {
       open('error', title, t('load.failed'));
-      choice(choices, t('load.retry'), () => startRound(fresh), true).focus();
+      choice(choices, t('load.retry'), startRound, true).focus();
       console.error('Game round failed to start', error);
       return;
     } finally {
@@ -185,59 +194,24 @@ export function arcade(id) {
       dialog.querySelector('.description').removeAttribute('role');
     }
     resume();
-    if (document.hidden) pause();
   }
-  function intro() {
-    begun = false;
-    if (!cover.hasAttribute('src')) cover.src = 'cover.webp';
-    open('intro', title, text('intro'));
-    dialog.append(menu);
-    menu.textContent = common('menu');
-    menu.setAttribute('aria-label', common('menu'));
-    const group = document.createElement('div');
-    group.className = 'difficulty';
-    group.setAttribute('role', 'group');
-    group.setAttribute('aria-label', common('difficulty'));
-    choices.append(group);
-    levels.forEach((key, i) => {
-      const item = choice(group, common(key), () => {
-        difficulty = i;
-        [...group.children].forEach((b, index) => b.setAttribute('aria-pressed', String(index === i)));
-      });
-      item.setAttribute('aria-pressed', String(i === difficulty));
-    });
-    choice(choices, common('play'), () => startRound(), true).focus();
-  }
-  function pause() {
-    const fromIntro = dialog.open && dialog.dataset.screen === 'intro';
-    if (!fromIntro && (!begun || dialog.open)) return;
-    open('menu', common(fromIntro ? 'menu' : 'paused'), '');
-    if (fromIntro) {
-      dismiss = () => {
-        intro();
-        menu.focus();
-      };
-      choice(choices, common('close'), dismiss, true).focus();
-      return;
-    }
-    dismiss = resume;
-    choice(choices, common('resume'), resume, true).focus();
-    choice(choices, common('restart'), () => startRound(true));
-    choice(choices, common('change'), intro);
-  }
-  menu.onclick = pause;
-  dialog.addEventListener('cancel', (event) => {
-    event.preventDefault();
-    dismiss?.();
-  });
+  play.addEventListener('click', startRound);
   document.addEventListener('visibilitychange', () => {
+    syncMusic();
     if (document.hidden) {
+      cancelAnimationFrame(frame);
+      frame = 0;
       clearInput();
-      if (begun) pause();
+    } else if (started && !dialog.open) {
+      lastTime = 0;
+      if (!frame) frame = requestAnimationFrame(tick);
     }
   });
   window.addEventListener('blur', clearInput);
-  window.addEventListener('pagehide', clearInput);
+  window.addEventListener('pagehide', () => {
+    clearInput();
+    music.stop();
+  });
 
   function press(key, source) {
     if (dialog.open || held.has(source)) return;
@@ -252,12 +226,13 @@ export function arcade(id) {
     if (![...held.values()].includes(key)) buttons.get(key)?.classList.remove('active');
   }
   window.addEventListener('keydown', (event) => {
-    if (dialog.open || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.code === 'Escape') {
+    if (!stage.contains(event.target) || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.code === 'Escape' && dialog.open && dismiss) {
       event.preventDefault();
-      pause();
+      dismiss();
       return;
     }
+    if (dialog.open) return;
     const key = bindings.get(event.code);
     if (!key) return;
     if (['Enter', 'Space'].includes(event.code) && event.target.closest?.('button,a,select')) return;
@@ -271,10 +246,9 @@ export function arcade(id) {
     stage,
     text,
     tone,
-    intro,
     resume,
     get active() {
-      return begun && !dialog.open && !document.hidden;
+      return started && !dialog.open && !document.hidden;
     },
     held(key) {
       return (
@@ -325,8 +299,6 @@ export function arcade(id) {
     },
     run(callbacks) {
       lifecycle = callbacks;
-      if (document.documentElement.dataset.gameReady === 'true') intro();
-      else document.addEventListener('playbox:game-ready', intro, { once: true });
     },
   };
 }

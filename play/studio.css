@@ -1,31 +1,81 @@
-:root {
-  color-scheme: dark;
-  font-family: ui-rounded, 'Avenir Next', system-ui, sans-serif;
-  --gold: #ffe3a0;
-  --night: #111722;
-  --glass: rgba(15, 24, 37, 0.85);
+.game-page {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  height: var(--app-height);
 }
-* {
-  box-sizing: border-box;
+.game-page .topbar {
+  zoom: var(--large-ui, 1);
 }
-html,
-body {
+@media (max-width: 480px) {
+  .game-page .topbar { padding-bottom: 6px; }
+}
+.game-page main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-width: calc(1040px * var(--large-ui, 1));
+  padding-bottom: 12px;
+}
+body.is-immersive .game-page main {
+  max-width: none;
+}
+body.is-immersive .stage {
+  --hud-top: 70px;
+}
+body.is-immersive .stage dialog {
+  top: 70px;
+  max-height: calc(100% - 82px);
+}
+.round-preview {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-items: end;
   margin: 0;
+}
+.round-preview img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  overflow: hidden;
-  background: #101723;
+  object-fit: cover;
+}
+.round-preview figcaption {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  position: relative;
+  padding: clamp(12px, 3vw, 32px);
+  background: linear-gradient(transparent, #101723ed 20%);
+  padding-top: 40px;
+  color: white;
+  font-weight: 650;
+}
+.round-preview button {
+  background: var(--sun);
+  color: #2b2140;
+}
+.stage:has(.round-preview:not([hidden])) > :not(.round-preview, .focus-slot) {
+  visibility: hidden;
 }
 .stage {
-  position: fixed;
-  inset: 0;
+  --gold: #ffe3a0;
+  --glass: rgba(15, 24, 37, 0.85);
+  position: relative;
+  flex: 1;
+  min-height: 0;
   isolation: isolate;
   overflow: hidden;
+  border: 4px solid var(--line);
+  border-radius: 28px;
+  background: #101723;
+  box-shadow: var(--shadow);
+  color-scheme: dark;
   user-select: none;
   -webkit-user-select: none;
-  touch-action: none;
 }
-.stage[inert] { visibility: hidden; }
+main[inert] .stage { visibility: hidden; }
 .view {
   position: absolute;
   inset: 0;
@@ -35,39 +85,18 @@ body {
   touch-action: none;
   outline: 0;
 }
-button,
-select,
-a {
-  font: inherit;
-}
-button,
-a,
-select {
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
-}
-button {
-  color: inherit;
-  cursor: pointer;
-}
-button:focus-visible,
-a:focus-visible,
-select:focus-visible {
+.stage :focus-visible {
   outline: 3px solid #fff3a4;
   outline-offset: 3px;
 }
-[hidden] {
-  display: none !important;
-}
 .hud,
-.menu-key,
 .pad,
 .notice {
   position: absolute;
   z-index: 2;
 }
 .hud {
-  top: max(12px, env(safe-area-inset-top));
+  top: var(--hud-top, max(12px, env(safe-area-inset-top)));
   left: max(12px, env(safe-area-inset-left));
   padding: 8px 13px;
   max-width: min(70vw, 30rem);
@@ -94,11 +123,6 @@ select:focus-visible {
   box-shadow: inset 0 1px 0 #fff2, 0 3px 9px #0004;
   color: white;
   font-weight: 750;
-}
-.menu-key {
-  top: max(12px, env(safe-area-inset-top));
-  right: max(12px, env(safe-area-inset-right));
-  --glass-line: #d8ebff85;
 }
 .pad {
   bottom: max(15px, env(safe-area-inset-bottom));
@@ -157,17 +181,26 @@ select:focus-visible {
 }
 .stage:has(dialog[open]) .hud,
 .stage:has(dialog[open]) .pad,
-.stage:has(dialog[open]) > .menu-key,
 .stage:has(dialog[open]) .notice {
   visibility: hidden;
 }
+.stage:has(dialog[open])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: #07101d84;
+}
 dialog {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
   color: #fff9e8;
   border: 1px solid #d9e3da66;
   border-radius: 20px;
-  max-width: min(92vw, 490px);
+  max-width: min(calc(100% - 24px), 490px);
   width: max-content;
-  max-height: calc(100dvh - 24px);
+  max-height: calc(100% - 24px);
   margin: auto;
   padding: 0;
   background: #15202e;
@@ -176,13 +209,10 @@ dialog {
   overscroll-behavior: contain;
   touch-action: pan-y;
 }
-dialog::backdrop {
-  background: #07101d84;
-}
 .dialog-body {
   padding: clamp(18px, 4vw, 36px);
 }
-dialog h1 {
+dialog h2 {
   font: 700 clamp(1.7rem, 4vw, 3rem) / 1 Georgia, serif;
   letter-spacing: -0.04em;
   margin: 0;
@@ -195,17 +225,13 @@ dialog h1 {
   white-space: pre-line;
   text-wrap: pretty;
 }
-.choices,
-.settings {
+.choices {
   display: flex;
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
 }
-.choices button,
-.settings button,
-.settings select,
-.home-link {
+.choices button {
   min-height: 44px;
   padding: 9px 14px;
   border-radius: 12px;
@@ -221,177 +247,36 @@ dialog h1 {
   color: #202631;
   border-color: #ffe7b3;
 }
-.difficulty {
-  display: flex;
-  gap: 5px;
-  width: 100%;
-  flex-wrap: wrap;
-  margin-bottom: 5px;
-}
-.difficulty button {
-  font-size: 14px;
-  padding: 7px 10px;
-}
-.settings {
-  margin-top: 12px;
-}
-.settings button {
-  display: grid;
-  place-items: center;
-  min-width: 44px;
-}
-.settings svg,
-.lang-picker svg {
-  width: 20px;
-  height: 20px;
-}
-.settings .favorite-button svg {
-  fill: #62727d;
-}
-.settings .favorite-button[aria-pressed='true'] svg {
-  fill: #ffd464;
-}
-.lang-picker {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-}
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-.home-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3em;
-  align-items: center;
-  margin-top: 12px;
-  background: transparent;
-  border-color: transparent;
-  padding-left: 0;
-}
-dialog .intro-cover {
-  display: none;
-}
-dialog[data-screen='intro'] {
-  inset: 0;
-  max-width: none;
-  max-height: none;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  border-radius: 0;
-  background: #111b27;
-  isolation: isolate;
-}
-dialog[data-screen='intro'] .menu-key {
-  width: auto;
-  padding-inline: 12px;
-}
-dialog[data-screen='menu'] h1 {
-  margin-bottom: 12px;
-  text-align: center;
-  font: 900 1.7rem/1.1 system-ui, sans-serif;
-}
-dialog[data-screen='menu'] .choices {
-  display: grid;
-}
-dialog[data-screen='menu'] .dialog-body {
-  width: min(85vw, 360px);
-}
-dialog[data-screen='menu'] .description:empty {
-  display: none;
-}
-dialog[data-screen='intro'] .intro-cover {
-  display: block;
-  position: absolute;
-  z-index: -2;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 60% center;
-  pointer-events: none;
-}
-dialog[data-screen='intro']::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(
-      90deg,
-      rgba(8, 15, 24, 0.94),
-      rgba(8, 15, 24, 0.72) 40%,
-      rgba(8, 15, 24, 0.04) 81%
-    );
-}
-dialog[data-screen='intro'] .dialog-body {
-  min-height: 100%;
-  max-width: 620px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-  padding: clamp(22px, 6vw, 92px);
-  padding-top: max(22px, env(safe-area-inset-top));
-  padding-bottom: max(18px, env(safe-area-inset-bottom));
-}
-dialog[data-screen='intro'] h1 {
-  font-size: clamp(2.6rem, 6.5vw, 6.2rem);
-}
-body[data-game='sock'] {
+body[data-game='sock'] .stage {
   --gold: #ffdf91;
 }
-body[data-game='puddle'] {
+body[data-game='puddle'] .stage {
   --gold: #ffd183;
 }
-body[data-game='moth'] {
+body[data-game='moth'] .stage {
   --gold: #e5efb9;
 }
-body[data-game='moonboot'] {
+body[data-game='moonboot'] .stage {
   --gold: #a6e6e1;
 }
 @media (max-aspect-ratio: 3/4) {
-  dialog[data-screen='intro'] .intro-cover {
-    inset: 0 auto auto 50%;
-    width: auto;
-    height: 75%;
-    transform: translateX(-50%);
-  }
-  dialog[data-screen='intro']::before {
-    background: linear-gradient(0deg, #0b1420 5%, #0b1420e6 34%, #0b142040 76%);
-  }
-  dialog[data-screen='intro'] .dialog-body {
-    justify-content: flex-end;
-    padding-bottom: max(30px, env(safe-area-inset-bottom));
-  }
   .pad.middle button {
     max-width: 30vw;
     font-size: 13px;
   }
 }
 @media (max-height: 440px) {
-  dialog[data-screen='intro'] h1 {
-    font-size: 2.5rem;
-  }
   .dialog-body {
     padding: 15px 23px;
   }
   .description {
     margin: 8px 0;
   }
-  .home-link {
-    margin-top: 3px;
-  }
 }
 .book-key {
   position: absolute;
   z-index: 2;
-  right: max(63px, calc(env(safe-area-inset-right) + 61px));
+  right: 12px;
   top: max(12px, env(safe-area-inset-top));
   width: 45px;
   height: 45px;
@@ -408,7 +293,7 @@ body[data-game='moonboot'] {
   position: absolute;
   z-index: 1;
   right: max(12px, env(safe-area-inset-right));
-  top: calc(max(12px, env(safe-area-inset-top)) + 53px);
+  top: 12px;
   width: clamp(74px, 10vw, 112px);
   background: #121c2ccd;
   border: 1px solid #d5dac577;
@@ -438,7 +323,7 @@ body[data-game='moonboot'] {
 }
 .mission-chart {
   position: absolute;
-  top: calc(max(12px, env(safe-area-inset-top)) + 63px);
+  top: calc(var(--hud-top, max(12px, env(safe-area-inset-top))) + 63px);
   left: max(12px, env(safe-area-inset-left));
   width: clamp(115px, 20vw, 202px);
   height: 40px;
@@ -449,6 +334,18 @@ body[data-game='moonboot'] {
 }
 .stage:has(dialog[open]) .mission-chart {
   visibility: hidden;
+}
+body.is-immersive .mission-chart {
+  top: 12px;
+  left: auto;
+  right: 12px;
+}
+@media (min-width: 620px) and (max-height: 440px) {
+  body.is-immersive[data-game='moonboot'] .hud {
+    top: 12px;
+    left: 154px;
+    max-width: calc(100% - 180px - clamp(115px, 20vw, 202px));
+  }
 }
 .trajectory-guide {
   position: absolute;
@@ -489,43 +386,22 @@ body[data-game='moonboot'] {
   .hud,
   .notice,
   .pad,
-  .menu-key,
   .book-key,
   .flight-map,
   .mission-chart,
-  dialog:not([data-screen='intro']) {
+  dialog {
     zoom: 1.55;
-  }
-  dialog[data-screen='intro'] .dialog-body {
-    max-width: 950px;
-  }
-  dialog[data-screen='intro'] .description,
-  dialog[data-screen='intro'] .choices,
-  dialog[data-screen='intro'] .home-link {
-    zoom: 1.45;
   }
 }
 @media (min-width: 3200px) and (min-height: 1600px) {
   .hud,
   .notice,
   .pad,
-  .menu-key,
   .book-key,
   .mission-chart,
   .flight-map,
-  dialog:not([data-screen='intro']) {
+  dialog {
     zoom: 2;
-  }
-  dialog[data-screen='intro'] .dialog-body {
-    max-width: 1200px;
-  }
-  dialog[data-screen='intro'] h1 {
-    font-size: 8rem;
-  }
-  dialog[data-screen='intro'] .description,
-  dialog[data-screen='intro'] .choices,
-  dialog[data-screen='intro'] .home-link {
-    zoom: 1.8;
   }
 }
 [data-game='moonboot'] .pad.left {
@@ -540,19 +416,24 @@ body[data-game='moonboot'] {
   background: var(--gold);
   color: #15252c;
 }
-dialog[data-screen='intro'] .home-link {
-  position: absolute;
-  top: max(12px, env(safe-area-inset-top));
-  left: max(12px, env(safe-area-inset-left));
-  margin: 0;
-  padding-inline: 12px;
-  background: var(--glass);
-  border-color: #d8ebff85;
-}
-dialog[data-screen='intro'] .dialog-body {
-  padding-top: calc(max(12px, env(safe-area-inset-top)) + 55px);
-}
 [data-game='moonboot'] .stage:has(#aim-controls:not([hidden])) .notice {
   top: calc(max(12px, env(safe-area-inset-top)) + 110px);
   bottom: auto;
+}
+@media (min-width: 620px) and (max-height: 440px) {
+  body.is-immersive[data-game='moonboot'] .stage:has(#aim-controls:not([hidden])) .notice {
+    top: 76px;
+  }
+}
+@media (max-width: 360px) {
+  [data-game='moonboot'] .pad.right {
+    max-width: calc(50% - 61px);
+  }
+  [data-game='moonboot'] .aim-toggle {
+    min-width: 0;
+    max-width: 100%;
+    padding-inline: 5px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
 }

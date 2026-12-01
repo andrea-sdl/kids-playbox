@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#111827">
+  <meta name="theme-color" content="#fff6e9">
   <meta name="description" content="Cross the roofs of a rain-soaked castle and ring its bells.">
   <title>Puddle Jump Band · Playbox</title>
   <link rel="manifest" href="../../manifest.webmanifest">
   <link rel="icon" href="../../icons/icon.svg">
+  <link rel="stylesheet" href="../../shared/base.css">
   <link rel="stylesheet" href="../../play/studio.css">
   <link rel="stylesheet" href="../../play/comic.css">
   <link rel="modulepreload" href="game.js">
-  <link rel="stylesheet" href="../../shared/game-controls.css">
   <link rel="stylesheet" href="../../shared/game-loader.css">
   <script type="module">import(document.querySelector('[data-game-entry]').dataset.gameEntry).catch(() => {});</script>
   <script type="module" src="../../shared/game-loader.js" data-game-entry="./game.js"
@@ -30,29 +30,53 @@
       </div>
     </div>
   </aside>
-  <main data-game-content inert class="stage" aria-label="Puddle Jump Band">
-    <canvas class="view" tabindex="0" aria-label="Puddle Jump Band"></canvas>
-    <div class="hud"><strong></strong><span></span></div>
-    <button class="menu-key hud-button" type="button" aria-label="Pause" aria-haspopup="dialog">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg>
-    </button>
-    <div class="notice" role="status" aria-live="polite"></div>
-    <div class="pad left"></div><div class="pad middle"></div><div class="pad right"></div>
-    <dialog aria-labelledby="dialog-title">
-      <img class="intro-cover" src="cover.webp" fetchpriority="low" alt="">
-      <div class="dialog-body">
-        <h1 id="dialog-title">Puddle Jump Band</h1>
-        <p class="description">Cross the roofs of a rain-soaked castle and ring its bells.</p>
-        <div class="choices"></div>
-        <div class="settings" hidden>
-          <button type="button" class="fullscreen-button"></button>
-          <button type="button" class="sound-button"></button>
-          <button type="button" class="favorite-button"></button>
-          <div class="lang-slot"></div>
-        </div>
-        <a class="home-link" href="../../">‹ <span data-i18n="common.allGames">All games</span></a>
-      </div>
-    </dialog>
-  </main>
+  <div class="game-page">
+    <header data-game-content inert class="topbar">
+      <a class="chunky-button icon-button" href="../../" aria-label="Back to all games" title="All games" data-i18n-attr="aria-label:common.back title:common.allGames">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
+      <h1 id="game-title" data-i18n="game.puddle.title">Puddle Jump Band</h1>
+      <button class="chunky-button icon-button music-button" type="button" aria-pressed="true" aria-label="Music" data-i18n-attr="aria-label:arcade.music">
+        <svg class="music-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5.5l10-2v12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><circle cx="6.5" cy="17.5" r="3" fill="currentColor"/><circle cx="16.5" cy="15.5" r="3" fill="currentColor"/></svg>
+        <svg class="music-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V5.5l10-2v12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" opacity=".45"/><circle cx="6.5" cy="17.5" r="3" fill="currentColor" opacity=".45"/><circle cx="16.5" cy="15.5" r="3" fill="currentColor" opacity=".45"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+      </button>
+      <button class="chunky-button icon-button sound-button" type="button" aria-pressed="true" aria-label="Sound" data-i18n-attr="aria-label:common.sound">
+        <svg class="sound-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        <svg class="sound-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+      </button>
+      <button class="chunky-button icon-button fullscreen-button" type="button" aria-pressed="false"></button>
+      <button class="chunky-button icon-button star-button favorite-button" type="button"></button>
+    </header>
+    <main data-game-content inert>
+      <section class="stage" aria-labelledby="game-title">
+        <div class="focus-slot"></div>
+        <figure class="round-preview">
+          <img src="cover.webp" alt="">
+          <figcaption>
+            <span data-i18n="puddle.intro">Cross the roofs of a rain-soaked castle and ring its bells.</span>
+            <button class="chunky-button" type="button" data-i18n="arcade.play">Play</button>
+          </figcaption>
+        </figure>
+        <canvas inert class="view" tabindex="0" aria-label="Puddle Jump Band"></canvas>
+        <div class="hud"><strong></strong><span></span></div>
+        <div class="notice" role="status" aria-live="polite"></div>
+        <div class="pad left"></div><div class="pad middle"></div><div class="pad right"></div>
+        <dialog aria-labelledby="dialog-title">
+          <div class="dialog-body">
+            <h2 id="dialog-title"></h2>
+            <p class="description"></p>
+            <div class="choices"></div>
+          </div>
+        </dialog>
+      </section>
+    </main>
+  </div>
+  <footer data-game-content inert class="site-footer">
+    <p>
+      <span data-i18n="common.footer">Brought to you by Andrea Grassi,</span>
+      <a href="https://givemethechills.com" target="_blank" rel="noopener">Givemethechills</a>
+    </p>
+    <div class="lang-slot"></div>
+  </footer>
 </body>
 </html>

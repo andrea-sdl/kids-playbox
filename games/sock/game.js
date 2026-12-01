@@ -307,9 +307,9 @@ function draw(frameSeconds) {
 }
 game.run({
   prepare: prepareOpeningArt,
-  begin(d, fresh) {
+  begin(d) {
     difficulty = d;
-    const prior = fresh ? null : readJSON(saveKey(), null);
+    const prior = readJSON(saveKey(), null);
     index = [0, 1, 2].includes(prior?.index) ? prior.index : 0;
     found = prior?.found === true;
     witness = prior?.witness === true;

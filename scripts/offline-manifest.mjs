@@ -23,7 +23,7 @@ const legacyArt = new Set([
 ]);
 
 // Files outside games/<id>/ that a game needs.
-const arcade = ['shared/game-controls.css', 'play/studio.css', 'play/studio.js', 'play/words.js', 'gfx/frame-quality.js'];
+const arcade = ['games/dice/music.js', 'games/dice/songs.js', 'play/studio.css', 'play/studio.js', 'play/words.js', 'gfx/frame-quality.js'];
 const flight = [...arcade, 'vendor/three', 'gfx/surface-budget.js', 'gfx/local-lighting.js'];
 const GAME_EXTRAS = {
   forest: ['gfx/frame-quality.js', 'gfx/surface-budget.js'],

@@ -1,27 +1,27 @@
 /* Ink, paper and a hard printed shadow carry the story into its controls. */
-body {
+.stage {
   --paper: #fff1cf;
-  --ink: #221c2c;
+  --comic-ink: #221c2c;
   --spot: #f4bc52;
   --letter: 'Avenir Next Condensed', 'Arial Narrow', system-ui, sans-serif;
 }
-body[data-game='puddle'] {
+body[data-game='puddle'] .stage {
   --paper: #fff1d2;
-  --ink: #241e32;
+  --comic-ink: #241e32;
   --spot: #8bddd2;
 }
 .hud,
 .notice,
 .book-key,
 .pad button {
-  color: var(--ink);
+  color: var(--comic-ink);
   background: var(--paper);
-  border: 2px solid var(--ink);
+  border: 2px solid var(--comic-ink);
   border-radius: 4px 8px 3px 4px;
-  box-shadow: 3px 3px 0 var(--ink);
+  box-shadow: 3px 3px 0 var(--comic-ink);
 }
 .hud {
-  border-left: 6px solid var(--ink);
+  border-left: 6px solid var(--comic-ink);
   padding: 7px 12px;
   transform: rotate(-0.7deg);
   background: linear-gradient(112deg, #fff8e4, var(--paper));
@@ -41,24 +41,24 @@ body[data-game='puddle'] {
 .pad button.active,
 .pad button:active {
   background: var(--spot);
-  box-shadow: 1px 1px 0 var(--ink);
+  box-shadow: 1px 1px 0 var(--comic-ink);
   transform: translate(1px, 1px);
 }
 .notice {
   background: #ffefd2;
-  color: var(--ink);
+  color: var(--comic-ink);
   font-weight: 680;
   max-width: min(82vw, 475px);
 }
 dialog[data-screen='panel'] {
   background: var(--paper);
-  color: var(--ink);
-  border: 3px solid var(--ink);
+  color: var(--comic-ink);
+  border: 3px solid var(--comic-ink);
   border-radius: 5px 16px 5px 7px;
-  box-shadow: 6px 6px 0 var(--ink);
+  box-shadow: 6px 6px 0 var(--comic-ink);
   max-width: min(92vw, 580px);
 }
-dialog[data-screen='panel'] h1 {
+dialog[data-screen='panel'] h2 {
   font: 900 italic clamp(23px, 3vw, 37px) / 1.02 var(--letter);
   letter-spacing: -0.035em;
 }
@@ -66,28 +66,21 @@ dialog[data-screen='panel'] .choices {
   clear: both;
 }
 dialog[data-screen='panel'] .choices button {
-  border: 1.75px solid var(--ink);
+  border: 1.75px solid var(--comic-ink);
   border-radius: 4px;
-  box-shadow: 2px 2px 0 var(--ink);
+  box-shadow: 2px 2px 0 var(--comic-ink);
   font-weight: 750;
 }
 dialog[data-screen='panel'] .primary {
   background: var(--spot);
 }
-dialog[data-screen='intro'] h1 {
-  font-family: var(--letter);
-  font-weight: 950;
-  font-style: italic;
-  letter-spacing: -0.05em;
-  text-shadow: 2px 3px 0 #23182e;
-}
 .dialog-art {
   image-rendering: auto;
   float: left;
   margin: 0 20px 14px 0;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--comic-ink);
   background: #f7d8a0;
-  box-shadow: 3px 3px 0 var(--ink);
+  box-shadow: 3px 3px 0 var(--comic-ink);
   width: clamp(90px, 18vw, 135px);
   height: clamp(105px, 20vw, 155px);
   object-fit: contain;
@@ -107,8 +100,7 @@ dialog[data-screen='intro'] h1 {
 }
 @media (prefers-reduced-motion: reduce) {
   .hud,
-  .book-key,
-  .menu-key {
+  .book-key {
     transform: none;
   }
 }

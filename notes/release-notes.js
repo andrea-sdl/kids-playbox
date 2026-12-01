@@ -7,6 +7,7 @@ import { addStrings } from '../shared/i18n.js';
 
 addStrings({
   en: {
+    'changes.v56.app': 'The four illustrated games now sit below the same toolbar as Dice, with Back, music, sound, fullscreen and favorites.',
     'changes.v55.app': 'See when a game is loading. Moth, Sock, Moonboot and Puddle now use the same pause and back controls as the other games.',
     'changes.v55.moonboot': 'Tap to aim, use two fingers to zoom and look around, then press Launch.',
     'changes.v54.skate': 'Skate Star draws less distant scenery on phones for a smoother ride.',
@@ -97,6 +98,7 @@ addStrings({
     'changes.v1.dice': 'The very first game, with four buddies to throw the dice.',
   },
   it: {
+    'changes.v56.app': 'I quattro giochi illustrati ora hanno la stessa barra di Lancia i dadi, con i comandi Indietro, musica, suoni, schermo intero e preferiti.',
     'changes.v55.app': 'Ora puoi vedere quando un gioco si sta caricando. I quattro giochi illustrati usano gli stessi comandi di pausa e ritorno degli altri giochi.',
     'changes.v55.moonboot': 'Tocca per mirare, usa due dita per lo zoom e per guardarti intorno, poi premi Lancia.',
     'changes.v54.skate': 'Su telefono, Skate Star disegna meno dettagli in lontananza per una discesa più fluida.',
@@ -187,6 +189,7 @@ addStrings({
     'changes.v1.dice': 'Il primissimo gioco, con quattro amici che lanciano i dadi.',
   },
   es: {
+    'changes.v56.app': 'Los cuatro juegos ilustrados ahora tienen la misma barra que el juego de dados, con controles para volver, música, sonido, pantalla completa y favoritos.',
     'changes.v55.app': 'Ahora puedes ver cuándo se está cargando un juego. Los cuatro juegos ilustrados comparten los controles de pausa y regreso de los demás juegos.',
     'changes.v55.moonboot': 'Toca para apuntar, usa dos dedos para cambiar el zoom y la vista y pulsa Lanzar.',
     'changes.v54.skate': 'En el teléfono, Skate Star dibuja menos detalles lejanos para que el descenso sea más fluido.',
@@ -277,6 +280,7 @@ addStrings({
     'changes.v1.dice': 'El primer juego, con cuatro amigos que lanzan los dados.',
   },
   'pt-BR': {
+    'changes.v56.app': 'Os quatro jogos ilustrados agora têm a mesma barra do jogo de dados, com controles para voltar, música, som, tela cheia e favoritos.',
     'changes.v55.app': 'Agora você pode ver quando um jogo está carregando. Os quatro jogos ilustrados usam os mesmos controles de pausa e retorno dos outros jogos.',
     'changes.v55.moonboot': 'Toque para mirar, use dois dedos para mudar o zoom e a vista e toque em Lançar.',
     'changes.v54.skate': 'No celular, Skate Star desenha menos detalhes distantes para deixar a descida mais fluida.',
@@ -367,6 +371,7 @@ addStrings({
     'changes.v1.dice': 'O primeiro jogo, com quatro amigos que jogam os dados.',
   },
   de: {
+    'changes.v56.app': 'Die vier illustrierten Spiele haben jetzt dieselbe Leiste wie das Würfelspiel, mit Zurück, Musik, Ton, Vollbild und Favoriten.',
     'changes.v55.app': 'Du siehst jetzt, wenn ein Spiel lädt. Die vier illustrierten Spiele haben dieselben Pause- und Zurück-Funktionen wie die anderen Spiele.',
     'changes.v55.moonboot': 'Tippe zum Zielen, zoome mit zwei Fingern und ändere die Ansicht. Tippe dann auf Starten.',
     'changes.v54.skate': 'Auf dem Handy zeichnet Skate Star weniger Details in der Ferne, damit die Fahrt flüssiger läuft.',
