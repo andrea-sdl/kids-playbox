@@ -28,18 +28,6 @@ export const SONGS = {
     arpSound: 'power',
     pad: false,
   },
-  // Sunny anime pop by the sea: bells over a bouncy bass.
-  sea: {
-    bpm: 112,
-    chords: [[65, 'major'], [64, 'minor'], [62, 'minor'], [67, 'major']],
-    kick: 'x...x...x...x...',
-    snare: '....x.......x...',
-    hat: '..x...x...x...x.',
-    bass: '0..0.7..0..0.7.c',
-    arp: '0123302103213012',
-    arpSound: 'bell',
-    pad: true,
-  },
   // Chilled beats for the snow run.
   mountain: {
     bpm: 92,

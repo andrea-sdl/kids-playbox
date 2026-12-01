@@ -46,7 +46,6 @@ export function grove(spots, scenario, rand, foliageMap, barkMap, windTime) {
     const spruce = scenario === 'mountain';
     let tile = 0;
     if (spruce) tile = 2;
-    if (scenario === 'sea') tile = rand() < 0.2 ? 3 : 1;
     const foot = new THREE.Vector3(x, y - 0.3, z);
     const fork = new THREE.Vector3(x + Math.sin(turn) * 0.3, y + tall * 0.34, z + Math.cos(turn) * 0.32);
     const crown = new THREE.Vector3(x + Math.sin(turn + 0.5) * 0.6, y + tall * 0.95, z + Math.cos(turn + 0.5) * 0.6);

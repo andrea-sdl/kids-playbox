@@ -25,6 +25,7 @@ let chapter,
 let repeat = 0;
 const fingers = new Map();
 let gesture = null;
+let aimStart = null;
 const cameraSettings = { zoom: 1, yaw: 0, tilt: 0 };
 const fineControls = game.stage.querySelector('#aim-controls');
 const toggle = game.stage.querySelector('.aim-toggle');
@@ -220,6 +221,7 @@ function step(dt) {
 function clearGesture() {
   fingers.clear();
   gesture = null;
+  aimStart = null;
 }
 function fingerPair() {
   const [a, b] = fingers.values();
@@ -229,15 +231,29 @@ function fingerPair() {
     span: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
   };
 }
+function aimAtPointer(event) {
+  const target = view.targetAt(event.clientX, event.clientY);
+  if (target) ({ angle, power } = aimAt(target, site.wind));
+}
 game.canvas.addEventListener('pointerdown', event => {
   if (!game.active || state !== 'aim' || event.button !== 0 || fingers.size >= 2) return;
   fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   game.canvas.setPointerCapture(event.pointerId);
-  if (fingers.size === 2) gesture = { ...fingerPair(), ...cameraSettings };
+  if (fingers.size === 1) {
+    // Keep the view steady while the arc follows the finger.
+    aimStart = { angle, power, arc: aimTrail() };
+    aimAtPointer(event);
+  } else {
+    // The first contact of a pinch belongs to the camera, too.
+    if (aimStart) ({ angle, power } = aimStart);
+    aimStart = null;
+    gesture = { ...fingerPair(), ...cameraSettings };
+  }
 });
 game.canvas.addEventListener('pointermove', event => {
   if (!fingers.has(event.pointerId)) return;
   fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (aimStart) aimAtPointer(event);
   if (fingers.size !== 2) return;
   const pair = fingerPair();
   cameraSettings.zoom = clamp(gesture.zoom * pair.span / gesture.span, 0.65, 2.8);
@@ -246,12 +262,12 @@ game.canvas.addEventListener('pointermove', event => {
 });
 function endPointer(event) {
   if (!fingers.delete(event.pointerId)) return;
-  if (!gesture && event.type === 'pointerup') {
-    const target = view.targetAt(event.clientX, event.clientY);
-    if (target) ({ angle, power } = aimAt(target, site.wind));
+  if (aimStart) {
+    if (event.type === 'pointerup') aimAtPointer(event);
+    else ({ angle, power } = aimStart);
   }
   // Lifting the last finger after a pinch must never change the shot.
-  if (!fingers.size) gesture = null;
+  if (!fingers.size) clearGesture();
 }
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   game.canvas.addEventListener(type, endPointer);
@@ -288,6 +304,7 @@ function draw() {
     flightTime,
     touchdown: settle,
     arc,
+    framingArc: aimStart?.arc ?? arc,
     samples,
     trail,
     previousTrail,

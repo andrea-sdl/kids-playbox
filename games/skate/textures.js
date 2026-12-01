@@ -214,9 +214,9 @@ export function trackTexture(scenario, pictures = {}) {
       }
       overlayNoise(ctx, width, height, fine, 0.3);
     }
-  } else if (scenario === 'sea' || scenario === 'japan') {
+  } else if (scenario === 'japan') {
     fade = 0.05;
-    // A coast road: a grass verge and a gravel shoulder on each side, then
+    // Sakura Hill: a grass verge and a gravel shoulder on each side, then
     // asphalt with tar seams, worn wheel paths, edge lines and a dashed
     // middle.
     if (pictures.ground) {
@@ -362,7 +362,7 @@ export function groundTexture(scenario) {
   ctx.fillStyle = '#e4e4e0';
   ctx.fillRect(0, 0, size, size);
   overlayNoise(ctx, size, size, noiseCanvas(256, 4, 4, 61), 0.6);
-  if (scenario === 'meadow' || scenario === 'sea') {
+  if (scenario === 'meadow') {
     // Blades of grass.
     for (let i = 0; i < 9000; i += 1) {
       const x = rand() * size;
@@ -423,16 +423,6 @@ export function rampTexture(scenario) {
       ctx.fillRect(0, i * 32, size, 2);
     }
     overlayNoise(ctx, size, size, noise, 0.4);
-  } else if (scenario === 'sea') {
-    // Painted wooden planks.
-    for (let i = 0; i < 8; i += 1) {
-      const tone = 236 - (i % 3) * 6;
-      ctx.fillStyle = `rgb(${tone - 20}, ${tone - 6}, ${tone + 10})`;
-      ctx.fillRect(0, i * 32, size, 32);
-      ctx.fillStyle = 'rgba(60, 80, 110, 0.35)';
-      ctx.fillRect(0, i * 32, size, 2);
-    }
-    overlayNoise(ctx, size, size, noise, 0.2);
   } else if (scenario === 'mountain') {
     // Packed snow with the snow machine's lines.
     ctx.fillStyle = '#e3eaf4';

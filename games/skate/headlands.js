@@ -7,7 +7,6 @@ const LENGTH = 1600;
 const PALETTES = {
   meadow: ['#b0a78a', '#8e8874', '#67714e'],
   japan: ['#c5bea7', '#8e8a73', '#588051'],
-  sea: ['#c2bdaa', '#8f8a76', '#5c6d52'],
   mountain: ['#929fa4', '#646b69', '#c3cdd0'],
   desert: ['#d4b089', '#95684a', '#ba9168'],
 };

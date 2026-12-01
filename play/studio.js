@@ -15,6 +15,10 @@ import { frameQuality } from '../gfx/frame-quality.js';
 
 words('arcade', {
   play: ['Play', 'Gioca', 'Jugar', 'Jogar', 'Spielen'],
+  difficulty: ['Difficulty', 'Difficoltà', 'Dificultad', 'Dificuldade', 'Schwierigkeit'],
+  easy: ['Easy', 'Facile', 'Fácil', 'Fácil', 'Leicht'],
+  medium: ['Medium', 'Media', 'Media', 'Média', 'Mittel'],
+  hard: ['Hard', 'Difficile', 'Difícil', 'Difícil', 'Schwer'],
   music: ['Music', 'Musica', 'Música', 'Música', 'Musik'],
   close: ['Continue', 'Continua', 'Continuar', 'Continuar', 'Weiter'],
 });
@@ -50,8 +54,13 @@ export function arcade(id) {
   const edges = new Set();
   const bindings = new Map();
   const buttons = new Map();
+  const difficulty = document.createElement('select');
+  for (const level of ['easy', 'medium', 'hard']) difficulty.add(new Option(common(level), level));
   const savedLevel = readJSON(id + ':difficulty', 0);
-  const difficulty = [0, 1, 2].includes(savedLevel) ? savedLevel : 0;
+  if ([0, 1, 2].includes(savedLevel)) difficulty.selectedIndex = savedLevel;
+  const difficultyLabel = document.createElement('label');
+  difficultyLabel.append(common('difficulty'), difficulty);
+  play.before(difficultyLabel);
   let lifecycle;
   let lastTime = 0;
   let elapsedNotice = 0;
@@ -181,7 +190,8 @@ export function arcade(id) {
       // Give the browser a paint before synchronous scene and shader construction.
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       await lifecycle.prepare?.();
-      lifecycle.begin(difficulty);
+      writeJSON(id + ':difficulty', difficulty.selectedIndex);
+      lifecycle.begin(difficulty.selectedIndex);
       lifecycle.draw();
       started = true;
     } catch (error) {
@@ -232,7 +242,7 @@ export function arcade(id) {
       dismiss();
       return;
     }
-    if (dialog.open) return;
+    if (!started || dialog.open || event.target.closest('.focus-slot')) return;
     const key = bindings.get(event.code);
     if (!key) return;
     if (['Enter', 'Space'].includes(event.code) && event.target.closest?.('button,a,select')) return;

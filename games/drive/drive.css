@@ -1499,6 +1499,16 @@ body.is-nitro .view::after {
     gap: 6px 8px;
   }
 
+  body.is-immersive .hud-top {
+    flex-direction: column;
+    align-items: flex-start;
+    right: 208px;
+  }
+
+  body.is-immersive .hud-points {
+    max-width: 100%;
+  }
+
   .hud-card {
     gap: 8px;
     padding: 5px 14px 6px 10px;

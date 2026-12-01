@@ -20,6 +20,9 @@ const legacyArt = new Set([
   ...['cut-cactus', 'cut-deadtree', 'cut-drybush', 'cut-fern', 'cut-jungletree',
     'cut-palm', 'cut-wreck', 'ground-jungle'].map((name) => `./games/drive/art/${name}.webp`),
   './games/skate/art/tile-planks.webp',
+  ...['pano-coast', 'cut-cherry', 'cut-pine'].map((name) => `./games/skate/art/${name}.webp`),
+  './games/skate/models/street-houses.glb.pack',
+  './assets/scenery/coastal-tree.glb.pack',
 ]);
 
 // Files outside games/<id>/ that a game needs.
@@ -36,7 +39,8 @@ const GAME_EXTRAS = {
     'assets/scenery/packed-model.js', 'assets/scenery/models.js', 'assets/scenery/succulents.js',
     'assets/scenery/coupe.glb.pack', 'assets/scenery/boulder.glb.pack', 'shared/tilt.js', 'shared/webgl.js'],
   skate: ['shared/game-controls.css', 'vendor/three', 'gfx/post.js', 'gfx/sky.js', 'gfx/sea.js', 'gfx/surface.js',
-    'gfx/frame-quality.js', 'assets/scenery', 'shared/tilt.js', 'shared/webgl.js'],
+    'gfx/frame-quality.js', 'assets/scenery/packed-model.js', 'assets/scenery/models.js', 'assets/scenery/succulents.js',
+    'assets/scenery/boulder.glb.pack', 'shared/tilt.js', 'shared/webgl.js'],
 };
 
 // These modules are loaded by games and can wait until the first play.

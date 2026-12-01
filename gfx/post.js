@@ -55,6 +55,11 @@ const FRAGMENT = `
   uniform vec3 shadowTint;
   uniform vec3 sunScreen;
   uniform vec3 sunColor;
+  #ifdef PHONE_GLOW
+    uniform sampler2D highlights;
+    uniform vec2 glowStep;
+    uniform float glowAmount;
+  #endif
   varying vec2 vUv;
   #if defined(USE_FLARE) && !defined(LOW_COST_LENS)
     varying float vFlare;
@@ -189,6 +194,15 @@ const FRAGMENT = `
     #if defined(USE_CONTACT_AO) && !defined(LOW_COST_LENS)
       color *= contactLight(vUv);
     #endif
+    #ifdef PHONE_GLOW
+      if (glowAmount > 0.0) {
+        vec3 halo = texture2D(highlights, vUv).rgb * 0.5;
+        halo += (texture2D(highlights, vUv + glowStep).rgb + texture2D(highlights, vUv - glowStep).rgb
+          + texture2D(highlights, vUv + vec2(glowStep.x, -glowStep.y)).rgb
+          + texture2D(highlights, vUv + vec2(-glowStep.x, glowStep.y)).rgb) * 0.125;
+        color += halo * glowAmount;
+      }
+    #endif
     gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -235,7 +249,7 @@ function screenTriangle() {
 
 // The last pass. It has the few things EffectComposer asks of a pass.
 class FinishPass {
-  constructor(full, occlusionCamera) {
+  constructor(full, occlusionCamera, phoneGlow, targetOptions) {
     this.enabled = true;
     // The lens writes directly to the screen, so the next frame can
     // reuse the same HDR scene texture and multisample attachments.
@@ -247,10 +261,14 @@ class FinishPass {
       Object.assign(defines, { USE_ABERRATION: '', USE_SPEED: '', USE_SHARPEN: '', USE_RAYS: '', USE_FLARE: '', RAY_STEPS: 14 });
     }
     if (occlusionCamera) defines.USE_CONTACT_AO = 1;
+    if (phoneGlow) defines.PHONE_GLOW = 1;
     this.material = new THREE.ShaderMaterial({
       defines,
       uniforms: {
         tDiffuse: { value: null },
+        highlights: { value: null },
+        glowStep: { value: new THREE.Vector2() },
+        glowAmount: { value: 0 },
         sceneDepth: { value: null },
         inverseProjection: { value: occlusionCamera?.projectionMatrixInverse },
         resolution: { value: new THREE.Vector2(1, 1) },
@@ -280,28 +298,72 @@ class FinishPass {
     this.scene = new THREE.Scene();
     this.scene.add(this.mesh);
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    if (phoneGlow) {
+      // Only highlights need blurring. Keep them at 1/8 width and height,
+      // and combine them during the color grade to avoid a full-size blend.
+      this.highlights = new THREE.WebGLRenderTarget(1, 1, { ...targetOptions, depthBuffer: false });
+      this.material.uniforms.highlights.value = this.highlights.texture;
+      this.extract = new THREE.ShaderMaterial({
+        uniforms: {
+          tDiffuse: { value: null },
+          stepUV: { value: new THREE.Vector2() },
+          threshold: { value: 1 },
+        },
+        vertexShader: VERTEX,
+        fragmentShader: `
+          uniform sampler2D tDiffuse;
+          uniform vec2 stepUV;
+          uniform float threshold;
+          varying vec2 vUv;
+          vec3 bright(vec2 uv) {
+            vec3 c = texture2D(tDiffuse, uv).rgb;
+            float peak = max(c.r, max(c.g, c.b));
+            return min(c, vec3(8.0)) * smoothstep(threshold, threshold + 0.6, peak);
+          }
+          void main() {
+            vec2 crossStep = vec2(stepUV.x, -stepUV.y);
+            gl_FragColor = vec4(0.25 * (bright(vUv + stepUV) + bright(vUv - stepUV)
+              + bright(vUv + crossStep) + bright(vUv - crossStep)), 1.0);
+          }`,
+        depthTest: false, depthWrite: false, toneMapped: false,
+      });
+    }
   }
 
   setSize(width, height) {
     this.material.uniforms.resolution.value.set(width, height);
+    if (this.highlights) {
+      this.highlights.setSize(Math.max(1, Math.ceil(width / 8)), Math.max(1, Math.ceil(height / 8)));
+      this.material.uniforms.glowStep.value.set(1 / this.highlights.width, 1 / this.highlights.height);
+      this.extract.uniforms.stepUV.value.copy(this.material.uniforms.glowStep.value).multiplyScalar(0.25);
+    }
   }
 
   render(renderer, writeBuffer, readBuffer) {
     this.material.uniforms.tDiffuse.value = readBuffer.texture;
     this.material.uniforms.sceneDepth.value = readBuffer.depthTexture;
+    if (this.highlights && this.material.uniforms.glowAmount.value > 0) {
+      this.extract.uniforms.tDiffuse.value = readBuffer.texture;
+      this.mesh.material = this.extract;
+      renderer.setRenderTarget(this.highlights);
+      renderer.render(this.scene, this.camera);
+      this.mesh.material = this.material;
+    }
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     renderer.render(this.scene, this.camera);
   }
 
   dispose() {
     this.material.dispose();
+    this.highlights?.dispose();
+    this.extract?.dispose();
     this.mesh.geometry.dispose();
   }
 }
 
 // `full` turns on everything; phones pass false. `msaa` is how many samples
 // smooth the edges. Returns the pipeline: call render() each frame.
-export function createPipeline(renderer, scene, camera, { full = true, msaa = 4, halfBloom = false, contactAO = false, compactHDR = false } = {}) {
+export function createPipeline(renderer, scene, camera, { full = true, msaa = 4, halfBloom = false, contactAO = false, compactHDR = false, phoneGlow = false } = {}) {
   const options = { type: THREE.HalfFloatType, samples: msaa, resolveDepthBuffer: contactAO };
   // The finish pass reads RGB. Pack highlights into four bytes per pixel
   // on phones that support this render target, including transparent scenery.
@@ -313,9 +375,9 @@ export function createPipeline(renderer, scene, camera, { full = true, msaa = 4,
   if (contactAO) target.depthTexture = new THREE.DepthTexture(1, 1);
   const composer = new THREE.EffectComposer(renderer, target);
   composer.addPass(new THREE.RenderPass(scene, camera));
-  const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.45, 0.95);
-  composer.addPass(bloom);
-  const finish = new FinishPass(full, contactAO ? camera : null);
+  const bloom = compactHDR ? null : new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.45, 0.95);
+  if (bloom) composer.addPass(bloom);
+  const finish = new FinishPass(full, contactAO ? camera : null, phoneGlow, options);
   composer.addPass(finish);
   const uniforms = finish.material.uniforms;
 
@@ -327,10 +389,17 @@ export function createPipeline(renderer, scene, camera, { full = true, msaa = 4,
   const projected = new THREE.Vector3();
   const forward = new THREE.Vector3();
   let current = { ...DEFAULT_LOOK };
+  let glowEnabled = true;
+
+  function setBloomEnabled(enabled) {
+    glowEnabled = enabled;
+    if (bloom) bloom.enabled = enabled;
+    if (phoneGlow) uniforms.glowAmount.value = enabled ? current.bloom : 0;
+  }
 
   // Phones blur the glow at half size: it's soft anyway.
   function sizeBloom() {
-    if (halfBloom) {
+    if (halfBloom && bloom) {
       bloom.setSize(Math.round((width * pixelRatio) / 2), Math.round((height * pixelRatio) / 2));
     }
   }
@@ -349,9 +418,15 @@ export function createPipeline(renderer, scene, camera, { full = true, msaa = 4,
     // Changes the look. Missing settings keep the neutral values above.
     look(settings = {}) {
       current = { ...DEFAULT_LOOK, ...settings };
-      bloom.strength = current.bloom;
-      bloom.threshold = current.threshold;
-      bloom.radius = current.radius;
+      if (bloom) {
+        bloom.strength = current.bloom;
+        bloom.threshold = current.threshold;
+        bloom.radius = current.radius;
+      }
+      if (phoneGlow) {
+        finish.extract.uniforms.threshold.value = current.threshold;
+        setBloomEnabled(glowEnabled);
+      }
       ['vignette', 'grain', 'aberration', 'saturation', 'contrast', 'sharpen', 'rays', 'rayFloor', 'flare'].forEach((key) => {
         uniforms[key].value = current[key];
       });
@@ -371,12 +446,10 @@ export function createPipeline(renderer, scene, camera, { full = true, msaa = 4,
     },
 
     get bloomOn() {
-      return bloom.enabled;
+      return glowEnabled && Boolean(bloom || phoneGlow);
     },
 
-    setBloomEnabled(enabled) {
-      bloom.enabled = enabled;
-    },
+    setBloomEnabled,
 
     setSamples(samples) {
       for (const buffer of [composer.readBuffer, composer.writeBuffer]) {
@@ -398,7 +471,7 @@ export function createPipeline(renderer, scene, camera, { full = true, msaa = 4,
 
     // For devices that struggle: no more glow.
     dropBloom() {
-      bloom.enabled = false;
+      setBloomEnabled(false);
     },
 
     setPixelRatio(ratio) {
@@ -417,7 +490,7 @@ export function createPipeline(renderer, scene, camera, { full = true, msaa = 4,
     // `time` moves the film grain; pass the same number to keep it still.
     render(time = 0) {
       uniforms.time.value = time;
-      placeSun();
+      if (full) placeSun();
       composer.render();
     },
   };

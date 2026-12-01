@@ -9,7 +9,7 @@
 // at any point is the slope plus the highest piece there, which is all the
 // riding needs.
 
-export const SCENARIOS = ['meadow', 'sea', 'mountain', 'desert', 'japan'];
+export const SCENARIOS = ['meadow', 'japan', 'mountain', 'desert'];
 // What to ride: a skateboard, a snowboard or a bicycle.
 export const BOARDS = ['skate', 'snow', 'bike'];
 // A two-minute session with a score to beat, or riding with no clock.
@@ -116,8 +116,6 @@ export function presetLook(preset) {
 export const HILLS = {
   // A green meadow above a bay.
   meadow: { seed: 11, rolls: [[3, 5, 0.4], [7, 1.4, 2.1]], bends: [[1, 9, 0], [3, 4, 1.3]] },
-  // A coast road along a cliff.
-  sea: { seed: 23, rolls: [[2, 7, 1.2], [5, 2, 0.3]], bends: [[2, 8, 0.6], [5, 2.5, 2]] },
   // A ski run down to a fjord.
   mountain: { seed: 37, rolls: [[4, 4.2, 2.6], [9, 1, 0.9]], bends: [[1, 7, 2.2], [4, 3.5, 0.2]] },
   // A canyon track at sunset.
@@ -498,8 +496,9 @@ export function normalizeSave(raw) {
   if (!raw || typeof raw !== 'object') {
     return save;
   }
-  if (SCENARIOS.includes(raw.scenario)) {
-    save.scenario = raw.scenario;
+  const selected = raw.scenario === 'sea' ? 'japan' : raw.scenario;
+  if (SCENARIOS.includes(selected)) {
+    save.scenario = selected;
   }
   if (BOARDS.includes(raw.board)) {
     save.board = raw.board;
@@ -527,12 +526,14 @@ export function normalizeSave(raw) {
     if (raw.version !== SAVE_VERSION || !raw[field] || typeof raw[field] !== 'object') {
       return;
     }
-    SCENARIOS.forEach((scenario) => {
-      const value = raw[field][scenario];
+    for (const source of [...SCENARIOS, 'sea']) {
+      const scenario = source === 'sea' ? 'japan' : source;
+      const value = raw[field][source];
       if (Number.isInteger(value) && value > 0) {
-        save[field][scenario] = field === 'stars' ? Math.min(3, value) : value;
+        const record = field === 'stars' ? Math.min(3, value) : value;
+        save[field][scenario] = Math.max(record, save[field][scenario] || 0);
       }
-    });
+    }
   });
   return save;
 }

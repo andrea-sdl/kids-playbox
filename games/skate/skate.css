@@ -5,11 +5,6 @@ body {
   --glass-line: rgb(255 255 255 / 0.2);
 }
 
-body[data-scenario="sea"] {
-  --accent: #5fd3ff;
-  --accent-2: #ff8fc0;
-}
-
 body[data-scenario="mountain"] {
   --accent: #9fe3ff;
   --accent-2: #ff5fb4;
@@ -229,15 +224,6 @@ main.skatepark {
     linear-gradient(196deg, transparent 0 44%, #7fcf52 44% 100%),
     linear-gradient(to top, #1a63c9 0 46%, transparent 46%),
     linear-gradient(#1458d2, #b9e0ff);
-}
-
-.art-sea {
-  background:
-    radial-gradient(circle at 78% 30%, #fff 0 9%, transparent 10%),
-    radial-gradient(circle at 70% 34%, #fff 0 8%, transparent 9%),
-    linear-gradient(170deg, transparent 0 60%, #76c455 60% 72%, transparent 72%),
-    linear-gradient(to top, #1a6fd4 0 40%, #f1e0b0 40% 46%, transparent 46%),
-    linear-gradient(#1662e0, #9fdcff);
 }
 
 .art-mountain {
@@ -1067,6 +1053,17 @@ body.is-tilt .controls {
     left: 10px;
     right: 108px;
     gap: 6px 8px;
+  }
+
+  body.is-immersive .hud-top {
+    display: grid;
+    grid-template-columns: max-content max-content;
+    justify-items: start;
+    right: auto;
+  }
+
+  body.is-immersive .hud-score {
+    grid-column: 1 / -1;
   }
 
   .hud-card {

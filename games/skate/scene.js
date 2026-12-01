@@ -1,5 +1,5 @@
 import { Props } from './props.js';
-import { coastalGrove, loadCoastalTree, loadCoupe, loadRock } from '../../assets/scenery/models.js';
+import { loadRock } from '../../assets/scenery/models.js';
 // The 3D world for each hill: the sky, the endless slope with its track,
 // the jumps, ledges and rails on it, the scenery beside it (trees, fences,
 // gates, houses, a viaduct, a ski lift) and, far below, the sea.
@@ -22,7 +22,7 @@ import {
   trackTexture,
   windowsTexture,
 } from './textures.js';
-import { houseShell, loadStreetHouses } from './architecture.js';
+import { houseShell } from './architecture.js';
 import { rampFrame } from './ramp-frame.js';
 import { snowBanks } from './snow-jump.js';
 import { rockField } from './rock-models.js';
@@ -45,9 +45,6 @@ import { sakuraGrove } from './sakura.js';
 import { sakuraPetals } from './sakura-petals.js';
 import { canyonMesas } from './canyon-mesas.js';
 import { sandstoneArch } from './sandstone-arch.js';
-import { terraceHouse, terracePlots } from './terraces.js';
-import { buildLoggia, bellTower } from './campanile.js';
-import { coastalShop, shopSigns } from './shops.js';
 import { coastalBarrier, coastalPavement, streetFittings, utilityTruck } from './roadside.js';
 import { lakeHarbor } from './lake-harbor.js';
 import { belowWater, copyScenery, prepareScenery, sceneryCamera, SceneryLap, softwareRasterizer, terrainOcclusion } from './scenery-lap.js';
@@ -56,7 +53,7 @@ import { agaves, cacti } from '../../assets/scenery/succulents.js';
 import { grassPatch, grove } from './vegetation.js';
 import { createEffects } from './effects.js';
 import { createPipeline } from '../../gfx/post.js';
-import { frameQuality } from '../../gfx/frame-quality.js';
+import { frameQuality, phoneRenderProfile, retinaPixelRatio } from '../../gfx/frame-quality.js';
 import { createSky, skyDirection } from '../../gfx/sky.js';
 import { createSea } from '../../gfx/sea.js';
 import { matchTiling, normalMapFrom } from '../../gfx/surface.js';
@@ -69,8 +66,8 @@ function pickQuality() {
   if (small || touch || limitedMemory || limitedCores) {
     const constrained = (limitedMemory && navigator.deviceMemory <= 2) || (limitedCores && navigator.hardwareConcurrency <= 2);
     return {
-      name: 'low', initial: constrained ? 3 : 2, bestLevel: 2, maxRatio: Math.min(window.devicePixelRatio, constrained ? 1.15 : 1.5),
-      pixels: constrained ? 900000 : 1250000, shadowSize: constrained ? 512 : 1024, msaa: 0, laps: 3, plants: 0.5,
+      name: 'low', ...phoneRenderProfile(window.devicePixelRatio, constrained),
+      shadowSize: constrained ? 512 : 1024, msaa: 0, laps: 3, plants: 0.5,
     };
   }
   return { name: 'high', initial: 0, bestLevel: 0, maxRatio: Math.min(window.devicePixelRatio, 2), pixels: 5600000, shadowSize: 2048, msaa: 4, laps: 4, plants: 1 };
@@ -79,11 +76,11 @@ function pickQuality() {
 // Level zero keeps the full art direction. Lower levels bring in the
 // existing distant models sooner. Collision and trick geometry stay fixed.
 const FRAME_LEVELS = [
-  { resolution: 1,    scenery: 1,    shadowInterval: 0 },
-  { resolution: .88,  scenery: .86,  shadowInterval: 0 },
-  { resolution: .75,  scenery: .70,  shadowInterval: 1 / 30 },
-  { resolution: .62,  scenery: .53,  shadowInterval: 1 / 20 },
-  { resolution: .50,  scenery: .38,  shadowInterval: Infinity },
+  { resolution: 1,    scenery: 1,    shadows: true },
+  { resolution: .88,  scenery: .86,  shadows: true },
+  { resolution: .75,  scenery: .70,  shadows: true },
+  { resolution: .62,  scenery: .53,  shadows: true },
+  { resolution: .50,  scenery: .38,  shadows: false },
 ];
 
 // Sky, light and air for each hill, then the lens and the film: glow
@@ -97,14 +94,7 @@ const LOOKS = {
     sunElevation: 29, sunAzimuth: 52, sunColor: '#fff4e0', sunSize: 0.028, disc: 9, sunPower: 3,
     hemiSky: '#c4e2ff', hemiGround: '#827461', hemiPower: 0.72, clouds: 0.6, exposure: 0.94,
     bloom: 0.12, threshold: 1, radius: 0.55, rays: 0.12, rayFloor: 2.4, flare: 0.3,
-    vignette: 0.26, grain: 0.008, aberration: 0.0005, saturation: 0.96, contrast: 1.06, tint: '#fffaf0', shadowTint: '#000612',
-  },
-  sea: {
-    top: '#1559d8', horizon: '#a8dcff', bottom: '#7fbdf0', fog: '#b4daf8', fogDensity: 0.0007,
-    sunElevation: 32, sunAzimuth: -48, sunColor: '#fff6e6', sunSize: 0.028, disc: 9, sunPower: 2.9,
-    hemiSky: '#bfe2ff', hemiGround: '#827b70', hemiPower: 0.68, clouds: 0.55, exposure: 0.95,
-    bloom: 0.11, threshold: 0.98, radius: 0.55, rays: 0.122, rayFloor: 2.3, flare: 0.3,
-    vignette: 0.26, grain: 0.008, aberration: 0.0005, saturation: 0.96, contrast: 1.05, tint: '#fffaf0', shadowTint: '#000612',
+    vignette: 0.23, grain: 0.008, aberration: 0.0005, saturation: 1.06, contrast: 1.07, tint: '#fffdf5', shadowTint: '#000612',
   },
   mountain: {
     top: '#2f78dc', horizon: '#dcebfa', bottom: '#b9cfe8', fog: '#dde9f6', fogDensity: 0.00085,
@@ -137,15 +127,6 @@ const STYLES = {
     piece: { side: '#8a6a45', top: '#c9a878', metal: '#cfd5de', rail: '#f4f4f0', post: '#8a6a45', log: '#7a5534' },
     roughness: 0.95, trackRoughness: 0.95,
   },
-  sea: {
-    seaSide: -1, shoulder: 7, bank: 0.42, seaBelow: 480, kind: 'dust',
-    ground: ['#7ccb55', '#56a844'], far: '#4b9050', rock: ['#b9ad95', '#93897a'],
-    flowers: ['#ffb6d0', '#ffffff'],
-    sea: '#093c9c', shallow: '#35c2cf', land: '#5fa466', cliff: ['#efe9da', '#d3c9b3'],
-    trees: 120, treeHeight: 9, edge: 'guard', gate: 'torii',
-    piece: { side: '#8ec1ea', top: '#f3eee2', metal: '#f4f6f8', rail: '#e04a3a', post: '#e8e8e2', log: '#8a5a3a' },
-    roughness: 0.95, trackRoughness: 0.93,
-  },
   mountain: {
     seaSide: 1, shoulder: 24, bank: 0.36, seaBelow: 560, kind: 'snow',
     ground: ['#f6f9fe', '#dfe8f4'], far: '#c9d6e8', rock: ['#7f8898', '#5f6878'],
@@ -171,11 +152,6 @@ const ART = {
     ground: 'tile-grass', soil: 'worn-grass', track: 'tile-dirt', path: 'meadow-path', edge: 'tile-timber', rock: 'tile-limestone', ramp: 'plywood', rampNormal: 'plywood-normal', rampRough: 'plywood-rough', pano: 'pano-meadow',
     wall: 'tile-stonewall', roof: 'tile-roof', facade: 'house-fronts', canopy: 'branch-sprays', bark: 'tile-bark',
     trees: ['cut-oak', 'cut-oak', 'cut-cypress'], bushes: ['cut-bush'], flowers: ['cut-pink', 'cut-lilac', 'cut-daisy', 'cut-grass'],
-  },
-  sea: {
-    ground: 'tile-grass', soil: 'worn-grass', pavement: 'concrete', plaster: 'limewash', plasterNormal: 'limewash-normal', track: 'tile-asphalt', edge: 'tile-zinc', rock: 'tile-limestone', ramp: 'plywood', rampNormal: 'plywood-normal', rampRough: 'plywood-rough', pano: 'pano-coast',
-    wall: 'tile-stonewall', roof: 'tile-roof', facade: 'house-fronts', canopy: 'branch-sprays', bark: 'tile-bark',
-    trees: ['cut-pine', 'cut-pine', 'cut-cherry', 'cut-cypress'], bushes: ['cut-bush'], flowers: ['cut-pink', 'cut-daisy', 'cut-grass'],
   },
   mountain: {
     ground: 'tile-snow', timber: 'tile-timber', track: 'tile-corduroy', ramp: 'tile-corduroy', rock: 'tile-granite', pano: 'pano-fjord',
@@ -274,7 +250,9 @@ export function createScene(container) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  // On iOS the hardware PCF sampler can shadow its entire moving frustum.
+  // BasicShadowMap compares depth in the shader and preserves sunlit ground.
+  renderer.shadowMap.type = quality.name === 'low' ? THREE.BasicShadowMap : THREE.PCFShadowMap;
   container.append(renderer.domElement);
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
@@ -290,7 +268,10 @@ export function createScene(container) {
   const sun = new THREE.DirectionalLight(0xffffff, 2.5);
   sun.castShadow = true;
   sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
-  Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 1, far: 300 });
+  // The phone shadow follows the rider. Spend its texels on nearby ground
+  // and let the baked shadows ground the distant scenery.
+  const shadowReach = quality.retina ? 10 : 28;
+  Object.assign(sun.shadow.camera, { left: -shadowReach, right: shadowReach, top: shadowReach, bottom: -shadowReach, near: 1, far: 300 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.014;
   scene.add(sun, sun.target);
@@ -340,7 +321,7 @@ export function createScene(container) {
     contactAO: quality.name === 'high',
     compactHDR: quality.name === 'low',
     msaa: quality.msaa,
-    halfBloom: quality.name === 'low',
+    phoneGlow: quality.retina,
   });
 
   const dot = softDotTexture();
@@ -376,7 +357,6 @@ export function createScene(container) {
   const WEATHER = {
     meadow: { color: '#d8d4c9', size: 0.055, fall: 0.3, drift: 0.9, opacity: 0.45 },
     mountain: { color: '#ffffff', size: 0.13, fall: 2.1, drift: 0.6, opacity: 0.95 },
-    sea: { color: '#ffb7d2', size: 0.10, fall: 1.1, drift: 2.2, opacity: 0.95 },
     desert: { color: '#f3d29b', size: 0.14, fall: 0.2, drift: 7, opacity: 0.6 },
   };
 
@@ -554,7 +534,7 @@ export function createScene(container) {
       gradedLots = [...sites, ...district.lanes];
       return;
     }
-    const lots = { meadow: 12, sea: 27, mountain: 4, desert: 0 }[scenarioName];
+    const lots = { meadow: 12, mountain: 4, desert: 0 }[scenarioName];
     const rand = random(hill.spec.seed + 778);
     sites = [];
     gradedLots = [];
@@ -571,20 +551,6 @@ export function createScene(container) {
         const site = { x, z, setback, halfWidth, front, back: front - 0.8, floor, patrol };
         gradedLots.push(site);
         sites.push(site);
-      } else if (scenarioName === 'sea' && [0, 6, 12, 19, 24].includes(i)) {
-        const x = hill.center(z) - style.seaSide * (HALF_WIDTH + 8.6);
-        const row = terracePlots(x, z, Math.round(i / 3), hill.base);
-        gradedLots.push(...row);
-        sites.push({ x, z, row });
-      } else if (scenarioName === 'sea' && [2, 5, 7].includes(i)) {
-        const loggia = i === 5;
-        setback = loggia ? 8.3 : 7;
-        const x = hill.center(z) - style.seaSide * (HALF_WIDTH + setback);
-        const halfWidth = loggia ? 6.8 : 5.0;
-        const floor = Math.max(hill.base(z - halfWidth), hill.base(z + halfWidth)) + 0.30;
-        const lot = { x, z, setback, halfWidth, front: loggia ? 3.3 : 4.2, back: loggia ? 7.0 : 3.0, floor };
-        gradedLots.push(lot);
-        sites.push(lot);
       } else {
         sites.push({ x: hill.center(z) - style.seaSide * (HALF_WIDTH + setback), z, setback });
       }
@@ -767,7 +733,7 @@ export function createScene(container) {
                                 + .18 * sin(p.y * .12 + .8 * sin(p.x * .19));
             vec2 soilUV = mat2(.8, .6, -.6, .8) * p * .25;
             vec3 worn = texture2D(soilMap, soilUV).rgb;
-            diffuseColor.rgb = mix(diffuseColor.rgb, worn, .36 + .61 * smoothstep(.13, .88, exposure));
+            diffuseColor.rgb = mix(diffuseColor.rgb, worn, ${scenarioName === 'meadow' ? '.23 + .52' : '.36 + .61'} * smoothstep(.13, .88, exposure));
           #endif
           vec3 bankNormal = normalize(vRockNormal);
           float steep = 1.0 - smoothstep(0.5, 0.72, bankNormal.y);
@@ -1206,11 +1172,6 @@ export function createScene(container) {
     const lightX = (quadrant === 1 ? 0.025 : 0.16) * width;
     add(big, BOX, lightX, 1.94, depth / 2 + 0.06, 0.18, 0.29, 0.12, '#454541');
     add(big, BOX, lightX, 1.94, depth / 2 + 0.13, 0.125, 0.18, 0.05, '#ddcba5');
-    if (scenarioName === 'sea') {
-      const threshold = new THREE.Vector3(0, 0, depth / 2 + reach).applyMatrix4(origin);
-      streetSteps(big, walls, threshold.x, threshold.y, threshold.z);
-      return;
-    }
     for (let step = 0; step < 6; step += 1) {
       add(walls, BOX, 0, -0.2 - step * 0.18 - 1, depth / 2 + reach + 0.16 + step * 0.32, 1.65, 2, 0.34, stone('#b3aa9a'), 2.3);
     }
@@ -1507,7 +1468,6 @@ export function createScene(container) {
   // Everything that stands beside the strip. `far` things are shown on
   // every copy of the lap; `near` ones only close to the rider.
   function buildScenery(far, near) {
-    let tower = null;
     const rand = random(31 + hill.spec.seed);
     const big = new Props();
     const small = new Props();
@@ -1532,7 +1492,7 @@ export function createScene(container) {
       if (lakeVillage?.contains(tree.x, tree.z, 1.8)) return;
       if (scenarioName === 'japan' && teaPlotContains(hill, HALF_WIDTH, tree.x, tree.z, 1.8)) return;
       if (sites.some((lot) => Math.hypot(lot.x - tree.x, lot.z - tree.z) < (scenarioName === 'mountain' ? 12 : 10))) return;
-      const crownRadius = { desert: 0.09, mountain: 0.23, meadow: 0.31, sea: 0.28, japan: 0.30 }[scenarioName];
+      const crownRadius = { desert: 0.09, mountain: 0.23, meadow: 0.31, japan: 0.30 }[scenarioName];
       shade.tree(tree, tree.tall * crownRadius);
       if (scenarioName === 'japan') distantTrees.push(tree);
       else if ((art.canopy || scenarioName === 'desert') && Math.abs(tree.x - hill.center(tree.z)) < HALF_WIDTH + 30) {
@@ -1546,10 +1506,6 @@ export function createScene(container) {
       // The tree shader bends x by .006 times normalized height squared.
       forest.traverse((mesh) => { if (mesh.isMesh) mesh.material.userData.windMargin = .008; });
       far.add(forest);
-    } else if (art.coastalTree) {
-      const coastal = distantTrees.filter((_, i) => i % 5 !== 0);
-      if (coastal.length) far.add(coastalGrove(art.coastalTree, 'Distant', coastal, windTime));
-      plant(far, art.trees.slice(2), distantTrees.filter((_, i) => i % 5 === 0), sheets, true);
     } else {
       plant(far, art.trees || [], distantTrees, sheets, true);
     }
@@ -1564,14 +1520,12 @@ export function createScene(container) {
         const center = z + 40;
         lod.position.set(hill.center(center), hill.base(center), center);
         let high;
-        if (art.coastalTree) high = coastalGrove(art.coastalTree, 'Crown', section, windTime);
-        else if (scenarioName === 'desert') high = cacti(section, rand);
+        if (scenarioName === 'desert') high = cacti(section, rand);
         else high = grove(section, scenarioName, rand, leaves, bark, windTime);
         high.position.copy(lod.position).negate();
         lod.addLevel(high, 0);
         const low = new THREE.Group();
-        if (art.coastalTree) low.add(coastalGrove(art.coastalTree, 'Distant', section, windTime));
-        else plant(low, art.trees || [], section, 2, false);
+        plant(low, art.trees || [], section, 2, false);
         low.position.copy(high.position);
         lod.addLevel(low, quality.name === 'high' ? 145 : 92, 0.12);
         far.add(lod);
@@ -1664,7 +1618,7 @@ export function createScene(container) {
           }
         });
       }
-      const tint = { meadow: '#e5e1c4', sea: '#e7dfc6', mountain: '#d8dedd', desert: '#dfb194', japan: '#daead1' }[scenarioName];
+      const tint = { meadow: '#e5e1c4', mountain: '#d8dedd', desert: '#dfb194', japan: '#daead1' }[scenarioName];
       far.add(rockField(art.boulder, outcrops, hill, quality.name === 'high', tint));
     }
     if (scenarioName !== 'mountain' && scenarioName !== 'japan') [150, 370, 590].forEach((z) => gate(big, walls, z));
@@ -1728,64 +1682,16 @@ export function createScene(container) {
       const plaster = new Props();
       const timber = new Props();
       const batches = { big, small, houses, windows, tiles, walls, plaster, timber };
-      const signs = scenarioName === 'sea' ? shopSigns() : [];
-      signs.forEach((sign) => own(sign.map));
-      const plans = { meadow: [0, 3], sea: [1, 1, 3], mountain: [2] }[scenarioName];
+      const plans = { meadow: [0, 3], mountain: [2] }[scenarioName];
       const parked = new Props();
       const windscreens = new Props();
-      sites.forEach(({ x, z, setback, floor, row, patrol }, i) => {
+      sites.forEach(({ x, z, setback, floor, patrol }, i) => {
         if (patrol !== undefined) {
           const origin = place(x, floor, z, style.seaSide * Math.PI / 2);
           const hut = alpineHut(batches, origin, patrol);
           const entry = new THREE.Vector3(...hut.entry).applyMatrix4(origin);
           streetSteps(big, walls, entry.x, entry.y, entry.z);
           shade.building(x, z, hut.height, patrol ? 3.9 : 5.2);
-        } else if (row) {
-          const yaw = style.seaSide * Math.PI / 2;
-          for (const lot of row) {
-            const origin = place(lot.x, lot.floor, lot.z, yaw);
-            const height = terraceHouse(batches, origin, lot);
-            const entry = new THREE.Vector3(-lot.halfWidth / 2, 0.16, 3.64).applyMatrix4(origin);
-            streetSteps(big, walls, entry.x, entry.y, entry.z);
-            shade.building(lot.x, lot.z, height, lot.halfWidth);
-          }
-        } else if (scenarioName === 'sea' && i === 5) {
-          const yaw = style.seaSide * Math.PI / 2;
-          const front = x + style.seaSide * 3.2;
-          buildLoggia(batches, place(x, floor, z, yaw));
-          const clock = new Props();
-          bellTower(clock, place(x - style.seaSide * 4.65, floor, z - 3.65, yaw));
-          tower = clock.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }));
-          streetSteps(big, walls, front, floor + 0.18, z - 4.3);
-          shade.building(x, z, 4.5, 6.6);
-        } else if (scenarioName === 'sea' && (i === 2 || i === 7)) {
-          const doorX = x + style.seaSide * 2.7;
-          const bakery = i === 7;
-          coastalShop(batches, near, place(x, floor, z, style.seaSide * Math.PI / 2), bakery, signs);
-          streetSteps(big, walls, doorX + style.seaSide * 1.41, floor + 0.14, z - 3.45);
-          shade.building(x, z, bakery ? 4.3 : 7.1, 5);
-        } else if (art.streetHouses && [0, 3, 4, 10, 15, 21, 25].includes(i)) {
-          const taller = i === 3 || i === 10 || i === 21;
-          const model = taller ? art.streetHouses.Apartments : art.streetHouses.Townhouse;
-          const building = model.clone();
-          const at = beside(pointA, z, -style.seaSide, setback, 0.65);
-          const yaw = style.seaSide * Math.PI / 2;
-          building.position.copy(at);
-          building.rotation.y = yaw;
-          far.add(building);
-          const width = taller ? 12 : 9, height = taller ? 9 : 6;
-          const entryZ = z + (taller ? 1.5 : 0);
-          streetSteps(big, walls, at.x + style.seaSide * 3, at.y, entryZ);
-          shade.building(at.x, z, height, width * 0.6);
-          walls.add(BOX, place(at.x, at.y - 2.38, z, yaw, width + 0.13, 4.8, 6.13), stone('#a8a398'), 0, 2.3);
-          big.add(BOX, place(at.x, at.y + height + 0.12, z, yaw, width, 0.25, 6), '#8a887e');
-          // Inner walls give the glazed openings depth. The roof sits
-          // behind the parapet and carries two small ventilation cowls.
-          big.add(BOX, place(at.x, at.y + height * 0.49, z, yaw, width - 1.75, height * 0.98, 4.2), '#695f53');
-          for (const offset of [-1.6, 2.1]) {
-            big.add(BOX, place(at.x + 0.7, at.y + height + 0.50, z + offset, yaw, 0.85, 0.54, 0.75), '#9a9b90');
-            big.add(BOX, place(at.x + 0.7, at.y + height + 0.84, z + offset, yaw, 1.02, 0.15, 0.94), '#655f57');
-          }
         } else {
           buildHouse(batches, rand, z, setback, plans[i % plans.length], scenarioName === 'mountain');
         }
@@ -1796,21 +1702,7 @@ export function createScene(container) {
           walls.add(BOX, place(bay.x, bay.y - 1.25, bayZ, yaw, 3.3, 2.5, 5.2), stone('#a6a29a'), 0, 2.5);
           big.add(BOX, place(bay.x, bay.y, bayZ, yaw, 3.36, 0.11, 5.25), '#98968a');
           const paint = ['#e3ddd0', '#708f89', '#a7b7c1'][Math.floor(i / 4) % 3];
-          if (art.coupe && i % 8 === 1) {
-            const vehicle = art.coupe.clone();
-            vehicle.position.set(bay.x, bay.y + 0.06, bayZ);
-            vehicle.rotation.y = yaw + Math.PI;
-            near.add(vehicle);
-          } else {
-            utilityTruck(paint, parked, windscreens, place(bay.x, bay.y + 0.06, bayZ, yaw));
-          }
-          if (scenarioName === 'sea') {
-            const endZ = bayZ - 10;
-            const start = new THREE.Vector3(bay.x, bay.y + 0.035, bayZ - 2.5);
-            const end = new THREE.Vector3(hill.center(endZ) - style.seaSide * (HALF_WIDTH + 0.3), hill.base(endZ) + 0.19, endZ);
-            big.add(BOX, beam(start, end, 2.85, 0.12), '#a8a79c');
-            streetEntrances.push(endZ + 1.5);
-          }
+          utilityTruck(paint, parked, windscreens, place(bay.x, bay.y + 0.06, bayZ, yaw));
         }
       });
       if (parked.parts.length) {
@@ -1889,7 +1781,6 @@ export function createScene(container) {
     if (smallMesh) {
       near.add(smallMesh);
     }
-    return tower;
   }
 
   /* ---------- Things to trick on ---------- */
@@ -2106,7 +1997,7 @@ export function createScene(container) {
     const tones = art.pano ? paintingTones(art.pano) : { sea: look.fog, horizon: look.horizon, top: look.top };
     scene.fog.color.set(look.fog).lerp(paintA.set(tones.horizon), 0.6);
     const pano = art.pano ? picture(art.pano) : null;
-    const horizonAt = { meadow: 0.125, sea: 0.135, mountain: 0.085, desert: 0.125, japan: 0.107 }[scenarioName];
+    const horizonAt = { meadow: 0.125, mountain: 0.085, desert: 0.125, japan: 0.107 }[scenarioName];
     const panoHeight = (style.seaBelow - 30) / horizonAt;
     const panoRadius = 6000;
     const spread = pano ? panoHeight * art.pano.width / art.pano.height / (2 * panoRadius) : 1;
@@ -2278,7 +2169,6 @@ export function createScene(container) {
       const index = lap + slot.offset;
       slot.group.position.set(0, -index * DROP, index * LAP);
       slot.group.updateMatrix();
-      if (slot.tower) slot.tower.visible = index % 4 === 0;
     });
   }
 
@@ -2291,7 +2181,7 @@ export function createScene(container) {
     planSites();
     buildTerrain(far);
     buildTrack(far);
-    const campanile = buildScenery(far, near);
+    buildScenery(far, near);
     buildPieces(near);
     const hiddenByHill = terrainOcclusion(terrainVertices, ACROSS.length, ROW, DROP);
     function hiddenByLandscape(box, camera) {
@@ -2316,11 +2206,9 @@ export function createScene(container) {
         group.add(roadside);
       }
       world.add(group);
-      const tower = campanile && (offset === 0 ? campanile : copyScenery(campanile));
-      if (tower) group.add(tower);
       prepareScenery(hillside, sceneryView, hiddenByLandscape);
       if (roadside) prepareScenery(roadside, sceneryView, hiddenByLandscape);
-      slots.push({ offset, group, tower });
+      slots.push({ offset, group });
     }
     backdrop = new THREE.Group();
     buildBackdrop(backdrop);
@@ -2340,7 +2228,8 @@ export function createScene(container) {
 
   function fitResolution() {
     const cap = Math.min(quality.maxRatio, Math.sqrt(quality.pixels / (width * height)));
-    const ratio = Math.min(cap, Math.max(.60, cap * FRAME_LEVELS[frames.level].resolution));
+    const ratio = quality.retina ? retinaPixelRatio(quality, frames.level, width, height)
+      : Math.min(cap, Math.max(.60, cap * FRAME_LEVELS[frames.level].resolution));
     if (pixelRatio === ratio) return;
     pixelRatio = ratio;
     renderer.setPixelRatio(pixelRatio);
@@ -2348,21 +2237,22 @@ export function createScene(container) {
   }
 
   function applyFrameQuality() {
-    const level = frames.level, settings = FRAME_LEVELS[level];
+    const level = quality.retina ? Math.min(4, 2 + frames.level) : frames.level;
+    const settings = FRAME_LEVELS[level];
     fitResolution();
     effects.resize(height * pixelRatio);
     pipeline.setSamples(level > 1 ? 0 : Math.min(quality.msaa, level === 0 ? 4 : 2));
-    pipeline.setBloomEnabled(level < 2);
+    pipeline.setBloomEnabled(level < 2 || (quality.retina && frames.level === 0));
     pipeline.setLensDetail(level < 2);
-    sun.castShadow = Number.isFinite(settings.shadowInterval);
-    sun.shadow.autoUpdate = settings.shadowInterval === 0;
+    // At downhill speed a cached rider shadow slips visibly behind the
+    // board. Keep it in step and spend the phone's savings on scenery.
+    sun.castShadow = quality.retina || settings.shadows;
+    sun.shadow.autoUpdate = true;
     sun.shadow.needsUpdate = true;
-    nextShadow = 0;
     for (const { level: lod, distance } of detailDistances) lod.distance = distance * settings.scenery;
     weatherGeometry.setDrawRange(0, Math.round(weatherCount * settings.scenery));
   }
 
-  let nextShadow = 0;
   let filmTime = 0;
 
   return {
@@ -2380,16 +2270,14 @@ export function createScene(container) {
     async setScenario(name, word) {
       building += 1;
       const mine = building;
-      const [loaded, boulder, cliff, streetHouses, coastalTree, coupe] = await Promise.all([
+      const [loaded, boulder, cliff] = await Promise.all([
         loadArt(name), loadRock('./boulder.glb'), name === 'desert' ? loadRock(new URL('./models/cliff.glb', import.meta.url).href) : null,
-        name === 'sea' ? loadStreetHouses() : null, name === 'sea' ? loadCoastalTree() : null,
-        name === 'sea' ? loadCoupe() : null,
       ]);
       if (mine !== building) {
         return null;
       }
       disposeWorld();
-      art = { ...loaded, boulder, cliff, streetHouses, coastalTree, coupe };
+      art = { ...loaded, boulder, cliff };
       scenarioName = name;
       style = STYLES[name];
       hill = buildHill(name);
@@ -2545,11 +2433,6 @@ export function createScene(container) {
 
     render() {
       sceneryView.update();
-      const interval = FRAME_LEVELS[frames.level].shadowInterval;
-      if (sun.castShadow && !sun.shadow.autoUpdate && filmTime >= nextShadow) {
-        sun.shadow.needsUpdate = true;
-        nextShadow = filmTime + interval;
-      }
       try {
         pipeline.render(filmTime);
       } finally {

@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 
 const vendor = 'vendor/three/three.min.js';
 const exportsUsed = new Set(`
-  ACESFilmicToneMapping AdditiveBlending Audio AudioContext BackSide BatchedMesh Bone Box2 Box3
+  ACESFilmicToneMapping AdditiveBlending Audio AudioContext BackSide BasicShadowMap BatchedMesh Bone Box2 Box3
   BoxGeometry BufferAttribute BufferGeometry Camera CanvasTexture CatmullRomCurve3 CircleGeometry
   ClampToEdgeWrapping Color ConeGeometry Controls Curve CylinderGeometry DataTexture DepthTexture
   DirectionalLight DodecahedronGeometry DoubleSide DynamicDrawUsage EffectComposer

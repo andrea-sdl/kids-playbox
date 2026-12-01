@@ -2,6 +2,26 @@
 // a tab returning to the foreground should not decide the picture quality.
 const FRAME_BUDGET = 1000 / 60;
 
+// Keep geometry density independent of the Retina drawing surface. A phone
+// can resolve the rider and road markings without drawing desktop scenery.
+export function phoneRenderProfile(dpr, constrained) {
+  if (constrained) {
+    return { retina: false, maxRatio: Math.min(dpr, 1.15), pixels: 900_000, initial: 3, bestLevel: 2 };
+  }
+  if (dpr < 2) {
+    return { retina: false, maxRatio: Math.min(dpr, 1.5), pixels: 1_250_000, initial: 2, bestLevel: 2 };
+  }
+  return { retina: true, maxRatio: Math.min(dpr, 3), pixels: 4_300_000, initial: 0, bestLevel: 0 };
+}
+
+// First shed trackside detail at native resolution. Only a second
+// sustained slowdown reduces the number of pixels drawn.
+const RETINA_SCALE = [1, 1, 0.8, 0.58, 0.36];
+export function retinaPixelRatio(profile, level, width, height) {
+  const native = Math.min(profile.maxRatio, Math.sqrt(profile.pixels / Math.max(1, width * height)));
+  return native * RETINA_SCALE[level];
+}
+
 export function frameQuality(maxLevel, initialLevel = 0, bestLevel = 0) {
   let level = initialLevel;
   let frames = 0, elapsed = 0, slowWindows = 0, fastWindows = 0;

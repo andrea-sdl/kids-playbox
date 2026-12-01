@@ -1,7 +1,6 @@
 // Window bounds on each photographed elevation, in facade UV coordinates
 // (bottom left is zero). The door and window openings have physical depth.
 import * as THREE from '../../vendor/three/three.min.js';
-import { loadModel } from '../../assets/scenery/packed-model.js';
 
 const OPENINGS = [
   [[0.186, 0.342, 0.65, 0.90], [0.687, 0.854, 0.65, 0.90], [0.367, 0.591, 0.035, 0.395]],
@@ -75,46 +74,6 @@ export function houseShell(width, height, depth, quadrant) {
     }
   }
   return { wall: geometry(wall), glass: geometry(glass) };
-}
-
-// Assemble the authored door, window, cornice and plaster modules once.
-// Each finished building has one mesh per material, shared by its copies.
-let streetHouses;
-export function loadStreetHouses() {
-  if (streetHouses) return streetHouses;
-  const url = new URL('./models/street-houses.glb', import.meta.url);
-  streetHouses = loadModel(url).then(({ scene }) => {
-    scene.updateMatrixWorld(true);
-    const buildings = {};
-    const originals = new Set();
-    for (const name of ['Townhouse', 'Apartments']) {
-      const surfaces = new Map();
-      scene.getObjectByName(name).traverse((part) => {
-        if (!part.isMesh) return;
-        originals.add(part.geometry);
-        if (!surfaces.has(part.material)) surfaces.set(part.material, []);
-        surfaces.get(part.material).push(part.geometry.clone().applyMatrix4(part.matrixWorld));
-      });
-      const building = new THREE.Group();
-      for (const [material, panels] of surfaces) {
-        const batch = new THREE.Mesh(THREE.mergeGeometries(panels), material);
-        panels.forEach((panel) => panel.dispose());
-        batch.userData.sharedGeometry = true;
-        batch.userData.sharedMaterial = true;
-        batch.castShadow = !material.transparent;
-        batch.receiveShadow = true;
-        building.add(batch);
-      }
-      buildings[name] = building;
-    }
-    originals.forEach((part) => part.dispose());
-    return buildings;
-  }).catch((error) => {
-    console.warn('Skate could not load the street buildings.', error);
-    streetHouses = null;
-    return null;
-  });
-  return streetHouses;
 }
 
 // Transform fittings in building coordinates before batching by material.

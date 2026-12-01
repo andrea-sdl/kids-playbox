@@ -2,11 +2,11 @@ import { words } from '../../play/words.js';
 
 words('moonboot', {
   intro: [
-    'Tap the range to aim. Pinch to zoom or slide two fingers to look around. Press Launch to pick up the explorer and land at the glowing base.',
-    'Tocca il terreno per mirare. Avvicina o allontana due dita per lo zoom, trascinale per guardarti intorno. Premi Lancia per recuperare l’esploratore e atterrare sulla base luminosa.',
-    'Toca el terreno para apuntar. Acerca o separa dos dedos para cambiar el zoom y deslízalos para cambiar la vista. Pulsa Lanzar para recoger al explorador y aterrizar en la base iluminada.',
-    'Toque no terreno para mirar. Aproxime ou afaste dois dedos para mudar o zoom e deslize os dois para mudar a vista. Toque em Lançar para resgatar o explorador e pousar na base iluminada.',
-    'Tippe zum Zielen auf das Gelände. Ziehe zwei Finger auseinander oder zusammen, um zu zoomen. Verschiebe sie, um dich umzusehen. Tippe auf Starten, um den Forscher aufzunehmen und auf der leuchtenden Basis zu landen.',
+    'Drag one finger to adjust the flight path. Pinch to zoom or slide two fingers to look around. Press Launch to pick up the explorer and land at the glowing base.',
+    'Trascina un dito per regolare la traiettoria. Avvicina o allontana due dita per lo zoom, trascinale per guardarti intorno. Premi Lancia per recuperare l’esploratore e atterrare sulla base luminosa.',
+    'Arrastra un dedo para ajustar la trayectoria. Acerca o separa dos dedos para cambiar el zoom y deslízalos para cambiar la vista. Pulsa Lanzar para recoger al explorador y aterrizar en la base iluminada.',
+    'Arraste um dedo para ajustar a trajetória. Aproxime ou afaste dois dedos para mudar o zoom e deslize os dois para mudar a vista. Toque em Lançar para resgatar o explorador e pousar na base iluminada.',
+    'Ziehe einen Finger über das Gelände, um die Flugbahn anzupassen. Ziehe zwei Finger auseinander oder zusammen, um zu zoomen. Verschiebe sie, um dich umzusehen. Tippe auf Starten, um den Forscher aufzunehmen und auf der leuchtenden Basis zu landen.',
   ],
   controls: ['Controls', 'Comandi', 'Controles', 'Controles', 'Steuerung'],
   resetView: ['Reset view', 'Ripristina vista', 'Restablecer vista', 'Redefinir vista', 'Ansicht zurücksetzen'],
@@ -77,11 +77,11 @@ words('moonboot', {
     'Dein Forscher ist sicher zurück auf der Basis.',
   ],
   tip: [
-    'Tap to aim. Use two fingers to zoom and look around.',
-    'Tocca per mirare. Usa due dita per lo zoom e per guardarti intorno.',
-    'Toca para apuntar. Usa dos dedos para cambiar el zoom y la vista.',
-    'Toque para mirar. Use dois dedos para mudar o zoom e a vista.',
-    'Tippe zum Zielen. Mit zwei Fingern kannst du zoomen und dich umsehen.',
+    'Drag to adjust the flight path. Use two fingers to zoom and look around.',
+    'Trascina per regolare la traiettoria. Usa due dita per lo zoom e per guardarti intorno.',
+    'Arrastra para ajustar la trayectoria. Usa dos dedos para cambiar el zoom y la vista.',
+    'Arraste para ajustar a trajetória. Use dois dedos para mudar o zoom e a vista.',
+    'Ziehe, um die Flugbahn anzupassen. Mit zwei Fingern kannst du zoomen und dich umsehen.',
   ],
   ready: [
     'Ready to launch',

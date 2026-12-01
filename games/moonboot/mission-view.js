@@ -130,10 +130,10 @@ export function missionView(canvas) {
     const point = s.position;
     subject.set(moonX(point.x), moonY(point.y), 0);
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-    const fitChanged = previousArc !== s.arc || previousAspect !== aspect;
+    const fitChanged = previousArc !== s.framingArc || previousAspect !== aspect;
     if (fitChanged) {
-      frameTrajectory(fitted, s.site, s.arc, aspect);
-      previousArc = s.arc;
+      frameTrajectory(fitted, s.site, s.framingArc, aspect);
+      previousArc = s.framingArc;
       previousAspect = aspect;
     }
     const { yaw, tilt, zoom } = s.cameraSettings;

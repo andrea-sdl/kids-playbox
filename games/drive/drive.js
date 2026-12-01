@@ -409,8 +409,8 @@ function chaseCamera(dt, snap = false) {
   const direction = forward();
   const speedShare = state.speed / TOP_SPEED;
   const tall = portrait();
-  const distance = 6.4 + speedShare * 1.1 + tall * 2.6;
-  cameraTarget.set(state.x - direction.x * distance, state.y + 2.5 + speedShare * 0.3 + tall * 1, state.z - direction.z * distance);
+  const distance = 6.4 + speedShare * 1.1 + tall * 0.45;
+  cameraTarget.set(state.x - direction.x * distance, state.y + 2.5 + speedShare * 0.3 + tall * 0.22, state.z - direction.z * distance);
   let follow = 1 - Math.exp(-dt * 7);
   if (snap) {
     follow = 1;
@@ -423,7 +423,7 @@ function chaseCamera(dt, snap = false) {
   }
   lookTarget.set(state.x + direction.x * 5, state.y + 1.25, state.z + direction.z * 5);
   view.camera.lookAt(lookTarget);
-  let fov = 60 + speedShare * 10 + tall * 18;
+  let fov = 60 + speedShare * 10 + tall * 8;
   if (state.usingNitro) {
     fov += 7;
   }

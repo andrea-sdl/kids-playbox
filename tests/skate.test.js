@@ -284,10 +284,10 @@ test('saved settings are checked and fall back to defaults', () => {
   const loaded = normalizeSave({
     version: 2, scenario: 'sea', board: 'bike', mode: 'free', control: 'tilt', sound: false,
     look: { hair: 'mohawk', hat: 'tophat', deck: '#2f9bff' },
-    best: { sea: 4200, moon: 10, meadow: -5 },
+    best: { sea: 4200, japan: 2000, moon: 10, meadow: -5 },
     stars: { sea: 7 },
   });
-  assert.equal(loaded.scenario, 'sea');
+  assert.equal(loaded.scenario, 'japan');
   assert.equal(loaded.board, 'bike');
   assert.equal(loaded.mode, 'free');
   assert.equal(loaded.control, 'tilt');
@@ -297,8 +297,10 @@ test('saved settings are checked and fall back to defaults', () => {
   assert.equal(loaded.look.hair, 'mohawk');
   assert.equal(loaded.look.hat, 'none');
   assert.equal(loaded.look.deck, '#2f9bff');
-  assert.deepEqual(loaded.best, { sea: 4200 });
-  assert.deepEqual(loaded.stars, { sea: 3 });
+  assert.deepEqual(loaded.best, { japan: 4200 });
+  assert.deepEqual(loaded.stars, { japan: 3 });
+  assert.deepEqual(normalizeSave({ version: 2, best: { japan: 6000, sea: 4000 } }).best, { japan: 6000 });
+  assert.deepEqual(SCENARIOS, ['meadow', 'japan', 'mountain', 'desert']);
   // Scores from the old skate parks don't carry over to the hill.
   const old = normalizeSave({ scenario: 'sea', best: { sea: 9000 }, stars: { sea: 2 }, look: { hair: 'curly' } });
   assert.deepEqual(old.best, {});

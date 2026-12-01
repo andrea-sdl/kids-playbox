@@ -8,6 +8,12 @@ const game = arcade('sock'),
   frame = viewport(game.canvas, 380, 235, 4);
 const homes = ['dragon', 'owl', 'mermaid'];
 const doors = [206, 480, 756];
+const villageSpots = doors.map((x, i) => ({ x, y: 278, markerY: 258, r: 62, key: 'door', i }));
+const roomSpots = [
+  { x: 105, y: 152, markerY: 124, r: 66, key: 'search', symbol: '?' },
+  { x: 315, y: 153, markerY: 88, r: 60, key: 'talk', symbol: '…' },
+  { x: 220, y: 294, markerY: 264, r: 38, key: 'exit', symbol: '↓' },
+];
 const items = ['sock', 'glasses', 'comb'];
 let index = 0,
   difficulty,
@@ -19,8 +25,8 @@ let index = 0,
   time,
   walking,
   facing;
-let cameraX = 0,
-  cameraY = 0;
+let crop;
+let destination = null;
 const heldDirections = [
   ['left', '←', 'left', ['ArrowLeft', 'KeyA']],
   ['left', '→', 'right', ['ArrowRight', 'KeyD']],
@@ -36,6 +42,7 @@ function save() {
   writeJSON(saveKey(), { index, found, witness });
 }
 function goVillage(at) {
+  destination = null;
   room = -1;
   hero = { x: doors[at], y: 324 };
   facing = 'up';
@@ -62,6 +69,7 @@ function startCase() {
   game.say(game.text('walk'), 4);
 }
 function visit(i) {
+  destination = null;
   room = i;
   if (room === shelfRoom()) cluePlate('low');
   hero = { x: 220, y: 252 };
@@ -190,27 +198,20 @@ function search() {
   game.panel(game.text(items[index]), game.text('found') + ' · ' + game.text(items[index] + 'Clue'));
   illustrate('item');
 }
-function nearest() {
-  const spots =
-    room < 0
-      ? doors.map((x, i) => ({ x, y: 278, r: 62, key: 'door', i }))
-      : [
-          { x: 105, y: 152, r: 66, key: 'search' },
-          { x: 315, y: 153, r: 60, key: 'talk' },
-          { x: 220, y: 294, r: 38, key: 'exit' },
-        ];
-  return spots.find((s) => Math.hypot(s.x - hero.x, s.y - hero.y) <= s.r);
+function spots() {
+  return room < 0 ? villageSpots : roomSpots;
 }
-function inspect() {
-  if (!near) {
+function inspect(spot) {
+  destination = null;
+  if (!spot) {
     game.say(game.text('near'));
     return;
   }
-  if (near.key === 'door') visit(near.i);
-  else if (near.key === 'exit') {
+  if (spot.key === 'door') visit(spot.i);
+  else if (spot.key === 'exit') {
     goVillage(room);
     game.say(game.text('village'), 1.8);
-  } else if (near.key === 'talk') talk();
+  } else if (spot.key === 'talk') talk();
   else search();
 }
 function move(dx, dy) {
@@ -227,18 +228,59 @@ function move(dx, dy) {
   const y = clamp(hero.y + dy, 92, 298);
   if (free(hero.x, y)) hero.y = y;
 }
-function step(dt) {
-  time += dt;
-  const dx = Number(game.held('right')) - Number(game.held('left'));
-  const dy = Number(game.held('down')) - Number(game.held('up'));
+game.canvas.addEventListener('click', event => {
+  if (!game.active || !crop) return;
+  const bounds = game.canvas.getBoundingClientRect();
+  const x = crop.x + (event.clientX - bounds.left) * crop.width / bounds.width;
+  const y = crop.y + (event.clientY - bounds.top) * crop.height / bounds.height;
+  const hitRadius = Math.max(24, 22 * crop.width / bounds.width);
+  const spot = spots().find(s => Math.abs(x - s.x) <= hitRadius && y >= s.markerY - hitRadius && y <= s.y + hitRadius);
+  const targetX = spot?.x ?? x;
+  const targetY = spot ? spot.y + 22 : y;
+  if (room < 0) destination = { x: clamp(targetX, 35, 925), y: clamp(targetY, 283, 570), spot };
+  else destination = { x: clamp(targetX, 14, 426), y: clamp(targetY, 169, 298), spot };
+});
+
+// A keyboard player can stand behind the desk or resident. Step around
+// them before crossing the open floor toward a tapped destination.
+function touchWaypoint() {
+  if (room < 0 || hero.y >= 168.99) return destination;
+  if (hero.y <= 124 && hero.x > 48 && hero.x < 154) {
+    return { x: hero.x < 101 ? 48 : 154, y: hero.y };
+  }
+  if (hero.y <= 145 && Math.abs(hero.x - 315) < 15) {
+    return { x: hero.x < 315 ? 300 : 330, y: hero.y };
+  }
+  return { x: hero.x, y: 169 };
+}
+function walk(dt) {
+  let dx = Number(game.held('right')) - Number(game.held('left'));
+  let dy = Number(game.held('down')) - Number(game.held('up'));
+  let distance = 164 * dt;
+  if (dx || dy) destination = null;
+  if (destination) {
+    const next = touchWaypoint();
+    dx = next.x - hero.x;
+    dy = next.y - hero.y;
+    distance = Math.min(distance, Math.hypot(dx, dy));
+  }
   walking = Boolean(dx || dy);
   if (walking) {
     if (dx) facing = dx < 0 ? 'left' : 'right';
     if (dy) facing = dy < 0 ? 'up' : 'down';
-    const speed = (164 * dt) / Math.hypot(dx, dy);
+    const speed = distance / Math.hypot(dx, dy);
     move(dx * speed, dy * speed);
   }
-  near = nearest();
+  if (destination && Math.hypot(destination.x - hero.x, destination.y - hero.y) < 0.1) {
+    const { spot } = destination;
+    destination = null;
+    if (spot) inspect(spot);
+  }
+}
+function step(dt) {
+  time += dt;
+  walk(dt);
+  near = spots().find(s => Math.hypot(s.x - hero.x, s.y - hero.y) <= s.r);
   const key = near?.key || 'use';
   const label = game.text(key);
   if (action.textContent !== label) {
@@ -249,7 +291,7 @@ function step(dt) {
     game.text(room < 0 ? 'village' : homes[room]),
     game.text('case', { n: index + 1 }) + ' · ' + game.text(items[index]),
   );
-  if (game.tap('use')) inspect();
+  if (game.tap('use')) inspect(near);
 }
 function marker(ctx, x, y, symbol, bright) {
   const bob = Math.round(Math.sin(time * 3) * 2);
@@ -280,27 +322,28 @@ function draw(frameSeconds) {
   if (room >= 0) zoom = Math.max(view.width / 440, view.height / 320);
   const w = view.width / zoom,
     h = view.height / zoom;
-  cameraX = clamp(hero.x - w * 0.5, 0, Math.max(0, (room < 0 ? 960 : 440) - w));
-  cameraY = clamp(hero.y - h * 0.64, 0, Math.max(0, (room < 0 ? 640 : 320) - h));
+  const cameraX = clamp(hero.x - w * 0.5, 0, Math.max(0, (room < 0 ? 960 : 440) - w));
+  const cameraY = clamp(hero.y - h * 0.64, 0, Math.max(0, (room < 0 ? 640 : 320) - h));
   ctx.save();
   ctx.scale(zoom, zoom);
-  const crop = { x: Math.round(cameraX), y: Math.round(cameraY), width: w, height: h };
+  crop = { x: Math.round(cameraX), y: Math.round(cameraY), width: w, height: h };
   ctx.translate(-crop.x, -crop.y);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   if (room < 0) {
     drawVillage(ctx, time * 1000, crop);
-    doors.forEach((x, i) => {
+    villageSpots.forEach(({ x, markerY, i }) => {
       const recommended = (!found && i === shelfRoom()) || (found && i === index);
-      marker(ctx, x, 258, difficulty === 0 && recommended ? '★' : '⌂', near?.i === i);
+      marker(ctx, x, markerY, difficulty === 0 && recommended ? '★' : '⌂', near?.i === i);
     });
   } else {
     drawRoom(ctx, homes[room], time * 1000, crop);
     if (room === shelfRoom() && !found) drawEvidence(ctx, index, 105, 145, 1.35);
     drawResident(ctx, 315, 145, homes[room], time * 1000);
-    marker(ctx, 105, 124, found && room === shelfRoom() ? '✓' : '?', near?.key === 'search');
-    marker(ctx, 315, 88, '…', near?.key === 'talk');
-    marker(ctx, 220, 286, '↓', near?.key === 'exit');
+    for (const spot of roomSpots) {
+      const collected = spot.key === 'search' && found && room === shelfRoom();
+      marker(ctx, spot.x, spot.markerY, collected ? '✓' : spot.symbol, near?.key === spot.key);
+    }
   }
   drawDetective(ctx, hero.x, hero.y, facing, time * 1000, walking);
   ctx.restore();
@@ -317,4 +360,5 @@ game.run({
   },
   step,
   draw,
+  cancel() { destination = null; },
 });

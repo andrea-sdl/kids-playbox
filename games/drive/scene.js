@@ -1039,13 +1039,15 @@ export function createScene(container) {
   const quality = pickQuality();
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   quality.multiDraw = renderer.extensions.has('WEBGL_multi_draw');
-  const adaptive = frameQuality(DRIVE_LEVELS.length - 1, quality.initial, quality.bestLevel);
+  const adaptive = frameQuality(quality.retina ? 4 : DRIVE_LEVELS.length - 1, quality.initial, quality.bestLevel);
   let pixelRatio = drivePixelRatio(quality, adaptive.level, container.clientWidth, container.clientHeight);
   renderer.setPixelRatio(pixelRatio);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  // On iOS the hardware PCF sampler can shadow its entire moving frustum.
+  // BasicShadowMap compares depth in the shader and preserves sunlit ground.
+  renderer.shadowMap.type = quality.name === 'low' ? THREE.BasicShadowMap : THREE.PCFShadowMap;
   renderer.info.autoReset = false;
   container.append(renderer.domElement);
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -1062,10 +1064,12 @@ export function createScene(container) {
   const sun = new THREE.DirectionalLight(0xffffff, 2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
-  sun.shadow.camera.left = -45;
-  sun.shadow.camera.right = 45;
-  sun.shadow.camera.top = 45;
-  sun.shadow.camera.bottom = -45;
+  // The mobile pass shadows the car and nearby objects.
+  const shadowReach = quality.retina ? 16 : 45;
+  sun.shadow.camera.left = -shadowReach;
+  sun.shadow.camera.right = shadowReach;
+  sun.shadow.camera.top = shadowReach;
+  sun.shadow.camera.bottom = -shadowReach;
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = 400;
   sun.shadow.bias = -0.0005;
@@ -1134,7 +1138,7 @@ export function createScene(container) {
     contactAO: quality.name === 'high',
     compactHDR: quality.name === 'low',
     msaa: quality.msaa,
-    halfBloom: quality.name === 'low',
+    phoneGlow: quality.retina,
   });
 
   // Snow for the wasteland: soft flakes in a box that follows the camera.
@@ -1850,6 +1854,7 @@ export function createScene(container) {
   }
 
   let scenery = null;
+  let detail = adaptive.level;
   let shadowFrame = 0;
   let shadowInterval = 1;
   let activeFlakes = flakeCount;
@@ -1864,24 +1869,26 @@ export function createScene(container) {
   }
 
   function applyBudget() {
-    const tier = DRIVE_LEVELS[adaptive.level];
+    detail = quality.retina ? Math.min(DRIVE_LEVELS.length - 1, 2 + adaptive.level) : adaptive.level;
+    const tier = DRIVE_LEVELS[detail];
     pipeline.setSamples(Math.min(tier.samples, quality.msaa));
     pipeline.setLensDetail(tier.detailedLens);
-    pipeline.setBloomEnabled(tier.bloom);
-    shadowInterval = tier.shadowInterval;
+    pipeline.setBloomEnabled(tier.bloom || (quality.retina && adaptive.level === 0));
+    // Keep a moving car aligned with its shadow between scenery updates.
+    shadowInterval = quality.retina && tier.shadowInterval > 0 ? 1 : tier.shadowInterval;
     shadowFrame = 0;
     sun.castShadow = shadowInterval > 0;
     sun.shadow.autoUpdate = shadowInterval === 1;
     sun.shadow.needsUpdate = sun.castShadow;
     activeFlakes = tier.flakes;
     flakeGeometry.setDrawRange(0, activeFlakes);
-    scenery?.use(adaptive.level);
+    scenery?.use(detail);
     setRatio();
   }
 
   function indexScenery() {
     scenery = driveScenery(world);
-    scenery.use(adaptive.level);
+    scenery.use(detail);
     scenery.follow(camera.position.x, camera.position.z);
   }
 
@@ -2128,8 +2135,8 @@ export function createScene(container) {
         calls: renderer.info.render.calls,
         triangles: renderer.info.render.triangles,
         ratio: pixelRatio,
-        tier: DRIVE_LEVELS[adaptive.level].name,
-        samples: Math.min(quality.msaa, DRIVE_LEVELS[adaptive.level].samples),
+        tier: DRIVE_LEVELS[detail].name,
+        samples: Math.min(quality.msaa, DRIVE_LEVELS[detail].samples),
         shadowInterval,
         bloom: pipeline.bloomOn,
         shadows: sun.castShadow,

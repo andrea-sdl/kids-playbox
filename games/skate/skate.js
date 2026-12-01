@@ -479,14 +479,14 @@ function chaseCamera(dt, snap = false) {
   }
   const tall = portrait();
   const fast = Math.min(1, rider.speed / 20);
-  const distance = 3.05 + tall * 2.05 + fast * 0.49;
+  const distance = 3.05 + tall * 0.9 + fast * 0.49;
   const back = { x: Math.sin(look.camYaw), z: Math.cos(look.camYaw) };
-  const shoulder = 0.50 * (1 - tall * 0.6);
+  const shoulder = 0.50 * (1 - tall * 0.35);
   cameraTarget.set(rider.x - back.x * distance + back.z * shoulder, 0, rider.z - back.z * distance - back.x * shoulder);
   // Height is measured from the ground under the camera, so jumps rise
   // and fall in the picture.
   const under = hill.height(cameraTarget.x, cameraTarget.z);
-  cameraTarget.y = Math.max(under + 1.43 + tall * 0.95, rider.y + 1.35);
+  cameraTarget.y = Math.max(under + 1.43 + tall * 0.40, rider.y + 1.35);
   // Carry the rig with the moving board. Damping world position alone
   // adds several metres of follow distance at downhill speed.
   const groundY = hill.base(rider.z);
@@ -513,7 +513,7 @@ function chaseCamera(dt, snap = false) {
     lookTarget.y += Math.min(3.2, clearance * 0.56);
   }
   view.camera.lookAt(lookTarget);
-  const fov = 57 + fast * 7 + tall * 13;
+  const fov = 57 + fast * 7 + tall * 7;
   view.camera.fov += (fov - view.camera.fov) * Math.min(1, dt * 3);
   view.camera.updateProjectionMatrix();
 }

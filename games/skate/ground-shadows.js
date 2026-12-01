@@ -5,6 +5,25 @@ import { LAP } from './world.js';
 
 const WIDTH = 288;
 
+// Interpolate four depth comparisons on the road and hillside. The stock
+// BasicShadowMap uses a single nearest texel, which makes the outline crawl.
+const FILTERED_SUN = `#include <shadowmap_pars_fragment>
+  #if defined(USE_SHADOWMAP) && defined(SHADOWMAP_TYPE_BASIC)
+    float groundSun(sampler2D map, vec2 size, float intensity, float bias, float radius, vec4 coord) {
+      vec2 blend = fract(coord.xy / coord.w * size - 0.5);
+      vec2 stepUV = coord.w / size;
+      coord.xy -= blend * stepUV;
+      vec4 dx = vec4(stepUV.x, 0., 0., 0.);
+      vec4 dy = vec4(0., stepUV.y, 0., 0.);
+      float a = getShadow(map, size, intensity, bias, radius, coord);
+      float b = getShadow(map, size, intensity, bias, radius, coord + dx);
+      float c = getShadow(map, size, intensity, bias, radius, coord + dy);
+      float d = getShadow(map, size, intensity, bias, radius, coord + dx + dy);
+      return mix(mix(a, b, blend.x), mix(c, d, blend.x), blend.y);
+    }
+    #define getShadow groundSun
+  #endif`;
+
 export function groundShadows(sun) {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -61,6 +80,7 @@ export function groundShadows(sun) {
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           vShadeUv = vec2(position.x / ${WIDTH.toFixed(1)} + .5, position.z / ${LAP.toFixed(1)});`);
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vShadeUv;\nuniform sampler2D groundShade;')
+        .replace('#include <shadowmap_pars_fragment>', FILTERED_SUN)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
           float shade = texture2D(groundShade, vShadeUv).r;
           reflectedLight.directDiffuse *= mix(1., shade, smoothstep(19., 37., length(vViewPosition)));
