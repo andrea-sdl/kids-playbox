@@ -80,6 +80,23 @@ test('camera and shadow ranges preserve source order and restore the shared mesh
   assert.equal(drawn.length, 2);
   assert.deepEqual(large.drawRange, { start: 0, count: Infinity });
 
+  // A phone can also trim medium-sized batches without adding draw calls.
+  const medium = geometry.clone();
+  const mediumIndex = [];
+  for (const base of [3, 0, 3]) {
+    for (let i = 0; i < 1200; i++) mediumIndex.push(base, base + 1, base + 2);
+  }
+  medium.setIndex(mediumIndex);
+  const mobileMesh = new THREE.Mesh(medium, mesh.material);
+  const mobile = sceneryCamera(camera, light, false, true);
+  prepareScenery(new THREE.Group().add(mobileMesh), mobile, () => false);
+  mobile.update();
+  mobileMesh.onBeforeRender(null, null, camera);
+  assert.deepEqual(medium.drawRange, { start: 3600, count: 3600 });
+  mobileMesh.onAfterRender(renderer, null, camera, medium, mesh.material, null);
+  assert.deepEqual(medium.drawRange, { start: 0, count: Infinity });
+  assert.equal(drawn.length, 2);
+
   const lightCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 200);
   lightCamera.position.x = 500;
   lightCamera.updateMatrixWorld();

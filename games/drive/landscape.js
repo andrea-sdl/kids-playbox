@@ -48,8 +48,7 @@ export function talus(levels, spots) {
 
 // Fractured, interlocking outcrops. Snow collects on shelves and crowns;
 // the scanned rock color, creases and roughness stay visible on steep faces.
-export function snowyOutcrops(levels, sites) {
-  const rock = levels[0];
+export function snowyOutcrops(rock, sites) {
   const material = rock.material.clone();
   material.color.set('#a0a9b5');
   material.normalScale.set(0.75, 0.75);
@@ -174,7 +173,7 @@ export function plantInstances(template, spots, minHeight, variation) {
   }, false);
 }
 
-export function bareTree() {
+export function bareTree(lowDetail = false) {
   const segments = [];
   const up = new THREE.Vector3(0,1,0);
   const wood = new THREE.Color('#a69b8a'), frost = new THREE.Color('#ebe8db');
@@ -210,10 +209,11 @@ export function bareTree() {
     branch(from.clone().lerp(end, 0.64 + rng() * 0.22), azimuth + 1.9 + rng() * 1.50,
       0.68 + rng() * 1.45, length * (0.52 + rng() * 0.18), radius * 0.43, depth-1);
   }
+  const depth = lowDetail ? 5 : 6;
   const base = new THREE.Vector3(0, -0.035, 0);
-  branch(base, 0.31, 0.16, 0.39, 0.029, 6);
-  branch(new THREE.Vector3(0.026,0.18,0.013), 2.43, 0.77, 0.30, 0.017, 5);
-  branch(new THREE.Vector3(0.035,0.27,0.013), -1.32, 0.93, 0.25, 0.014, 4);
+  branch(base, 0.31, 0.16, 0.39, 0.029, depth);
+  branch(new THREE.Vector3(0.026,0.18,0.013), 2.43, 0.77, 0.30, 0.017, depth - 1);
+  branch(new THREE.Vector3(0.035,0.27,0.013), -1.32, 0.93, 0.25, 0.014, depth - 2);
   // Fluted roots flare into the drift instead of ending in a cut cylinder.
   for (let i = 0; i < 6; i += 1) {
     const a = i * Math.PI / 3;

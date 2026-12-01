@@ -58,6 +58,7 @@ export function driveDevice({ dpr, shortSide, coarse, cores, memory }) {
       maxRatio: Math.min(dpr, 2),
       pixels: 5_000_000,
       initial: 0,
+      bestLevel: 0,
       msaa: 4,
       shadowSize: 2048,
       sceneryShadows: true,
@@ -67,8 +68,9 @@ export function driveDevice({ dpr, shortSide, coarse, cores, memory }) {
     name: 'low',
     maxRatio: Math.min(dpr, constrained ? 1.15 : 1.5),
     pixels: constrained ? 900_000 : 1_600_000,
-    initial: constrained ? 2 : 1,
-    msaa: constrained ? 0 : 2,
+    initial: constrained ? 3 : 2,
+    bestLevel: 2,
+    msaa: 0,
     shadowSize: constrained ? 512 : 1024,
     sceneryShadows: false,
   };
@@ -112,15 +114,24 @@ export function driveScenery(world) {
     }
     if (part.userData.sceneryChunk) {
       const sphere = part.boundingSphere || part.geometry.boundingSphere;
-      chunks.push({ setVisible: (visible) => { part.visible = visible; }, sphere: sphere.clone().applyMatrix4(part.matrixWorld) });
+      chunks.push({
+        sphere: sphere.clone().applyMatrix4(part.matrixWorld),
+        display: part.userData.shopDisplay,
+        setVisible: (visible) => { part.visible = visible; },
+      });
     } else if (part.userData.sceneryDistricts) {
       for (let id = 0; id < part.instanceCount; id += 1) {
         const sphere = part.getBoundingSphereAt(part.getGeometryIdAt(id), new THREE.Sphere()).applyMatrix4(part.matrixWorld);
-        chunks.push({ setVisible: (visible) => part.setVisibleAt(id, visible), sphere });
+        chunks.push({
+          sphere,
+          display: part.userData.shopDisplays?.has(id),
+          setVisible: (visible) => part.setVisibleAt(id, visible),
+        });
       }
     }
   });
   let range = Infinity,
+    displayRange = Infinity,
     oldX = Infinity,
     oldZ = Infinity;
   return {
@@ -134,6 +145,9 @@ export function driveScenery(world) {
         });
       }
       range = settings.distance;
+      // Shelves, bike spokes and coffee cups occupy only a few pixels down the street.
+      displayRange = range;
+      if (level >= 2) displayRange = 90 * settings.lod;
       oldX = Infinity;
       if (!Number.isFinite(range)) for (const chunk of chunks) chunk.setVisible(true);
     },
@@ -141,8 +155,8 @@ export function driveScenery(world) {
       if (!Number.isFinite(range) || (x - oldX) ** 2 + (z - oldZ) ** 2 < 64) return;
       oldX = x;
       oldZ = z;
-      for (const { setVisible, sphere } of chunks) {
-        const far = range + sphere.radius;
+      for (const { setVisible, display, sphere } of chunks) {
+        const far = (display ? displayRange : range) + sphere.radius;
         setVisible((x - sphere.center.x) ** 2 + (z - sphere.center.z) ** 2 < far * far);
       }
     },

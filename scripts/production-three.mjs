@@ -15,10 +15,10 @@ const exportsUsed = new Set(`
   MeshDepthMaterial MeshLambertMaterial MeshPhysicalMaterial MeshStandardMaterial MirroredRepeatWrapping
   NeutralToneMapping NoColorSpace NormalBlending Object3D OrbitControls OrthographicCamera PCFShadowMap
   PCFSoftShadowMap PMREMGenerator Path PerspectiveCamera PlaneGeometry PointLight Points PointsMaterial
-  Quaternion RGBADepthPacking RGBAFormat Raycaster RenderPass RepeatWrapping RingGeometry
+  Quaternion RGBADepthPacking RGBAFormat RGBFormat Raycaster RenderPass RepeatWrapping RingGeometry
   RoundedBoxGeometry SRGBColorSpace Scene ShaderChunk ShaderMaterial Shape Skeleton SkinnedMesh Sky
   Source Sphere SphereGeometry SpotLight Sprite SpriteMaterial Texture TextureLoader TorusGeometry
-  TubeGeometry Uint16BufferAttribute UnrealBloomPass UnsignedByteType Vector2 Vector3 Vector4
+  TubeGeometry Uint16BufferAttribute UnrealBloomPass UnsignedByteType UnsignedInt101111Type Vector2 Vector3 Vector4
   WebGLRenderTarget WebGLRenderer error log mergeGeometries warn
 `.trim().split(/\s+/));
 

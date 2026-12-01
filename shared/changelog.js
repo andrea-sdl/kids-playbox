@@ -9,6 +9,14 @@ function illustratedRelease(version, type, games) {
 
 export const RELEASES = [
   {
+    version: 54,
+    date: '2026-12-01',
+    changes: [
+      { target: 'skate', type: 'updated', text: 'changes.v54.skate' },
+      { target: 'drive', type: 'updated', text: 'changes.v54.drive' },
+    ],
+  },
+  {
     version: 53,
     date: '2026-12-01',
     changes: [{ target: 'app', type: 'updated', text: 'changes.v53.app' }],

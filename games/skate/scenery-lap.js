@@ -248,13 +248,15 @@ export function softwareRasterizer(renderer) {
   return /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(name);
 }
 
-export function sceneryCamera(camera, sun, detailed = false) {
+export function sceneryCamera(camera, sun, detailed = false, mobile = false) {
   const main = new THREE.Frustum(), shadow = new THREE.Frustum();
   const lightCamera = sun.shadow.camera.clone();
   let active = false;
   return {
     camera,
     detailed,
+    // Trim smaller road and building batches where mobile vertex throughput is limited.
+    rangeThreshold: mobile ? 9000 : 60000,
     frame: 0,
     update() {
       active = true;
@@ -374,7 +376,7 @@ export function prepareScenery(group, view, occluded) {
       }
       return !mesh.isInstancedMesh || mesh.count > 0;
     };
-    if (!view.detailed && count < 60000) return;
+    if (!view.detailed && count < view.rangeThreshold) return;
     const bands = mesh.isInstancedMesh || mesh.material.userData.windMargin || mesh.material.userData.worldSink ? [] : indexBands(geometry);
     if (bands.length < 2) return;
     const ranges = [];

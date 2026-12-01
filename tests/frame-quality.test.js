@@ -42,3 +42,13 @@ test('a steady 55 FPS scene sheds work to meet the 60 FPS target', () => {
   assert.equal(runFrames(control, 90, 1000 / 55), 1);
   assert.equal(control.level, 1);
 });
+
+test('a phone recovers from slow frames within its rendering budget', () => {
+  const control = frameQuality(4, 2, 2);
+  runFrames(control, 200, 34);
+  assert.equal(control.level, 4);
+  runFrames(control, 2500, 1000 / 60);
+  assert.equal(control.level, 2);
+  runFrames(control, 2500, 1000 / 120);
+  assert.equal(control.level, 2);
+});

@@ -69,11 +69,11 @@ function pickQuality() {
   if (small || touch || limitedMemory || limitedCores) {
     const constrained = (limitedMemory && navigator.deviceMemory <= 2) || (limitedCores && navigator.hardwareConcurrency <= 2);
     return {
-      name: 'low', initial: constrained ? 2 : 1, maxRatio: Math.min(window.devicePixelRatio, constrained ? 1.15 : 1.5),
+      name: 'low', initial: constrained ? 3 : 2, bestLevel: 2, maxRatio: Math.min(window.devicePixelRatio, constrained ? 1.15 : 1.5),
       pixels: constrained ? 900000 : 1250000, shadowSize: constrained ? 512 : 1024, msaa: 0, laps: 3, plants: 0.5,
     };
   }
-  return { name: 'high', initial: 0, maxRatio: Math.min(window.devicePixelRatio, 2), pixels: 5600000, shadowSize: 2048, msaa: 4, laps: 4, plants: 1 };
+  return { name: 'high', initial: 0, bestLevel: 0, maxRatio: Math.min(window.devicePixelRatio, 2), pixels: 5600000, shadowSize: 2048, msaa: 4, laps: 4, plants: 1 };
 }
 
 // Level zero keeps the full art direction. Lower levels bring in the
@@ -267,7 +267,7 @@ GABLE.translate(0, 0, -0.5);
 
 export function createScene(container) {
   const quality = pickQuality();
-  const frames = frameQuality(FRAME_LEVELS.length - 1, quality.initial);
+  const frames = frameQuality(FRAME_LEVELS.length - 1, quality.initial, quality.bestLevel);
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   let pixelRatio = quality.maxRatio;
   renderer.setPixelRatio(pixelRatio);
@@ -294,7 +294,7 @@ export function createScene(container) {
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.014;
   scene.add(sun, sun.target);
-  const sceneryView = sceneryCamera(camera, sun, softwareRasterizer(renderer));
+  const sceneryView = sceneryCamera(camera, sun, softwareRasterizer(renderer), quality.name === 'low');
   let lightDirection = new THREE.Vector3(0.3, 1, 0.2).normalize();
 
   const sky = createSky(1800, { detail: quality.name === 'high' });
@@ -338,6 +338,7 @@ export function createScene(container) {
   const pipeline = createPipeline(renderer, scene, camera, {
     full: quality.name === 'high',
     contactAO: quality.name === 'high',
+    compactHDR: quality.name === 'low',
     msaa: quality.msaa,
     halfBloom: quality.name === 'low',
   });
@@ -2402,6 +2403,20 @@ export function createScene(container) {
         weatherMaterial.color.set(air.color);
         weatherMaterial.size = air.size;
         weatherMaterial.opacity = air.opacity;
+      }
+      if (quality.name === 'low') {
+        // Compile even the distant scenery with the lighting and HDR target
+        // used during the ride. Restore the target before yielding to a frame.
+        const previous = renderer.getRenderTarget();
+        let compiling;
+        try {
+          renderer.setRenderTarget(pipeline.composer.readBuffer);
+          compiling = renderer.compileAsync(scene, camera);
+        } finally {
+          renderer.setRenderTarget(previous);
+        }
+        await compiling;
+        if (mine !== building) return null;
       }
       return hill;
     },

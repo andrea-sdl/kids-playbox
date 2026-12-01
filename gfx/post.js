@@ -301,8 +301,15 @@ class FinishPass {
 
 // `full` turns on everything; phones pass false. `msaa` is how many samples
 // smooth the edges. Returns the pipeline: call render() each frame.
-export function createPipeline(renderer, scene, camera, { full = true, msaa = 4, halfBloom = false, contactAO = false } = {}) {
-  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: msaa, resolveDepthBuffer: contactAO });
+export function createPipeline(renderer, scene, camera, { full = true, msaa = 4, halfBloom = false, contactAO = false, compactHDR = false } = {}) {
+  const options = { type: THREE.HalfFloatType, samples: msaa, resolveDepthBuffer: contactAO };
+  // The finish pass reads RGB. Pack highlights into four bytes per pixel
+  // on phones that support this render target, including transparent scenery.
+  if (compactHDR && !msaa && renderer.extensions.has('EXT_color_buffer_float')) {
+    options.format = THREE.RGBFormat;
+    options.type = THREE.UnsignedInt101111Type;
+  }
+  const target = new THREE.WebGLRenderTarget(1, 1, options);
   if (contactAO) target.depthTexture = new THREE.DepthTexture(1, 1);
   const composer = new THREE.EffectComposer(renderer, target);
   composer.addPass(new THREE.RenderPass(scene, camera));

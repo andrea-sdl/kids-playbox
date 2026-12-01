@@ -2,7 +2,7 @@
 // a tab returning to the foreground should not decide the picture quality.
 const FRAME_BUDGET = 1000 / 60;
 
-export function frameQuality(maxLevel, initialLevel = 0) {
+export function frameQuality(maxLevel, initialLevel = 0, bestLevel = 0) {
   let level = initialLevel;
   let frames = 0, elapsed = 0, slowWindows = 0, fastWindows = 0;
   function reset() {
@@ -27,7 +27,7 @@ export function frameQuality(maxLevel, initialLevel = 0) {
       slowWindows = mean > FRAME_BUDGET + 0.6 ? slowWindows + 1 : 0;
       fastWindows = mean < FRAME_BUDGET + 0.2 ? fastWindows + 1 : 0;
       if (slowWindows >= 2 && level < maxLevel) level++;
-      else if (fastWindows >= 10 && level > 0) level--;
+      else if (fastWindows >= 10 && level > bestLevel) level--;
       else return false;
       reset();
       return true;

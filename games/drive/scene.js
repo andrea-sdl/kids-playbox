@@ -288,8 +288,8 @@ class ChunkedBatch {
     this.chunks.get(key).add(geometry, matrix, color, options);
   }
 
-  display(wall) {
-    if (!this.multiDraw) return this;
+  display(wall, separate) {
+    if (!this.multiDraw && !separate) return this;
     const batch = new Batch();
     batch.wall = wall;
     this.chunks.set(wall, batch);
@@ -299,7 +299,8 @@ class ChunkedBatch {
   mesh(material, options = {}) {
     const parts = Array.from(this.chunks.values(), (batch) => {
       const part = batch.mesh(material, options);
-      if (batch.wall) part.userData.hiddenByWall = displayBehindWall(batch.wall, batch.positions);
+      part.userData.shopDisplay = Boolean(batch.wall);
+      if (batch.wall && this.multiDraw) part.userData.hiddenByWall = displayBehindWall(batch.wall, batch.positions);
       return part;
     });
     // Keep independently sorted glass and lamps. Opaque districts can share
@@ -320,8 +321,10 @@ class ChunkedBatch {
     const mesh = new THREE.BatchedMesh(parts.length, vertices, indices, material);
     mesh.castShadow = parts[0].castShadow;
     mesh.receiveShadow = parts[0].receiveShadow;
-    for (const { geometry } of parts) {
-      mesh.addInstance(mesh.addGeometry(geometry));
+    const shopDisplays = new Set();
+    for (const { geometry, userData } of parts) {
+      const id = mesh.addInstance(mesh.addGeometry(geometry));
+      if (userData.shopDisplay) shopDisplays.add(id);
       geometry.dispose();
     }
     // Batch.add already baked each district's transform into its vertices.
@@ -330,6 +333,7 @@ class ChunkedBatch {
       shader.vertexShader = shader.vertexShader.replace('#include <batching_vertex>', 'mat4 batchingMatrix = mat4(1.0);');
     };
     mesh.userData.sceneryDistricts = !options.keepAtDistance;
+    if (shopDisplays.size) mesh.userData.shopDisplays = shopDisplays;
     const behindWall = parts.map((part) => part.userData.hiddenByWall);
     if (behindWall.some(Boolean)) {
       // Three has already discarded districts outside this camera or shadow
@@ -444,8 +448,8 @@ function buildCity(group, samples, clearance, groundY, quality, dot, beamMap) {
     const wall = { x: spot.x - nx * spot.side * width / 2, y, z: spot.z - nz * spot.side * width / 2,
       nx: -nx * spot.side, nz: -nz * spot.side, dx, dz, width, depth, height };
     shopWalls.push(wall);
-    const fixtures = roofs.display(wall);
-    const merchandise = neon.display(wall);
+    const fixtures = roofs.display(wall, quality.name === 'low');
+    const merchandise = neon.display(wall, quality.name === 'low');
     const bays = Math.max(2, Math.floor(depth / 3.8));
     const span = (depth - 1) / bays;
     const stone = ['#92989b', '#a69d91', '#857e78'][index % 3];
@@ -1035,7 +1039,7 @@ export function createScene(container) {
   const quality = pickQuality();
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   quality.multiDraw = renderer.extensions.has('WEBGL_multi_draw');
-  const adaptive = frameQuality(DRIVE_LEVELS.length - 1, quality.initial);
+  const adaptive = frameQuality(DRIVE_LEVELS.length - 1, quality.initial, quality.bestLevel);
   let pixelRatio = drivePixelRatio(quality, adaptive.level, container.clientWidth, container.clientHeight);
   renderer.setPixelRatio(pixelRatio);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1128,6 +1132,7 @@ export function createScene(container) {
   const pipeline = createPipeline(renderer, scene, camera, {
     full: quality.name === 'high',
     contactAO: quality.name === 'high',
+    compactHDR: quality.name === 'low',
     msaa: quality.msaa,
     halfBloom: quality.name === 'low',
   });
@@ -1810,9 +1815,9 @@ export function createScene(container) {
       }
       if (art.boulder) {
         world.add(talus(art.boulder, built.cacti.filter((spot, i) => i % 3 === 0)));
-        world.add(snowyOutcrops(art.boulder, built.outcrops));
+        world.add(snowyOutcrops(art.boulder[quality.name === 'low' ? 1 : 0], built.outcrops));
       }
-      world.add(plantInstances(bareTree(), built.deadTrees, 6, 6));
+      world.add(plantInstances(bareTree(quality.name === 'low'), built.deadTrees, 6, 6));
       plant(art.towers, built.towers, (r) => 34 + r * 26, { sheets: 1, spin: false, shadows: false });
       plant(art.overpasses, built.overpasses, (r) => 13 + r * 4, { sheets: 1, spin: false });
       const specimen = [{ x: 0, y: 0, z: 0, tall: 1, turn: 1.1 }];

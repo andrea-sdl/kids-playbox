@@ -8,14 +8,16 @@ const desktop = { dpr: 2, shortSide: 1080, coarse: false, cores: 8, memory: 8 };
 
 test('Drive starts within the display and hardware budget before it has frame samples', () => {
   const high = driveDevice(desktop);
-  const phone = driveDevice({ ...desktop, dpr: 3, shortSide: 430, coarse: true });
+  // Standard iPhone 15 in Safari, including its unavailable memory hint.
+  const phone = driveDevice({ dpr: 3, shortSide: 393, coarse: true, memory: undefined });
   const constrained = driveDevice({ ...desktop, cores: 2, memory: 2 });
   assert.equal(high.initial, 0);
-  assert.equal(phone.initial, 1);
-  assert.equal(constrained.initial, 2);
+  assert.equal(phone.initial, 2);
+  assert.equal(phone.msaa, 0);
+  assert.equal(constrained.initial, 3);
   assert.equal(constrained.msaa, 0);
   assert.equal(driveDevice({ ...desktop, cores: undefined, memory: undefined }).name, 'high');
-  assert.equal(drivePixelRatio(phone, 1, 430, 932), 1.29);
+  assert.equal(drivePixelRatio(phone, phone.initial, 393, 852), 1.08);
   assert.equal(drivePixelRatio(high, 0, 1000, 700), 2);
   const ratio = drivePixelRatio(high, 0, 3840, 2160);
   assert(3840 * 2160 * ratio ** 2 <= high.pixels * 1.002);
@@ -73,6 +75,34 @@ test('batched districts can leave and return independently as Drive changes its 
   scenery.use(0);
   assert.equal(districts.getVisibleAt(near), true);
   assert.equal(districts.getVisibleAt(remote), true);
+});
+
+test('distant shop merchandise is culled independently of its building with and without multi-draw', () => {
+  const block = new THREE.BoxGeometry(4, 3, 2);
+  block.computeBoundingSphere();
+  const material = new THREE.MeshStandardMaterial();
+  const building = new THREE.Mesh(block, material);
+  building.userData.sceneryChunk = true;
+  const display = building.clone();
+  display.userData.shopDisplay = true;
+  const batched = new THREE.BatchedMesh(2, 24, 36, material);
+  const geometryId = batched.addGeometry(block);
+  const facadeId = batched.addInstance(geometryId);
+  const shelfId = batched.addInstance(geometryId);
+  batched.userData.sceneryDistricts = true;
+  batched.userData.shopDisplays = new Set([shelfId]);
+  const street = new THREE.Group().add(building, display, batched);
+  const scenery = driveScenery(street);
+
+  scenery.use(2);
+  scenery.follow(120, 0);
+  assert.equal(building.visible, true);
+  assert.equal(batched.getVisibleAt(facadeId), true);
+  assert.equal(display.visible, false);
+  assert.equal(batched.getVisibleAt(shelfId), false);
+  scenery.follow(20, 0);
+  assert.equal(display.visible, true);
+  assert.equal(batched.getVisibleAt(shelfId), true);
 });
 
 test('loading and time spent paused never become Drive frame samples', () => {

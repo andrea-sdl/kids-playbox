@@ -57,6 +57,8 @@ class Pool {
     });
     this.points = new THREE.Points(geometry, this.material);
     this.points.frustumCulled = false;
+    this.points.visible = false;
+    geometry.setDrawRange(0, 0);
   }
 
   emit({ color, ...options }) {
@@ -64,9 +66,13 @@ class Pool {
     this.next = (this.next + 1) % this.count;
     Object.assign(particle, { age: 0, grow: 0, gravity: 0, drag: 0, fade: 1 }, options);
     particle.color.set(color);
+    this.points.visible = true;
   }
 
   update(dt) {
+    if (!this.points.visible) return;
+    let first = this.count;
+    let last = -1;
     this.particles.forEach((particle, i) => {
       if (particle.age >= particle.life) {
         this.alphas[i] = 0;
@@ -83,6 +89,10 @@ class Pool {
       particle.z += particle.vz * dt;
       particle.size += particle.grow * dt;
       const left = 1 - particle.age / particle.life;
+      if (left > 0) {
+        first = Math.min(first, i);
+        last = i;
+      }
       this.positions[i * 3] = particle.x;
       this.positions[i * 3 + 1] = particle.y;
       this.positions[i * 3 + 2] = particle.z;
@@ -92,11 +102,14 @@ class Pool {
       this.tints[i * 3 + 1] = particle.color.g;
       this.tints[i * 3 + 2] = particle.color.b;
     });
-    const attributes = this.points.geometry.attributes;
-    attributes.position.needsUpdate = true;
-    attributes.size.needsUpdate = true;
-    attributes.alpha.needsUpdate = true;
-    attributes.tint.needsUpdate = true;
+    this.points.visible = last >= first;
+    if (!this.points.visible) return;
+    const count = last - first + 1;
+    this.points.geometry.setDrawRange(first, count);
+    for (const attr of Object.values(this.points.geometry.attributes)) {
+      attr.addUpdateRange(first * attr.itemSize, count * attr.itemSize);
+      attr.needsUpdate = true;
+    }
   }
 }
 

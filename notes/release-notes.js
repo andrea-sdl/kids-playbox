@@ -7,6 +7,8 @@ import { addStrings } from '../shared/i18n.js';
 
 addStrings({
   en: {
+    'changes.v54.skate': 'Skate Star draws less distant scenery on phones for a smoother ride.',
+    'changes.v54.drive': 'Turbo Drive draws shop window displays as you approach and uses lighter effects on phones.',
     'changes.v53.app': 'Each game shows its progress as it opens. Games adjust their graphics to the device.',
     'changes.v52.moth': 'Fly through warm pools of lamplight and watch the windows shimmer in the canal.',
     'changes.v51.moth': 'Gather floating glass bellflowers and watch their sparks curl into your wings.',
@@ -93,6 +95,8 @@ addStrings({
     'changes.v1.dice': 'The very first game, with four buddies to throw the dice.',
   },
   it: {
+    'changes.v54.skate': 'Su telefono, Skate Star disegna meno dettagli in lontananza per una discesa più fluida.',
+    'changes.v54.drive': 'Turbo Drive mostra gli oggetti in vetrina quando ti avvicini e usa effetti più leggeri su telefono.',
     'changes.v53.app': 'Ogni gioco mostra una barra di avanzamento durante il caricamento e adatta la grafica al dispositivo.',
     'changes.v52.moth': 'Vola tra i lampioni e guarda i riflessi delle finestre incresparsi nel canale.',
     'changes.v51.moth': 'Raccogli le campanule di vetro e guarda le scintille danzare verso le tue ali.',
@@ -179,6 +183,8 @@ addStrings({
     'changes.v1.dice': 'Il primissimo gioco, con quattro amici che lanciano i dadi.',
   },
   es: {
+    'changes.v54.skate': 'En el teléfono, Skate Star dibuja menos detalles lejanos para que el descenso sea más fluido.',
+    'changes.v54.drive': 'Turbo Drive muestra los objetos de los escaparates al acercarte y usa efectos más ligeros en el teléfono.',
     'changes.v53.app': 'Cada juego muestra una barra de progreso al abrirse y adapta los gráficos al dispositivo.',
     'changes.v52.moth': 'Vuela bajo el resplandor de las farolas y observa cómo tiemblan los reflejos de las ventanas en el canal.',
     'changes.v51.moth': 'Recoge las campanillas de cristal y mira cómo sus chispas vuelan hacia tus alas.',
@@ -265,6 +271,8 @@ addStrings({
     'changes.v1.dice': 'El primer juego, con cuatro amigos que lanzan los dados.',
   },
   'pt-BR': {
+    'changes.v54.skate': 'No celular, Skate Star desenha menos detalhes distantes para deixar a descida mais fluida.',
+    'changes.v54.drive': 'Turbo Drive mostra os objetos das vitrines quando você se aproxima e usa efeitos mais leves no celular.',
     'changes.v53.app': 'Cada jogo mostra uma barra de progresso ao abrir e adapta os gráficos ao dispositivo.',
     'changes.v52.moth': 'Voe sob a luz dos lampiões e veja as janelas refletidas nas ondulações do canal.',
     'changes.v51.moth': 'Recolha as flores de vidro e veja as faíscas dançarem até suas asas.',
@@ -351,6 +359,8 @@ addStrings({
     'changes.v1.dice': 'O primeiro jogo, com quatro amigos que jogam os dados.',
   },
   de: {
+    'changes.v54.skate': 'Auf dem Handy zeichnet Skate Star weniger Details in der Ferne, damit die Fahrt flüssiger läuft.',
+    'changes.v54.drive': 'Turbo Drive zeigt die Waren im Schaufenster, wenn du näher kommst, und nutzt auf dem Handy einfachere Effekte.',
     'changes.v53.app': 'Jedes Spiel zeigt beim Laden einen Fortschrittsbalken und passt die Grafik an das Gerät an.',
     'changes.v52.moth': 'Fliege durch das warme Laternenlicht und beobachte, wie sich die Fenster im Kanal spiegeln.',
     'changes.v51.moth': 'Sammle gläserne Glockenblumen und sieh zu, wie ihre Funken zu deinen Flügeln tanzen.',
