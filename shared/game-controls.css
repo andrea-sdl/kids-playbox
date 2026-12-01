@@ -1,0 +1,19 @@
+.hud-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid var(--glass-line);
+  border-radius: 12px;
+  background: var(--glass);
+  color: #fff;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.hud-button svg {
+  width: 22px;
+  height: 22px;
+}

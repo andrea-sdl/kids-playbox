@@ -1,6 +1,6 @@
 import './strings.js';
 import { arcade, clamp } from '../../play/studio.js';
-import { anchor, gravity, previewShot, range, shotVector } from './orbit.js';
+import { anchor, aimAt, gravity, previewShot, range, shotVector } from './orbit.js';
 import { missionView } from './mission-view.js';
 import { missionChart } from './mission-chart.js';
 const game = arcade('moonboot');
@@ -19,25 +19,39 @@ let chapter,
   aboard,
   time,
   flightTime,
-  drag,
   previousTrail,
   trail,
   blocks;
 let repeat = 0;
-const heldButtons = [];
+const fingers = new Map();
+let gesture = null;
+const cameraSettings = { zoom: 1, yaw: 0, tilt: 0 };
+const fineControls = game.stage.querySelector('#aim-controls');
+const toggle = game.stage.querySelector('.aim-toggle');
+toggle.textContent = game.text('controls');
+toggle.onclick = () => {
+  fineControls.hidden = !fineControls.hidden;
+  toggle.setAttribute('aria-expanded', String(!fineControls.hidden));
+};
 for (const [key, icon, codes] of [
   ['left', '−', ['ArrowLeft', 'KeyA']],
   ['right', '+', ['ArrowRight', 'KeyD']],
   ['up', '↗', ['ArrowUp', 'KeyW']],
   ['down', '↘', ['ArrowDown', 'KeyS']],
 ]) {
-  heldButtons.push(game.control('left', key, icon, game.text(key), codes));
+  game.control('left', key, icon, game.text(key), codes);
 }
-const fire = game.control('right', 'launch', game.text('release'), game.text('release'), ['Space', 'Enter']);
-function prepareView() {
-  if (!view) view = missionView(game.canvas);
+const resetView = document.createElement('button');
+resetView.type = 'button';
+resetView.textContent = game.text('resetView');
+resetView.onclick = resetCamera;
+fineControls.append(resetView);
+function resetCamera() {
+  Object.assign(cameraSettings, { zoom: 1, yaw: 0, tilt: 0 });
 }
+const fire = game.control('middle', 'launch', game.text('release'), game.text('release'), ['Space', 'Enter']);
 function setup() {
+  resetCamera();
   site = range(chapter, difficulty);
   angle = site.angle - 5;
   power = site.power - 3;
@@ -47,7 +61,7 @@ function setup() {
   flightTime = 0;
   shots = 0;
   aboard = false;
-  drag = null;
+  clearGesture();
   previousTrail = [];
   trail = [];
   blocks = [];
@@ -64,14 +78,15 @@ function setup() {
         loose: false,
       });
   }
-  prepareView();
+  if (!view) view = missionView(game.canvas);
   view.resetTiming();
   game.resume();
   game.say(game.text('tip'), 4);
   controls();
 }
 function controls() {
-  heldButtons.forEach((b) => (b.hidden = state !== 'aim'));
+  toggle.hidden = state !== 'aim';
+  fineControls.hidden = toggle.hidden || toggle.getAttribute('aria-expanded') === 'false';
   fire.textContent = game.text(state === 'flight' ? 'reset' : 'release');
   fire.setAttribute('aria-label', fire.textContent);
 }
@@ -82,7 +97,7 @@ function launch() {
   flightTime = 0;
   trail = [];
   aboard = false;
-  drag = null;
+  clearGesture();
   shots++;
   game.tone(173, 0.34, 'triangle');
   game.say(game.text('flight'), 1);
@@ -91,7 +106,7 @@ function launch() {
 function retry(message) {
   state = 'aim';
   settle = 0;
-  drag = null;
+  clearGesture();
   previousTrail = trail.slice();
   trail = [];
   aboard = false;
@@ -167,7 +182,7 @@ function readControls() {
     if (state === 'flight') retry(game.text('ready'));
     else launch();
   }
-  if (state === 'aim' && !drag && repeat <= 0) {
+  if (state === 'aim' && !fingers.size && repeat <= 0) {
     const turn = Number(game.held('up') || game.tap('up')) - Number(game.held('down') || game.tap('down'));
     const thrust =
       Number(game.held('right') || game.tap('right')) - Number(game.held('left') || game.tap('left'));
@@ -202,34 +217,45 @@ function step(dt) {
   if (state === 'flight') readout = game.text(aboard ? 'aboard' : 'flight');
   game.hud(game.text(site.name), readout + ' · ' + game.text('shots', { n: shots }));
 }
-function updatePull(e) {
-  const dx = drag.x - e.clientX,
-    dy = e.clientY - drag.y;
-  const length = Math.hypot(dx, dy);
-  if (length < 5) return;
-  drag.moved = true;
-  const maxPull = clamp(game.canvas.clientWidth * 0.29, 94, 152);
-  power = clamp((length / maxPull) * 100, 20, 100);
-  angle = clamp((Math.atan2(dy, Math.max(1, dx)) * 180) / Math.PI, 12, 76);
+function clearGesture() {
+  fingers.clear();
+  gesture = null;
 }
-game.canvas.addEventListener('pointerdown', (e) => {
-  if (!game.active || state !== 'aim' || drag) return;
-  drag = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false };
-  game.canvas.setPointerCapture(e.pointerId);
+function fingerPair() {
+  const [a, b] = fingers.values();
+  return {
+    x: (a.x + b.x) / 2,
+    y: (a.y + b.y) / 2,
+    span: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+  };
+}
+game.canvas.addEventListener('pointerdown', event => {
+  if (!game.active || state !== 'aim' || event.button !== 0 || fingers.size >= 2) return;
+  fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  game.canvas.setPointerCapture(event.pointerId);
+  if (fingers.size === 2) gesture = { ...fingerPair(), ...cameraSettings };
 });
-game.canvas.addEventListener('pointermove', (e) => {
-  if (drag?.id === e.pointerId) updatePull(e);
+game.canvas.addEventListener('pointermove', event => {
+  if (!fingers.has(event.pointerId)) return;
+  fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (fingers.size !== 2) return;
+  const pair = fingerPair();
+  cameraSettings.zoom = clamp(gesture.zoom * pair.span / gesture.span, 0.65, 2.8);
+  cameraSettings.yaw = clamp(gesture.yaw - (pair.x - gesture.x) * 0.006, -0.75, 0.75);
+  cameraSettings.tilt = clamp(gesture.tilt + (pair.y - gesture.y) * 0.004, -0.45, 0.65);
 });
-game.canvas.addEventListener('pointerup', (e) => {
-  if (drag?.id !== e.pointerId) return;
-  updatePull(e);
-  const moved = drag.moved;
-  drag = null;
-  if (moved) launch();
-});
-game.canvas.addEventListener('lostpointercapture', () => {
-  drag = null;
-});
+function endPointer(event) {
+  if (!fingers.delete(event.pointerId)) return;
+  if (!gesture && event.type === 'pointerup') {
+    const target = view.targetAt(event.clientX, event.clientY);
+    if (target) ({ angle, power } = aimAt(target, site.wind));
+  }
+  // Lifting the last finger after a pinch must never change the shot.
+  if (!fingers.size) gesture = null;
+}
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  game.canvas.addEventListener(type, endPointer);
+}
 
 let previewSite, previewAngle, previewPower, prediction;
 function aimTrail() {
@@ -245,15 +271,8 @@ const noSamples = [];
 function draw() {
   const arc = aimTrail();
   const samples = state === 'aim' ? arc : noSamples;
-  const charge = state === 'aim' && drag?.moved ? power / 100 : 0;
   const radians = (angle * Math.PI) / 180;
-  const position =
-    state === 'aim'
-      ? {
-          x: anchor.x - Math.cos(radians) * charge * 7,
-          y: anchor.y + Math.sin(radians) * charge * 7,
-        }
-      : pod;
+  const position = state === 'aim' ? anchor : pod;
   let pitch = radians * 0.5;
   if (state === 'flight') pitch = Math.atan2(-pod.vy, pod.vx) * 0.58;
   else if (state !== 'aim') pitch = 0;
@@ -263,7 +282,8 @@ function draw() {
     mode: state,
     position,
     pitch,
-    charge,
+    charge: 0,
+    cameraSettings,
     time,
     flightTime,
     touchdown: settle,
@@ -287,12 +307,6 @@ game.run({
   draw,
   cancel() {
     view?.resetTiming();
-    drag = null;
+    clearGesture();
   },
-});
-
-// The difficulty menu is usable before model construction starts.
-requestAnimationFrame(() => {
-  if (window.requestIdleCallback) requestIdleCallback(prepareView, { timeout: 900 });
-  else setTimeout(prepareView, 0);
 });

@@ -25,6 +25,7 @@ body {
   -webkit-user-select: none;
   touch-action: none;
 }
+.stage[inert] { visibility: hidden; }
 .view {
   position: absolute;
   inset: 0;
@@ -87,7 +88,6 @@ select:focus-visible {
   color: var(--gold);
   line-height: 1.2;
 }
-.menu-key,
 .pad button {
   background: var(--glass);
   border: 1px solid #d8ebff85;
@@ -98,10 +98,7 @@ select:focus-visible {
 .menu-key {
   top: max(12px, env(safe-area-inset-top));
   right: max(12px, env(safe-area-inset-right));
-  width: 45px;
-  height: 45px;
-  border-radius: 50%;
-  font-size: 19px;
+  --glass-line: #d8ebff85;
 }
 .pad {
   bottom: max(15px, env(safe-area-inset-bottom));
@@ -160,7 +157,7 @@ select:focus-visible {
 }
 .stage:has(dialog[open]) .hud,
 .stage:has(dialog[open]) .pad,
-.stage:has(dialog[open]) .menu-key,
+.stage:has(dialog[open]) > .menu-key,
 .stage:has(dialog[open]) .notice {
   visibility: hidden;
 }
@@ -269,6 +266,8 @@ dialog h1 {
 .home-link {
   display: inline-flex;
   align-items: center;
+  gap: 0.3em;
+  align-items: center;
   margin-top: 12px;
   background: transparent;
   border-color: transparent;
@@ -287,6 +286,24 @@ dialog[data-screen='intro'] {
   border-radius: 0;
   background: #111b27;
   isolation: isolate;
+}
+dialog[data-screen='intro'] .menu-key {
+  width: auto;
+  padding-inline: 12px;
+}
+dialog[data-screen='menu'] h1 {
+  margin-bottom: 12px;
+  text-align: center;
+  font: 900 1.7rem/1.1 system-ui, sans-serif;
+}
+dialog[data-screen='menu'] .choices {
+  display: grid;
+}
+dialog[data-screen='menu'] .dialog-body {
+  width: min(85vw, 360px);
+}
+dialog[data-screen='menu'] .description:empty {
+  display: none;
 }
 dialog[data-screen='intro'] .intro-cover {
   display: block;
@@ -386,15 +403,6 @@ body[data-game='moonboot'] {
 }
 .stage:has(dialog[open]) .book-key {
   visibility: hidden;
-}
-[data-game='moonboot'] .pad.left {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-}
-@media (max-width: 550px) {
-  [data-game='moonboot'] .pad.left {
-    grid-template-columns: repeat(2, 1fr);
-  }
 }
 .flight-map {
   position: absolute;
@@ -519,4 +527,32 @@ body[data-game='moonboot'] {
   dialog[data-screen='intro'] .home-link {
     zoom: 1.8;
   }
+}
+[data-game='moonboot'] .pad.left {
+  bottom: calc(max(19px, env(safe-area-inset-bottom)) + 58px);
+  display: flex;
+  flex-wrap: wrap;
+  max-width: calc(100% - 24px);
+}
+[data-game='moonboot'] .pad.middle button {
+  min-width: 90px;
+  max-width: none;
+  background: var(--gold);
+  color: #15252c;
+}
+dialog[data-screen='intro'] .home-link {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  margin: 0;
+  padding-inline: 12px;
+  background: var(--glass);
+  border-color: #d8ebff85;
+}
+dialog[data-screen='intro'] .dialog-body {
+  padding-top: calc(max(12px, env(safe-area-inset-top)) + 55px);
+}
+[data-game='moonboot'] .stage:has(#aim-controls:not([hidden])) .notice {
+  top: calc(max(12px, env(safe-area-inset-top)) + 110px);
+  bottom: auto;
 }

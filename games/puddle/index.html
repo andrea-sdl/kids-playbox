@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="../../play/studio.css">
   <link rel="stylesheet" href="../../play/comic.css">
   <link rel="modulepreload" href="game.js">
+  <link rel="stylesheet" href="../../shared/game-controls.css">
   <link rel="stylesheet" href="../../shared/game-loader.css">
   <script type="module">import(document.querySelector('[data-game-entry]').dataset.gameEntry).catch(() => {});</script>
   <script type="module" src="../../shared/game-loader.js" data-game-entry="./game.js"
@@ -32,7 +33,9 @@
   <main data-game-content inert class="stage" aria-label="Puddle Jump Band">
     <canvas class="view" tabindex="0" aria-label="Puddle Jump Band"></canvas>
     <div class="hud"><strong></strong><span></span></div>
-    <button class="menu-key" type="button" aria-label="Menu">☰</button>
+    <button class="menu-key hud-button" type="button" aria-label="Pause" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg>
+    </button>
     <div class="notice" role="status" aria-live="polite"></div>
     <div class="pad left"></div><div class="pad middle"></div><div class="pad right"></div>
     <dialog aria-labelledby="dialog-title">
@@ -47,7 +50,7 @@
           <button type="button" class="favorite-button"></button>
           <div class="lang-slot"></div>
         </div>
-        <a class="home-link" href="../../">‹ Playbox</a>
+        <a class="home-link" href="../../">‹ <span data-i18n="common.allGames">All games</span></a>
       </div>
     </dialog>
   </main>

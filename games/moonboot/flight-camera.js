@@ -83,3 +83,24 @@ export function frameTrajectory(camera, site, arc, aspect) {
       break;
   }
 }
+
+// Orbit around the point under the center of the fitted view on the flight plane.
+export function adjustOverview(camera, fitted, { yaw, tilt, zoom }) {
+  camera.copy(fitted);
+  if (yaw === 0 && tilt === 0 && zoom === 1) return;
+  const pivot = fitted.getWorldDirection(new Vector3());
+  pivot.multiplyScalar(-fitted.position.z / pivot.z).add(fitted.position);
+  const offset = new Vector3().subVectors(fitted.position, pivot);
+  const distance = offset.length();
+  const radius = distance / zoom;
+  const bearing = MathUtils.clamp(Math.atan2(offset.x, offset.z) + yaw, -1.5, 1.5);
+  const elevation = MathUtils.clamp(Math.asin(offset.y / distance) + tilt, -0.5, 1.25);
+  camera.position.set(
+    radius * Math.cos(elevation) * Math.sin(bearing),
+    radius * Math.sin(elevation),
+    radius * Math.cos(elevation) * Math.cos(bearing),
+  ).add(pivot);
+  camera.position.y = Math.max(1, camera.position.y);
+  camera.lookAt(pivot);
+  camera.updateMatrixWorld();
+}

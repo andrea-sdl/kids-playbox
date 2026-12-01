@@ -289,3 +289,15 @@
   position: absolute; inset: 0; width: 100%; height: 100%;
   object-fit: cover; color: transparent;
 }
+
+.game-opening {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: inherit;
+  background: #192638ed;
+  color: white;
+  font-weight: 700;
+}

@@ -23,7 +23,7 @@ const legacyArt = new Set([
 ]);
 
 // Files outside games/<id>/ that a game needs.
-const arcade = ['play/studio.css', 'play/studio.js', 'play/words.js', 'gfx/frame-quality.js'];
+const arcade = ['shared/game-controls.css', 'play/studio.css', 'play/studio.js', 'play/words.js', 'gfx/frame-quality.js'];
 const flight = [...arcade, 'vendor/three', 'gfx/surface-budget.js', 'gfx/local-lighting.js'];
 const GAME_EXTRAS = {
   forest: ['gfx/frame-quality.js', 'gfx/surface-budget.js'],
@@ -32,16 +32,16 @@ const GAME_EXTRAS = {
   puddle: [...arcade, 'play/comic.css', 'play/panorama.js'],
   moonboot: flight,
   blocks: ['vendor/three', 'gfx/post.js', 'gfx/surface.js', 'gfx/frame-quality.js', 'gfx/surface-budget.js', 'shared/webgl.js'],
-  drive: ['vendor/three', 'gfx/post.js', 'gfx/sky.js', 'gfx/surface.js', 'gfx/frame-quality.js',
+  drive: ['shared/game-controls.css', 'vendor/three', 'gfx/post.js', 'gfx/sky.js', 'gfx/surface.js', 'gfx/frame-quality.js',
     'assets/scenery/packed-model.js', 'assets/scenery/models.js', 'assets/scenery/succulents.js',
     'assets/scenery/coupe.glb.pack', 'assets/scenery/boulder.glb.pack', 'shared/tilt.js', 'shared/webgl.js'],
-  skate: ['vendor/three', 'gfx/post.js', 'gfx/sky.js', 'gfx/sea.js', 'gfx/surface.js',
+  skate: ['shared/game-controls.css', 'vendor/three', 'gfx/post.js', 'gfx/sky.js', 'gfx/sea.js', 'gfx/surface.js',
     'gfx/frame-quality.js', 'assets/scenery', 'shared/tilt.js', 'shared/webgl.js'],
 };
 
 // These modules are loaded by games and can wait until the first play.
-const GAME_COMMON = ['./shared/audio.js', './shared/game-loader.css', './shared/game-loader.js'];
-const GAME_ONLY = new Set([...GAME_COMMON, './shared/tilt.js', './shared/webgl.js']);
+const GAME_COMMON = ['./shared/audio.js', './shared/game-loader.js'];
+const GAME_ONLY = new Set([...GAME_COMMON, './shared/game-controls.css', './shared/tilt.js', './shared/webgl.js']);
 
 function listFiles(path) {
   const full = join(root, path);

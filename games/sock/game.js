@@ -2,7 +2,7 @@ import './strings.js';
 import { drawEvidence } from './evidence.js';
 import { arcade, clamp, viewport } from '../../play/studio.js';
 import { readJSON, writeJSON } from '../../shared/store.js';
-import { drawVillage, drawRoom, drawDetective, drawResident } from './village.js';
+import { prepareOpeningArt, drawVillage, drawRoom, drawDetective, drawResident } from './village.js';
 
 const game = arcade('sock'),
   frame = viewport(game.canvas, 380, 235, 4);
@@ -306,6 +306,7 @@ function draw(frameSeconds) {
   ctx.restore();
 }
 game.run({
+  prepare: prepareOpeningArt,
   begin(d, fresh) {
     difficulty = d;
     const prior = fresh ? null : readJSON(saveKey(), null);

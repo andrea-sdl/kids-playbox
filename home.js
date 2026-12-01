@@ -114,6 +114,21 @@ function render() {
   });
 }
 
+grid.addEventListener('click', event => {
+  const link = event.target.closest('.game-link');
+  if (!link || event.defaultPrevented || event.button !== 0) return;
+  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  document.querySelector('.game-opening')?.remove();
+  const status = document.createElement('span');
+  status.className = 'game-opening';
+  status.setAttribute('role', 'status');
+  status.textContent = t('load.title');
+  link.querySelector('.game-art').append(status);
+});
+window.addEventListener('keydown', event => {
+  if (event.key === 'Escape') document.querySelector('.game-opening')?.remove();
+});
+
 filterButtons.forEach((button) => {
   button.addEventListener('click', () => {
     filter = button.dataset.filter;
@@ -124,6 +139,7 @@ filterButtons.forEach((button) => {
 
 // Coming back with the browser's back button can restore a cached page.
 window.addEventListener('pageshow', (event) => {
+  document.querySelector('.game-opening')?.remove();
   if (event.persisted) {
     render();
   }

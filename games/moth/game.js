@@ -42,11 +42,8 @@ function markLights() {
     })
     .join('');
 }
-function prepareView() {
-  if (!scene) scene = flightView(game.canvas);
-}
 function setup() {
-  prepareView();
+  if (!scene) scene = flightView(game.canvas);
   scene.resetTiming();
   lights = lightsFor(chapter, difficulty);
   count = 0;
@@ -68,7 +65,6 @@ function setup() {
   markLights();
   game.resume();
   game.say(game.text('guide'), 3);
-  draw();
 }
 function finishStreet() {
   game.record(count);
@@ -161,10 +157,4 @@ game.run({
     scene?.resetTiming();
     stick = null;
   },
-});
-
-// The city and its materials can warm while the player reads the intro.
-requestAnimationFrame(() => {
-  if (window.requestIdleCallback) requestIdleCallback(prepareView, { timeout: 900 });
-  else setTimeout(prepareView, 0);
 });

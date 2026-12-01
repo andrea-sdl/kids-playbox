@@ -24,6 +24,10 @@ const courier = picture('courier');
 const ironwork = picture('arcade-details', 'high');
 picture(chapters[0].preview);
 
+export function prepareOpeningArt() {
+  return Promise.allSettled([picture(chapters[0].preview), courier].map(image => image.decode()));
+}
+
 function ready(image) {
   return image.complete && image.naturalWidth > 0;
 }

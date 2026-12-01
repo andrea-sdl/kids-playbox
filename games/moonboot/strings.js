@@ -2,12 +2,14 @@ import { words } from '../../play/words.js';
 
 words('moonboot', {
   intro: [
-    'Pull the rescue pod back like a slingshot and let go. Sweep up the stranded explorer and land at the glowing base. The dotted arc shows where your pod will fly.',
-    'Tira indietro la capsula di soccorso come una fionda e lascia andare. Recupera l’esploratore rimasto a terra e atterra sulla base luminosa. L’arco tratteggiato mostra la traiettoria della capsula.',
-    'Tira de la cápsula de rescate hacia atrás como si fuera un tirachinas y suelta. Recoge al explorador perdido y aterriza en la base iluminada. La curva de puntos muestra por dónde volará tu cápsula.',
-    'Puxe a cápsula de resgate para trás como um estilingue e solte. Pegue o explorador que ficou para trás e pouse na base iluminada. A curva pontilhada mostra por onde sua cápsula vai voar.',
-    'Ziehe die Rettungskapsel wie eine Steinschleuder zurück und lass los. Sammle den gestrandeten Forscher ein und lande auf der leuchtenden Basis. Die gepunktete Linie zeigt die Flugbahn deiner Kapsel.',
+    'Tap the range to aim. Pinch to zoom or slide two fingers to look around. Press Launch to pick up the explorer and land at the glowing base.',
+    'Tocca il terreno per mirare. Avvicina o allontana due dita per lo zoom, trascinale per guardarti intorno. Premi Lancia per recuperare l’esploratore e atterrare sulla base luminosa.',
+    'Toca el terreno para apuntar. Acerca o separa dos dedos para cambiar el zoom y deslízalos para cambiar la vista. Pulsa Lanzar para recoger al explorador y aterrizar en la base iluminada.',
+    'Toque no terreno para mirar. Aproxime ou afaste dois dedos para mudar o zoom e deslize os dois para mudar a vista. Toque em Lançar para resgatar o explorador e pousar na base iluminada.',
+    'Tippe zum Zielen auf das Gelände. Ziehe zwei Finger auseinander oder zusammen, um zu zoomen. Verschiebe sie, um dich umzusehen. Tippe auf Starten, um den Forscher aufzunehmen und auf der leuchtenden Basis zu landen.',
   ],
+  controls: ['Controls', 'Comandi', 'Controles', 'Controles', 'Steuerung'],
+  resetView: ['Reset view', 'Ripristina vista', 'Restablecer vista', 'Redefinir vista', 'Ansicht zurücksetzen'],
   crater: ['Copper Crater', 'Cratere di rame', 'Cráter de Cobre', 'Cratera de Cobre', 'Kupferkrater'],
   ridge: ['The Ice Ridge', 'La cresta di ghiaccio', 'La cresta de hielo', 'A crista de gelo', 'Der Eisgrat'],
   valley: [
@@ -18,7 +20,6 @@ words('moonboot', {
     'Das Kristalltal',
   ],
   shots: ['Launches {n}', 'Lanci {n}', 'Lanzamientos {n}', 'Lançamentos {n}', 'Starts {n}'],
-  aim: ['Pull back', 'Tira indietro', 'Tira hacia atrás', 'Puxe para trás', 'Zurückziehen'],
   release: ['Launch', 'Lancia', 'Lanzar', 'Lançar', 'Starten'],
   reset: ['Retry', 'Riprova', 'Volver a intentar', 'Tentar de novo', 'Erneut versuchen'],
   left: ['Less thrust', 'Meno spinta', 'Menos impulso', 'Menos impulso', 'Weniger Schub'],
@@ -76,11 +77,11 @@ words('moonboot', {
     'Dein Forscher ist sicher zurück auf der Basis.',
   ],
   tip: [
-    'The gold arc ends where you’ll land. Pull back to aim, then release.',
-    'L’arco dorato indica dove atterrerai. Tira indietro per mirare, poi lascia andare.',
-    'El arco dorado termina donde aterrizarás. Tira hacia atrás para apuntar y suelta.',
-    'O arco dourado termina onde você vai pousar. Puxe para trás para mirar e solte.',
-    'Der goldene Bogen zeigt, wo du landest. Ziehe zum Zielen zurück und lass los.',
+    'Tap to aim. Use two fingers to zoom and look around.',
+    'Tocca per mirare. Usa due dita per lo zoom e per guardarti intorno.',
+    'Toca para apuntar. Usa dos dedos para cambiar el zoom y la vista.',
+    'Toque para mirar. Use dois dedos para mudar o zoom e a vista.',
+    'Tippe zum Zielen. Mit zwei Fingern kannst du zoomen und dich umsehen.',
   ],
   ready: [
     'Ready to launch',

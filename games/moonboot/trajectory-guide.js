@@ -15,12 +15,12 @@ export function trajectoryGuide(stage) {
   const marker = svg.querySelector('.impact-marker'),
     spot = new Vector3();
   let lastArc, lastW, lastH;
-  return (s, camera) => {
+  return (s, camera, viewChanged) => {
     svg.style.display = s.mode === 'aim' ? 'block' : 'none';
     if (s.mode !== 'aim') return;
     const w = stage.clientWidth,
       h = stage.clientHeight;
-    if (lastArc === s.arc && w === lastW && h === lastH) return;
+    if (!viewChanged && lastArc === s.arc && w === lastW && h === lastH) return;
     lastArc = s.arc;
     lastW = w;
     lastH = h;

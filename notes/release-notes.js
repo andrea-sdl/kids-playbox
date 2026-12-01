@@ -7,6 +7,8 @@ import { addStrings } from '../shared/i18n.js';
 
 addStrings({
   en: {
+    'changes.v55.app': 'See when a game is loading. Moth, Sock, Moonboot and Puddle now use the same pause and back controls as the other games.',
+    'changes.v55.moonboot': 'Tap to aim, use two fingers to zoom and look around, then press Launch.',
     'changes.v54.skate': 'Skate Star draws less distant scenery on phones for a smoother ride.',
     'changes.v54.drive': 'Turbo Drive draws shop window displays as you approach and uses lighter effects on phones.',
     'changes.v53.app': 'Each game shows its progress as it opens. Games adjust their graphics to the device.',
@@ -95,6 +97,8 @@ addStrings({
     'changes.v1.dice': 'The very first game, with four buddies to throw the dice.',
   },
   it: {
+    'changes.v55.app': 'Ora puoi vedere quando un gioco si sta caricando. I quattro giochi illustrati usano gli stessi comandi di pausa e ritorno degli altri giochi.',
+    'changes.v55.moonboot': 'Tocca per mirare, usa due dita per lo zoom e per guardarti intorno, poi premi Lancia.',
     'changes.v54.skate': 'Su telefono, Skate Star disegna meno dettagli in lontananza per una discesa più fluida.',
     'changes.v54.drive': 'Turbo Drive mostra gli oggetti in vetrina quando ti avvicini e usa effetti più leggeri su telefono.',
     'changes.v53.app': 'Ogni gioco mostra una barra di avanzamento durante il caricamento e adatta la grafica al dispositivo.',
@@ -183,6 +187,8 @@ addStrings({
     'changes.v1.dice': 'Il primissimo gioco, con quattro amici che lanciano i dadi.',
   },
   es: {
+    'changes.v55.app': 'Ahora puedes ver cuándo se está cargando un juego. Los cuatro juegos ilustrados comparten los controles de pausa y regreso de los demás juegos.',
+    'changes.v55.moonboot': 'Toca para apuntar, usa dos dedos para cambiar el zoom y la vista y pulsa Lanzar.',
     'changes.v54.skate': 'En el teléfono, Skate Star dibuja menos detalles lejanos para que el descenso sea más fluido.',
     'changes.v54.drive': 'Turbo Drive muestra los objetos de los escaparates al acercarte y usa efectos más ligeros en el teléfono.',
     'changes.v53.app': 'Cada juego muestra una barra de progreso al abrirse y adapta los gráficos al dispositivo.',
@@ -271,6 +277,8 @@ addStrings({
     'changes.v1.dice': 'El primer juego, con cuatro amigos que lanzan los dados.',
   },
   'pt-BR': {
+    'changes.v55.app': 'Agora você pode ver quando um jogo está carregando. Os quatro jogos ilustrados usam os mesmos controles de pausa e retorno dos outros jogos.',
+    'changes.v55.moonboot': 'Toque para mirar, use dois dedos para mudar o zoom e a vista e toque em Lançar.',
     'changes.v54.skate': 'No celular, Skate Star desenha menos detalhes distantes para deixar a descida mais fluida.',
     'changes.v54.drive': 'Turbo Drive mostra os objetos das vitrines quando você se aproxima e usa efeitos mais leves no celular.',
     'changes.v53.app': 'Cada jogo mostra uma barra de progresso ao abrir e adapta os gráficos ao dispositivo.',
@@ -359,6 +367,8 @@ addStrings({
     'changes.v1.dice': 'O primeiro jogo, com quatro amigos que jogam os dados.',
   },
   de: {
+    'changes.v55.app': 'Du siehst jetzt, wenn ein Spiel lädt. Die vier illustrierten Spiele haben dieselben Pause- und Zurück-Funktionen wie die anderen Spiele.',
+    'changes.v55.moonboot': 'Tippe zum Zielen, zoome mit zwei Fingern und ändere die Ansicht. Tippe dann auf Starten.',
     'changes.v54.skate': 'Auf dem Handy zeichnet Skate Star weniger Details in der Ferne, damit die Fahrt flüssiger läuft.',
     'changes.v54.drive': 'Turbo Drive zeigt die Waren im Schaufenster, wenn du näher kommst, und nutzt auf dem Handy einfachere Effekte.',
     'changes.v53.app': 'Jedes Spiel zeigt beim Laden einen Fortschrittsbalken und passt die Grafik an das Gerät an.',

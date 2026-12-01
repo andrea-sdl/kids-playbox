@@ -104,3 +104,32 @@ test('the entire default and adjusted trajectory and the landing point fit the a
       }
   }
 });
+
+test('touch aiming sends the pod through a reachable point, including crosswind', async () => {
+  const { aimAt, anchor, gravity } = await import('../games/moonboot/orbit.js');
+  const target = { x: anchor.x + 320, y: anchor.y - 65 };
+  const time = Math.sqrt(2 * Math.hypot(320, 65) / gravity);
+  for (const wind of [-9, 0, 5]) {
+    const { angle, power } = aimAt(target, wind);
+    const hit = pathAt(shotVector(angle, power), time, wind);
+    assert.ok(Math.hypot(hit.x - target.x, hit.y - target.y) < 0.001);
+  }
+  assert.equal(aimAt({ x: 100000, y: 0 }, 0).power, 100);
+});
+
+test('resetting the lunar view restores the fully framed arc after zoom and orbit', async () => {
+  const { PerspectiveCamera, Vector3 } = await import('../vendor/three/three.min.js');
+  const { adjustOverview, frameTrajectory } = await import('../games/moonboot/flight-camera.js');
+  const { previewShot } = await import('../games/moonboot/orbit.js');
+  const site = range(0, 0);
+  const fitted = new PerspectiveCamera(55, 1, 0.08, 1400);
+  frameTrajectory(fitted, site, previewShot(39, 74, site), 393 / 695);
+  const camera = fitted.clone();
+  const pivot = fitted.getWorldDirection(new Vector3());
+  pivot.multiplyScalar(-fitted.position.z / pivot.z).add(fitted.position);
+  adjustOverview(camera, fitted, { zoom: 2, yaw: 0.3, tilt: 0.15 });
+  assert.ok(Math.abs(camera.position.distanceTo(pivot) * 2 - fitted.position.distanceTo(pivot)) < 0.001);
+  assert.ok(camera.quaternion.angleTo(fitted.quaternion) > 0.1);
+  adjustOverview(camera, fitted, { zoom: 1, yaw: 0, tilt: 0 });
+  assert.deepEqual(camera.matrixWorld.elements, fitted.matrixWorld.elements);
+});

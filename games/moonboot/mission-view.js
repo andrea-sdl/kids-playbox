@@ -3,7 +3,7 @@ import { localLighting } from '../../gfx/local-lighting.js';
 import { surfaceBudget } from '../../gfx/surface-budget.js';
 import { createLunarWorld } from './lunar-world.js';
 import { createRescueModels } from './rescue-models.js';
-import { followCapsule, frameTrajectory, moonX, moonY } from './flight-camera.js';
+import { adjustOverview, followCapsule, frameTrajectory, moonX, moonY } from './flight-camera.js';
 import { lunarReflections, plume } from './capsule-light.js';
 import { rangeShadows } from './range-shadows.js';
 import { flightEffects } from './flight-effects.js';
@@ -101,10 +101,11 @@ export function missionView(canvas) {
   const budget = surfaceBudget();
   const camera = new T.PerspectiveCamera(54, 1, 0.08, 1400);
   const subject = new T.Vector3();
+  const fitted = camera.clone();
   const overview = camera.clone(),
     start = new T.Vector3();
   const guide = trajectoryGuide(canvas.parentElement);
-  let previousArc, previousAspect;
+  let previousArc, previousAspect, previousYaw, previousTilt, previousZoom;
   let render;
   const fallback = () => {
     if (canvas.nextElementSibling?.classList.contains('optical-view')) return;
@@ -129,10 +130,19 @@ export function missionView(canvas) {
     const point = s.position;
     subject.set(moonX(point.x), moonY(point.y), 0);
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-    if (previousArc !== s.arc || previousAspect !== aspect) {
-      frameTrajectory(overview, s.site, s.arc, aspect);
+    const fitChanged = previousArc !== s.arc || previousAspect !== aspect;
+    if (fitChanged) {
+      frameTrajectory(fitted, s.site, s.arc, aspect);
       previousArc = s.arc;
       previousAspect = aspect;
+    }
+    const { yaw, tilt, zoom } = s.cameraSettings;
+    const viewChanged = fitChanged || yaw !== previousYaw || tilt !== previousTilt || zoom !== previousZoom;
+    if (viewChanged) {
+      adjustOverview(overview, fitted, s.cameraSettings);
+      previousYaw = yaw;
+      previousTilt = tilt;
+      previousZoom = zoom;
     }
     if (s.mode === 'aim') camera.copy(overview);
     else {
@@ -150,8 +160,19 @@ export function missionView(canvas) {
     }
     camera.updateMatrixWorld();
     render(s, subject);
-    guide(s, camera);
+    guide(s, camera, viewChanged);
   }
+  draw.targetAt = (clientX, clientY) => {
+    const bounds = canvas.getBoundingClientRect();
+    const ray = new T.Vector3(
+      2 * (clientX - bounds.left) / bounds.width - 1,
+      1 - 2 * (clientY - bounds.top) / bounds.height,
+      0.5,
+    ).unproject(camera).sub(camera.position).normalize();
+    if (ray.z >= -0.0001) return null;
+    ray.multiplyScalar(-camera.position.z / ray.z).add(camera.position);
+    return { x: ray.x * 10, y: 350 - ray.y * 10 };
+  };
   draw.resetTiming = budget.reset;
   return draw;
 }

@@ -16,6 +16,9 @@ words('arcade', {
   play: ['Play', 'Gioca', 'Jugar', 'Jogar', 'Spielen'],
   menu: ['Game menu', 'Menu di gioco', 'Menú del juego', 'Menu do jogo', 'Spielmenü'],
   resume: ['Keep playing', 'Continua', 'Continuar', 'Continuar', 'Weiterspielen'],
+  pause: ['Pause', 'Pausa', 'Pausa', 'Pausa', 'Pause'],
+  paused: ['Paused', 'In pausa', 'En pausa', 'Em pausa', 'Pausiert'],
+  change: ['Change difficulty', 'Cambia difficoltà', 'Cambiar dificultad', 'Mudar dificuldade', 'Schwierigkeit ändern'],
   restart: [
     'Start a new game',
     'Inizia una nuova partita',
@@ -69,13 +72,13 @@ export function arcade(id) {
   let lastTime = 0;
   let elapsedNotice = 0;
   let begun = false;
-  let fresh = false;
+  let starting = false;
   let frame = 0;
   let dismiss = null;
 
   document.title = title + ' · Playbox';
   canvas.setAttribute('aria-label', title);
-  menu.setAttribute('aria-label', common('menu'));
+  const pauseIcon = menu.firstElementChild;
   favorite.innerHTML = STAR_SVG;
   setupFavoriteButton(favorite, id, title);
   setupFullscreen(stage.querySelector('.fullscreen-button'));
@@ -125,8 +128,9 @@ export function arcade(id) {
     stage.querySelector('.description').textContent = body;
     dialog.querySelector('.dialog-art')?.remove();
     choices.replaceChildren();
+    stage.append(menu);
     settings.hidden = screen !== 'menu';
-    home.hidden = screen !== 'menu' && screen !== 'intro';
+    home.hidden = !['menu', 'intro', 'error'].includes(screen);
     dismiss = null;
     if (!dialog.open) dialog.showModal();
   }
@@ -145,28 +149,51 @@ export function arcade(id) {
     if (!dialog.open) frame = requestAnimationFrame(tick);
   }
   function resume() {
+    if (starting) return;
     if (dialog.open) dialog.close();
+    stage.append(menu);
+    menu.replaceChildren(pauseIcon);
+    menu.setAttribute('aria-label', common('pause'));
     dismiss = null;
     clearInput();
     canvas.focus({ preventScroll: true });
     lastTime = 0;
     if (!frame) frame = requestAnimationFrame(tick);
   }
-  function startRound() {
-    begun = true;
-    // A quick start can leave a large title illustration in flight. Give
-    // the connection back to the pictures the player can now see.
+  async function startRound(fresh = false) {
+    if (starting) return;
+    starting = true;
+    open('loading', title, t('load.preparing'));
+    dialog.querySelector('.description').setAttribute('role', 'status');
     if (!cover.complete) cover.removeAttribute('src');
     notice.textContent = '';
     writeJSON(id + ':difficulty', difficulty);
+    try {
+      // Give the browser a paint before synchronous scene and shader construction.
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await lifecycle.prepare?.();
+      lifecycle.begin(difficulty, fresh);
+      lifecycle.draw();
+      begun = true;
+    } catch (error) {
+      open('error', title, t('load.failed'));
+      choice(choices, t('load.retry'), () => startRound(fresh), true).focus();
+      console.error('Game round failed to start', error);
+      return;
+    } finally {
+      starting = false;
+      dialog.querySelector('.description').removeAttribute('role');
+    }
     resume();
-    lifecycle.begin(difficulty, fresh);
-    fresh = false;
-    if (!dialog.open) lifecycle.draw();
+    if (document.hidden) pause();
   }
   function intro() {
+    begun = false;
     if (!cover.hasAttribute('src')) cover.src = 'cover.webp';
     open('intro', title, text('intro'));
+    dialog.append(menu);
+    menu.textContent = common('menu');
+    menu.setAttribute('aria-label', common('menu'));
     const group = document.createElement('div');
     group.className = 'difficulty';
     group.setAttribute('role', 'group');
@@ -179,17 +206,24 @@ export function arcade(id) {
       });
       item.setAttribute('aria-pressed', String(i === difficulty));
     });
-    choice(choices, common('play'), startRound, true).focus();
+    choice(choices, common('play'), () => startRound(), true).focus();
   }
   function pause() {
-    if (!begun || dialog.open) return;
-    open('menu', title, text('intro'));
+    const fromIntro = dialog.open && dialog.dataset.screen === 'intro';
+    if (!fromIntro && (!begun || dialog.open)) return;
+    open('menu', common(fromIntro ? 'menu' : 'paused'), '');
+    if (fromIntro) {
+      dismiss = () => {
+        intro();
+        menu.focus();
+      };
+      choice(choices, common('close'), dismiss, true).focus();
+      return;
+    }
     dismiss = resume;
     choice(choices, common('resume'), resume, true).focus();
-    choice(choices, common('restart'), () => {
-      fresh = true;
-      intro();
-    });
+    choice(choices, common('restart'), () => startRound(true));
+    choice(choices, common('change'), intro);
   }
   menu.onclick = pause;
   dialog.addEventListener('cancel', (event) => {
@@ -199,7 +233,7 @@ export function arcade(id) {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       clearInput();
-      pause();
+      if (begun) pause();
     }
   });
   window.addEventListener('blur', clearInput);
@@ -291,7 +325,8 @@ export function arcade(id) {
     },
     run(callbacks) {
       lifecycle = callbacks;
-      intro();
+      if (document.documentElement.dataset.gameReady === 'true') intro();
+      else document.addEventListener('playbox:game-ready', intro, { once: true });
     },
   };
 }

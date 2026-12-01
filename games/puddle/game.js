@@ -2,7 +2,7 @@ import './strings.js';
 import { inkNote, inkLantern, splash, collectLetter } from './ink-effects.js';
 import { words } from '../../play/words.js';
 import { arcade, clamp, viewport } from '../../play/studio.js';
-import { drawCastle, drawLedge, drawRunner, drawBat, drawBell } from './castle.js';
+import { prepareOpeningArt, drawCastle, drawLedge, drawRunner, drawBat, drawBell } from './castle.js';
 import { buildTower, crossing, ledgeY, pace } from './platforms.js';
 
 words('puddle', {
@@ -224,6 +224,7 @@ function draw(frameSeconds) {
   ctx.restore();
 }
 game.run({
+  prepare: prepareOpeningArt,
   begin(d) {
     difficulty = d;
     chapter = 0;

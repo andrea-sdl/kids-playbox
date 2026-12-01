@@ -19,6 +19,10 @@ if (typeof Image === 'function') {
   requestPicture('cast', 'high');
 }
 
+export function prepareOpeningArt() {
+  return Promise.allSettled([requestPicture('scout', 'high'), requestPicture('cast', 'high')].map(image => image.decode()));
+}
+
 function ready(image) {
   return image.complete && image.naturalWidth > 0;
 }

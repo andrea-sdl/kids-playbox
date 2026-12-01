@@ -68,3 +68,25 @@ html[data-game-ready="error"] #game-load-bar { display: none; }
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+#game-load-title::before,
+.game-opening::before,
+dialog[data-screen='loading'] .description::before {
+  content: '';
+  display: inline-block;
+  vertical-align: -0.15em;
+  width: 1em;
+  height: 1em;
+  margin-inline-end: 0.55em;
+  border: 0.16em solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: game-spin 0.8s linear infinite;
+}
+html[data-game-ready="error"] #game-load-title::before { display: none; }
+@keyframes game-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  #game-load-title::before,
+  .game-opening::before,
+  dialog[data-screen='loading'] .description::before { animation: none; }
+}

@@ -12,7 +12,6 @@ body[data-game='puddle'] {
 }
 .hud,
 .notice,
-.menu-key,
 .book-key,
 .pad button {
   color: var(--ink);
@@ -35,7 +34,6 @@ body[data-game='puddle'] {
   color: #554230;
   font-weight: 650;
 }
-.menu-key,
 .book-key {
   border-radius: 8px;
   transform: rotate(2deg);
@@ -52,8 +50,7 @@ body[data-game='puddle'] {
   font-weight: 680;
   max-width: min(82vw, 475px);
 }
-dialog[data-screen='panel'],
-dialog[data-screen='menu'] {
+dialog[data-screen='panel'] {
   background: var(--paper);
   color: var(--ink);
   border: 3px solid var(--ink);
@@ -61,27 +58,21 @@ dialog[data-screen='menu'] {
   box-shadow: 6px 6px 0 var(--ink);
   max-width: min(92vw, 580px);
 }
-dialog[data-screen='panel'] h1,
-dialog[data-screen='menu'] h1 {
+dialog[data-screen='panel'] h1 {
   font: 900 italic clamp(23px, 3vw, 37px) / 1.02 var(--letter);
   letter-spacing: -0.035em;
 }
-dialog[data-screen='panel'] .choices,
-dialog[data-screen='menu'] .choices {
+dialog[data-screen='panel'] .choices {
   clear: both;
 }
-dialog[data-screen='panel'] .choices button,
-dialog[data-screen='menu'] :is(button, select) {
+dialog[data-screen='panel'] .choices button {
   border: 1.75px solid var(--ink);
   border-radius: 4px;
   box-shadow: 2px 2px 0 var(--ink);
   font-weight: 750;
 }
-dialog .primary {
+dialog[data-screen='panel'] .primary {
   background: var(--spot);
-}
-dialog[data-screen='menu'] .home-link {
-  color: var(--ink);
 }
 dialog[data-screen='intro'] h1 {
   font-family: var(--letter);

@@ -16,6 +16,19 @@ export function shotVector(angle, power) {
   const speed = power * 4.6;
   return { vx: speed * Math.cos(rad), vy: -speed * Math.sin(rad) };
 }
+// Pick a flight time from the distance to the touched point, then solve
+// the two motion equations for the velocity that passes through it.
+export function aimAt(point, wind) {
+  const dx = Math.max(1, point.x - anchor.x);
+  const dy = point.y - anchor.y;
+  const time = Math.sqrt(2 * Math.hypot(dx, dy) / gravity);
+  const vx = dx / time - wind * time / 2;
+  const vy = dy / time - gravity * time / 2;
+  return {
+    angle: Math.max(12, Math.min(76, Math.atan2(-vy, vx) * 180 / Math.PI)),
+    power: Math.max(20, Math.min(100, Math.hypot(vx, vy) / 4.6)),
+  };
+}
 export function range(chapter, difficulty) {
   const course = courses[chapter];
   const angle = course.angle + 2 * difficulty;
