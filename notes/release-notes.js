@@ -7,6 +7,7 @@ import { addStrings } from '../shared/i18n.js';
 
 addStrings({
   en: {
+    'changes.v59.nback': 'A memory workout: a square lights up and a note plays. Spot when either one comes back. Choose how many turns back to remember and how fast it goes.',
     'changes.v58.skate': 'Sakura Hill takes the place of Coast Road, Green Meadow has richer colors, and the rider’s shadow follows the board smoothly on Retina screens.',
     'changes.v58.drive': 'Get a closer view of the car, with sharper road markings and glowing headlights on Retina phones.',
     'changes.v57.app': 'Choose the difficulty before starting any of the four illustrated games.',
@@ -103,6 +104,7 @@ addStrings({
     'changes.v1.dice': 'The very first game, with four buddies to throw the dice.',
   },
   it: {
+    'changes.v59.nback': 'Un allenamento per la memoria: una casella si accende e suona una nota. Scopri quando ritornano. Scegli quanti turni indietro ricordare e la velocità.',
     'changes.v58.skate': 'La Collina dei ciliegi prende il posto della Strada sul mare. Il Prato verde ha colori più vivaci e sugli schermi Retina l’ombra segue la tavola senza scatti.',
     'changes.v58.drive': 'La visuale è più vicina all’auto. Sui telefoni con display Retina la segnaletica è più nitida e i fari brillano.',
     'changes.v57.app': 'Scegli la difficoltà prima di iniziare uno dei quattro giochi illustrati.',
@@ -199,6 +201,7 @@ addStrings({
     'changes.v1.dice': 'Il primissimo gioco, con quattro amici che lanciano i dadi.',
   },
   es: {
+    'changes.v59.nback': 'Un entrenamiento para la memoria: una casilla se enciende y suena una nota. Descubre cuándo vuelven. Elige cuántos turnos atrás recordar y la velocidad.',
     'changes.v58.skate': 'La Colina de los cerezos reemplaza a la Carretera de la costa. El Prado verde tiene colores más vivos y en pantallas Retina la sombra acompaña a la tabla con fluidez.',
     'changes.v58.drive': 'La cámara está más cerca del coche. En teléfonos con pantalla Retina las marcas de la carretera se ven más nítidas y los faros brillan.',
     'changes.v57.app': 'Elige la dificultad antes de empezar cualquiera de los cuatro juegos ilustrados.',
@@ -295,6 +298,7 @@ addStrings({
     'changes.v1.dice': 'El primer juego, con cuatro amigos que lanzan los dados.',
   },
   'pt-BR': {
+    'changes.v59.nback': 'Um treino para a memória: um quadrado acende e uma nota toca. Descubra quando eles voltam. Escolha quantas rodadas atrás lembrar e a velocidade.',
     'changes.v58.skate': 'A Colina das cerejeiras substitui a Estrada do litoral. O Campo verde tem cores mais vivas e, nas telas Retina, a sombra acompanha o skate suavemente.',
     'changes.v58.drive': 'A câmera fica mais perto do carro. Em celulares com tela Retina, as faixas da pista ficam mais nítidas e os faróis ganham brilho.',
     'changes.v57.app': 'Escolha a dificuldade antes de começar qualquer um dos quatro jogos ilustrados.',
@@ -391,6 +395,7 @@ addStrings({
     'changes.v1.dice': 'O primeiro jogo, com quatro amigos que jogam os dados.',
   },
   de: {
+    'changes.v59.nback': 'Ein Gedächtnistraining: Ein Feld leuchtet auf und ein Ton erklingt. Entdecke, wann sie wiederkommen. Wähle, wie viele Züge zurück du dir merkst und wie schnell es geht.',
     'changes.v58.skate': 'Der Kirschblütenhügel ersetzt die Küstenstraße. Die Grüne Wiese hat kräftigere Farben und auf Retina-Displays folgt der Schatten dem Board gleichmäßig.',
     'changes.v58.drive': 'Die Kamera rückt näher ans Auto. Auf Handys mit Retina-Display sind die Fahrbahnmarkierungen schärfer und die Scheinwerfer leuchten.',
     'changes.v57.app': 'Wähle die Schwierigkeit, bevor du eines der vier illustrierten Spiele startest.',

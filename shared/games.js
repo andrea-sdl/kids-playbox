@@ -4,6 +4,12 @@
 
 export const GAMES = [
   {
+    id: 'nback',
+    path: 'games/nback/',
+    color: '#80ddcd',
+    icon: '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="7" y="7" width="50" height="50" rx="10" fill="#24354c"/><path d="M24 10v44m16-44v44M10 24h44M10 40h44" stroke="#698498" stroke-width="2"/><rect x="26" y="26" width="12" height="12" rx="3" fill="#ffe183"/></svg>',
+  },
+  {
     id: 'dice',
     path: 'games/dice/',
     color: '#ff7a59',

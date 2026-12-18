@@ -443,6 +443,16 @@
       "./gfx/surface-budget.js",
       "./gfx/local-lighting.js"
     ],
+    "nback": [
+      "./games/nback/",
+      "./games/nback/game.css",
+      "./games/nback/game.js",
+      "./games/nback/index.html",
+      "./games/nback/logic.js",
+      "./games/nback/strings.js",
+      "./shared/audio.js",
+      "./shared/game-loader.js"
+    ],
     "puddle": [
       "./games/puddle/",
       "./games/puddle/art/arcade-details.webp",

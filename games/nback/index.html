@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fff6e9">
+  <meta name="description" content="Remember the square and the note. Spot the ones that come back!">
+  <title>Dual N-Back · Playbox</title>
+  <link rel="manifest" href="../../manifest.webmanifest">
+  <link rel="icon" href="../../icons/icon.svg">
+  <link rel="stylesheet" href="../../shared/base.css">
+  <link rel="stylesheet" href="game.css">
+  <link rel="modulepreload" href="game.js">
+  <link rel="stylesheet" href="../../shared/game-loader.css">
+  <script type="module">import(document.querySelector('[data-game-entry]').dataset.gameEntry).catch(() => {});</script>
+  <script type="module" src="../../shared/game-loader.js" data-game-entry="./game.js"
+    onerror="document.documentElement.dataset.gameReady='error'; document.querySelector('.game-load-retry')?.focus()"></script>
+</head>
+<body data-game="nback">
+  <aside id="game-load" aria-labelledby="game-load-title">
+    <div class="game-load-card">
+      <strong id="game-load-title">Loading game</strong>
+      <p id="game-load-status" role="status">Opening game files…</p>
+      <progress id="game-load-bar" aria-labelledby="game-load-title game-load-status" value="1" max="4"></progress>
+      <div class="game-load-recovery">
+        <p id="game-load-error" role="alert">The game could not start. Check your connection and try again.</p>
+        <a class="game-load-retry" href="">Try again</a>
+        <a class="game-load-home" href="../../">All games</a>
+      </div>
+    </div>
+  </aside>
+  <header data-game-content inert class="topbar">
+    <a class="chunky-button icon-button" href="../../" aria-label="Back to all games" title="All games" data-i18n-attr="aria-label:common.back title:common.allGames">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+    <h1 data-i18n="game.nback.title">Dual N-Back</h1>
+    <button class="chunky-button icon-button fullscreen-button" type="button" aria-pressed="false"></button>
+    <button class="chunky-button icon-button star-button favorite-button" type="button"></button>
+  </header>
+
+  <main data-game-content inert>
+    <div class="focus-slot"></div>
+
+    <form class="setup" aria-label="New round" data-i18n-attr="aria-label:nb.setup">
+      <p class="help"></p>
+
+      <fieldset class="choice">
+        <legend data-i18n="nb.level">How many turns back?</legend>
+        <div class="options level-options"></div>
+      </fieldset>
+
+      <fieldset class="choice">
+        <legend data-i18n="nb.speed">Speed</legend>
+        <div class="options speed-options"></div>
+      </fieldset>
+
+      <label class="hint-toggle">
+        <input class="hint-input" type="checkbox">
+        <span data-i18n="nb.hint">Show the note number in the square</span>
+      </label>
+
+      <button class="chunky-button start-button" type="submit" data-i18n="nb.start">Start</button>
+      <p class="best-line"></p>
+    </form>
+
+    <section class="play" aria-label="Game" hidden data-i18n-attr="aria-label:nb.game">
+      <p class="turn-line"></p>
+      <div class="board" aria-hidden="true"></div>
+      <p class="announcer visually-hidden" aria-live="polite"></p>
+      <div class="answers">
+        <button class="chunky-button answer" type="button" data-channel="square" aria-pressed="false" aria-keyshortcuts="A">
+          <span data-i18n="nb.square">Same square</span> <kbd>A</kbd>
+        </button>
+        <button class="chunky-button answer" type="button" data-channel="note" aria-pressed="false" aria-keyshortcuts="L">
+          <span data-i18n="nb.note">Same note</span> <kbd>L</kbd>
+        </button>
+      </div>
+      <button class="chunky-button stop-button" type="button" data-i18n="nb.stop">Stop</button>
+    </section>
+
+    <section class="result" aria-labelledby="result-title" hidden>
+      <h2 id="result-title" tabindex="-1" data-i18n="nb.resultTitle">Round over!</h2>
+      <p class="result-score"></p>
+      <p class="result-detail"></p>
+      <p class="result-advice"></p>
+      <div class="result-actions">
+        <button class="chunky-button next-button" type="button"></button>
+        <button class="chunky-button change-button" type="button" data-i18n="nb.change">Change settings</button>
+      </div>
+    </section>
+  </main>
+
+  <footer data-game-content inert class="site-footer">
+    <p>
+      <span data-i18n="common.footer">Brought to you by Andrea Grassi,</span>
+      <a href="https://givemethechills.com" target="_blank" rel="noopener">Givemethechills</a>
+    </p>
+    <div class="lang-slot"></div>
+  </footer>
+</body>
+</html>
