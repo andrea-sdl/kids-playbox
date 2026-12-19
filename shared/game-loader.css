@@ -230,3 +230,18 @@ html[data-game-ready="error"] #game-load .game-load-card::before {
   .game-refresh-bar:indeterminate,
   .update-banner.update-download { animation: none; }
 }
+
+/* Only game pages load this sheet. Suppress mobile long-press selection
+   without disabling page scrolling, pinch zoom, or real form fields. */
+@media (any-pointer: coarse) {
+  body, body :where(:not(input, textarea, [contenteditable], [contenteditable] *)) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  :is(input, textarea, [contenteditable]:not([contenteditable="false"])) {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+}

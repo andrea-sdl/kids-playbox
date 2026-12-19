@@ -352,11 +352,6 @@ body[data-scenario="wasteland"] {
   display: none;
 }
 
-/* Steering by tilting: no steering buttons on screen. */
-body.is-tilt .controls {
-  display: none;
-}
-
 .difficulty-blurb {
   margin: 8px 0 0;
   font-size: 0.85rem;
@@ -1797,4 +1792,21 @@ body.is-tilt .drift-pad {
     height: 48px;
     bottom: max(82px, calc(env(safe-area-inset-bottom) + 72px));
   }
+}
+
+.controls > [hidden] {
+  display: none;
+}
+
+body.is-joystick .drift-pad {
+  bottom: max(14px, env(safe-area-inset-bottom));
+}
+
+body.is-tilt .view::after {
+  opacity: 0;
+  animation: none;
+}
+
+.controls .play-thumbstick {
+  pointer-events: auto;
 }

@@ -27,25 +27,26 @@ const legacyArt = new Set([
 
 // Files outside games/<id>/ that a game needs.
 const arcade = ['games/dice/music.js', 'games/dice/songs.js', 'play/studio.css', 'play/studio.js', 'play/words.js', 'gfx/frame-quality.js'];
+const controls = ['shared/game-controls.css', 'shared/thumbstick.js', 'shared/tilt.js'];
 const flight = [...arcade, 'vendor/three', 'gfx/surface-budget.js', 'gfx/local-lighting.js'];
 const GAME_EXTRAS = {
   forest: ['gfx/frame-quality.js', 'gfx/surface-budget.js'],
   sock: [...arcade, 'play/comic.css'],
-  moth: flight,
+  moth: [...flight, ...controls],
   puddle: [...arcade, 'play/comic.css', 'play/panorama.js'],
   moonboot: flight,
   blocks: ['vendor/three', 'gfx/post.js', 'gfx/surface.js', 'gfx/frame-quality.js', 'gfx/surface-budget.js', 'shared/webgl.js'],
-  drive: ['shared/game-controls.css', 'vendor/three', 'gfx/post.js', 'gfx/sky.js', 'gfx/surface.js', 'gfx/frame-quality.js',
+  drive: [...controls, 'vendor/three', 'gfx/post.js', 'gfx/sky.js', 'gfx/surface.js', 'gfx/frame-quality.js',
     'assets/scenery/packed-model.js', 'assets/scenery/models.js', 'assets/scenery/succulents.js',
-    'assets/scenery/coupe.glb.pack', 'assets/scenery/boulder.glb.pack', 'shared/tilt.js', 'shared/webgl.js'],
-  skate: ['shared/game-controls.css', 'vendor/three', 'gfx/post.js', 'gfx/sky.js', 'gfx/sea.js', 'gfx/surface.js',
+    'assets/scenery/coupe.glb.pack', 'assets/scenery/boulder.glb.pack', 'shared/webgl.js'],
+  skate: [...controls, 'vendor/three', 'gfx/post.js', 'gfx/sky.js', 'gfx/sea.js', 'gfx/surface.js',
     'gfx/frame-quality.js', 'assets/scenery/packed-model.js', 'assets/scenery/models.js', 'assets/scenery/succulents.js',
-    'assets/scenery/boulder.glb.pack', 'shared/tilt.js', 'shared/webgl.js'],
+    'assets/scenery/boulder.glb.pack', 'shared/webgl.js'],
 };
 
 // These modules are loaded by games and can wait until the first play.
 const GAME_COMMON = ['./shared/audio.js', './shared/game-loader.js', './shared/game-loader.css'];
-const GAME_ONLY = new Set([...GAME_COMMON, './shared/game-controls.css', './shared/tilt.js', './shared/webgl.js']);
+const GAME_ONLY = new Set([...GAME_COMMON, ...controls.map(path => './' + path), './shared/webgl.js']);
 
 function listFiles(path) {
   const full = join(root, path);

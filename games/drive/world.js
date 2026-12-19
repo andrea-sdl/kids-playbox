@@ -12,7 +12,7 @@ export const SCENARIOS = ['city', 'jungle', 'wasteland'];
 export const DIFFICULTIES = ['easy', 'medium', 'hard'];
 export const CARS = ['comet', 'racer', 'rover'];
 // Steering: on-screen buttons, or tilting the phone like a wheel.
-export const CONTROLS = ['buttons', 'tilt'];
+export const CONTROLS = ['buttons', 'joystick', 'tilt'];
 
 // Car extras. 'auto' keeps each car's own look (the Racer's wing, the city
 // underglow at night).

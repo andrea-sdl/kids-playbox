@@ -3,12 +3,75 @@ import { arcade, clamp } from '../../play/studio.js';
 import { flightMotion, lightsFor, starts, slide } from './flight.js';
 import { flightView } from './night.js';
 import { catchDuration, lanternPose } from './lantern.js';
+import { createThumbstick, createTiltIndicator, controlText, touchControlsAvailable } from '../../shared/thumbstick.js';
+import { createTilt, tiltAvailable } from '../../shared/tilt.js';
+import { readJSON, writeJSON } from '../../shared/store.js';
 
 const game = arcade('moth'),
   names = ['quay', 'market', 'tower'];
 let scene, chapter, difficulty, s, lights, count, speed, stick, padTime;
-game.control('left', 'left', '←', game.text('left'), ['ArrowLeft', 'KeyA']);
-game.control('left', 'right', '→', game.text('right'), ['ArrowRight', 'KeyD']);
+const steeringButtons = [
+  game.control('left', 'left', '←', game.text('left'), ['ArrowLeft', 'KeyA']),
+  game.control('left', 'right', '→', game.text('right'), ['ArrowRight', 'KeyD']),
+];
+const tilt = createTilt();
+const thumbstick = createThumbstick(controlText('stick'));
+const tiltIndicator = createTiltIndicator(controlText('indicator'));
+game.stage.querySelector('.pad.left').append(thumbstick.element, tiltIndicator.element);
+let control = 'buttons';
+let visibleControl;
+
+function syncSteering() {
+  const hasTilt = control === 'tilt' && tilt.ready;
+  const current = hasTilt ? 'tilt' : control === 'joystick' ? 'joystick' : 'buttons';
+  if (visibleControl !== current) {
+    visibleControl = current;
+    steeringButtons.forEach(button => { button.hidden = current !== 'buttons'; });
+    thumbstick.element.hidden = current !== 'joystick';
+    tiltIndicator.element.hidden = current !== 'tilt';
+  }
+  tiltIndicator.set(hasTilt ? tilt.steer() : 0);
+}
+
+if (touchControlsAvailable()) {
+  const choices = ['buttons', 'joystick', ...(tiltAvailable() ? ['tilt'] : [])];
+  const saved = readJSON('moth:control', 'buttons');
+  // Permission is requested by an explicit control change or the Play tap.
+  control = choices.includes(saved) ? saved : 'buttons';
+  const select = document.createElement('select');
+  const label = document.createElement('label');
+  label.className = 'flight-control-picker';
+  label.append(controlText('controls'), select);
+  for (const id of choices) select.add(new Option(controlText(id), id));
+  select.value = control;
+  const play = game.stage.querySelector('.round-preview button');
+  play.before(label);
+  let request = 0;
+  async function activate(next) {
+    const order = ++request;
+    control = next;
+    thumbstick.reset();
+    if (next === 'tilt') {
+      const allowed = await tilt.enable();
+      if (order !== request) return;
+      if (!allowed) {
+        control = 'buttons';
+        game.say(controlText('denied'), 3);
+      }
+    } else {
+      tilt.disable();
+    }
+    writeJSON('moth:control', control);
+    select.value = control;
+    syncSteering();
+  }
+  select.addEventListener('change', () => activate(select.value));
+  // Capture before the round loader so iOS sees a genuine user gesture.
+  play.addEventListener('click', () => {
+    if (control === 'tilt' && !tilt.ready) activate('tilt');
+  }, { capture: true });
+}
+syncSteering();
 game.control('right', 'back', '↓', game.text('back'), ['ArrowDown', 'KeyS']);
 game.control('right', 'forward', '↑', game.text('fly'), ['ArrowUp', 'KeyW', 'Space']);
 const glideButton = game.control('middle', 'glide', game.text('glide'), game.text('glideHelp'), ['ShiftLeft', 'ShiftRight']);
@@ -51,6 +114,8 @@ function setup() {
   count = 0;
   speed = 0;
   stick = null;
+  thumbstick.reset();
+  tilt.recenter();
   padTime = 0;
   s = {
     x: starts[chapter][0],
@@ -101,9 +166,12 @@ function step(dt) {
     return;
   }
   padTime -= dt;
-  const turn = Number(game.held('right')) - Number(game.held('left')) + (stick?.turn || 0);
-  let forward = Number(game.held('forward')) - Number(game.held('back'));
-  if (stick) forward = 1;
+  const keys = Number(game.held('right')) - Number(game.held('left'));
+  const usingTilt = control === 'tilt' && tilt.ready;
+  const turn = keys || (usingTilt ? tilt.steer() : control === 'joystick' ? thumbstick.x : (stick?.turn || 0));
+  const buttons = Number(game.held('forward')) - Number(game.held('back'));
+  const forward = buttons || (control === 'joystick' ? thumbstick.y : stick ? 1 : 0);
+  syncSteering();
   const motion = flightMotion(
     { speed, bank: s.bank, glide: s.glide },
     { forward, turn: clamp(turn, -1, 1), gliding: game.held('glide'), difficulty },
@@ -140,7 +208,8 @@ function draw() {
   );
 }
 game.canvas.addEventListener('pointerdown', (e) => {
-  if (!game.active || stick) return;
+  if (!game.active || stick || control === 'joystick') return;
+  if (control === 'tilt') { tilt.recenter(); return; }
   stick = { id: e.pointerId, x: e.clientX, y: e.clientY, turn: 0, lift: 0 };
   game.canvas.setPointerCapture(e.pointerId);
 });
@@ -166,5 +235,6 @@ game.run({
   cancel() {
     scene?.resetTiming();
     stick = null;
+    thumbstick.reset();
   },
 });

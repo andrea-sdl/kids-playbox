@@ -456,3 +456,8 @@ body.is-immersive .mission-chart {
     overflow-wrap: anywhere;
   }
 }
+
+.round-preview .flight-control-picker {
+  flex-wrap: wrap;
+  justify-content: center;
+}

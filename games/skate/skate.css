@@ -380,16 +380,11 @@ main.skatepark {
 
 .control-options {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
   gap: 8px;
 }
 
 .control-note:empty {
-  display: none;
-}
-
-/* Steering by tilting: no arrow buttons on screen. */
-body.is-tilt .controls {
   display: none;
 }
 
@@ -867,6 +862,21 @@ body.is-tilt .controls {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
+}
+
+.controls [hidden] {
+  display: none;
+}
+
+.skate-stick {
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.skate-tilt {
+  align-self: end;
+  margin-inline: auto;
+  pointer-events: none;
 }
 
 .pad {

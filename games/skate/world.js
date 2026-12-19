@@ -15,8 +15,8 @@ export const BOARDS = ['skate', 'snow', 'bike'];
 // A two-minute session with a score to beat, or riding with no clock.
 export const MODES = ['session', 'free'];
 export const SESSION_SECONDS = 120;
-// Steering: the two arrow buttons, or tilting the phone.
-export const CONTROLS = ['buttons', 'tilt'];
+// Touch steering preferences (keyboard stays available in every mode).
+export const CONTROLS = ['buttons', 'joystick', 'tilt'];
 
 export const LAP = 640;
 // How steep the hill is on average: meters down per meter forward.

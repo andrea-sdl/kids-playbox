@@ -35,6 +35,8 @@ import { createBuilder } from './editor.js';
 import { createDrift, MINI_BOOST_TIME } from './drift.js';
 import { turnPreview } from './turn-guide.js';
 import { createTilt, tiltAvailable } from '../../shared/tilt.js';
+import { controlText, createThumbstick, createTiltIndicator, touchControlsAvailable } from '../../shared/thumbstick.js';
+import { brakeAmount, steeringFromControls } from './mobile-controls.js';
 
 const GAME_ID = 'drive';
 const STORE_KEY = 'game:drive';
@@ -100,6 +102,7 @@ const els = {
   speed: $('.speed-value'),
   boostBar: $('.boost-bar i'),
   speedo: $('.speedo'),
+  controls: $('.controls'),
   steerLeft: $('.steer-left'),
   steerRight: $('.steer-right'),
   drift: $('.drift-pad'),
@@ -233,13 +236,12 @@ function drive(dt) {
 
   // Steering: smooth, and weaker when slow (you can't turn standing still).
   // Tilting the phone steers smoothly; keys and buttons still work.
-  let steerInput = 0;
-  if (tiltOn()) {
-    steerInput = tilt.steer();
-  }
+  const joystick = joystickOn();
+  const analog = joystick ? thumbstick.x : tiltOn() ? tilt.steer() : 0;
   const left = input.left.size > 0 || input.keys.has('ArrowLeft') || input.keys.has('KeyA');
   const right = input.right.size > 0 || input.keys.has('ArrowRight') || input.keys.has('KeyD');
-  if (left || right) steerInput = Number(right) - Number(left);
+  const steerInput = steeringFromControls(left, right, analog);
+  const braking = joystick && mode === 'driving' ? brakeAmount(thumbstick.y) : 0;
   // Exponential response is consistent when rendering moves between tiers.
   state.steer += (steerInput - state.steer) * (1 - Math.exp(-dt * (steerInput ? 8.5 : 10)));
   const headingSample = samples[state.index];
@@ -266,6 +268,7 @@ function drive(dt) {
     target = Math.min(target, TOP_SPEED * 0.7);
     accel *= 0.68;
   }
+  if (braking) target *= 1 - braking;
   if (mode === 'finished') {
     target = 0;
     accel = FINISH_SLOWDOWN;
@@ -273,7 +276,7 @@ function drive(dt) {
   if (state.speed < target) {
     state.speed = Math.min(target, state.speed + accel * dt * (1 - 0.5 * (state.speed / target)));
   } else {
-    state.speed = Math.max(target, state.speed - 18 * dt);
+    state.speed = Math.max(target, state.speed - (18 + 14 * braking) * dt);
   }
 
   const velocityHeading = state.heading + drifting.slip;
@@ -430,14 +433,16 @@ function kickUp(dt) {
 }
 
 function chaseCamera(dt, snap = false) {
-  const cameraHeading = state.heading + (reducedMotion.matches ? 0 : drifting.slip * 0.55);
+  const steady = prefersTilt();
+  const calm = reducedMotion.matches || steady;
+  const cameraHeading = state.heading + (calm ? 0 : drifting.slip * 0.55);
   const x = Math.sin(cameraHeading);
   const z = Math.cos(cameraHeading);
   const speedShare = Math.min(1.25, state.speed / TOP_SPEED);
   const tall = portrait();
-  const calm = reducedMotion.matches;
-  const distance = 6.7 + speedShare * 1.15 + tall * 0.75;
-  cameraTarget.set(state.x - x * distance, state.y + 2.85 + speedShare * 0.37 + tall * 0.45, state.z - z * distance);
+  const cameraSpeed = steady ? 0.55 : speedShare;
+  const distance = 6.7 + cameraSpeed * 1.15 + tall * 0.75;
+  cameraTarget.set(state.x - x * distance, state.y + 2.85 + cameraSpeed * 0.37 + tall * 0.45, state.z - z * distance);
   view.camera.position.lerp(cameraTarget, snap ? 1 : 1 - Math.exp(-dt * 8));
   if (state.shake > 0) {
     state.shake = Math.max(0, state.shake - dt);
@@ -449,8 +454,14 @@ function chaseCamera(dt, snap = false) {
   }
   const bend = calm ? 0 : turnPreview(track.samples, state.index, state.heading, speedShare);
   cameraBend = snap ? bend : cameraBend + (bend - cameraBend) * (1 - Math.exp(-dt * 4));
-  const lead = 5.3 + speedShare * 2.4;
-  lookTarget.set(state.x + x * lead + z * cameraBend * 1.5, state.y + 1.2, state.z + z * lead - x * cameraBend * 1.5);
+  const lead = 5.3 + cameraSpeed * 2.4;
+  // Look through the car's center in tilt mode, even while the chase
+  // position is catching up after steering. Keep world up as the horizon.
+  lookTarget.set(
+    state.x + (steady ? (state.x - view.camera.position.x) * lead / distance : x * lead + z * cameraBend * 1.5),
+    state.y + 1.2,
+    state.z + (steady ? (state.z - view.camera.position.z) * lead / distance : z * lead - x * cameraBend * 1.5),
+  );
   view.camera.lookAt(lookTarget);
   const fov = 58 + tall * 9 + (calm ? 0 : speedShare * 8 + (state.usingNitro ? 5 : 0));
   const nextFov = snap ? fov : view.camera.fov + (fov - view.camera.fov) * (1 - Math.exp(-dt * 4));
@@ -601,8 +612,8 @@ function renderHud() {
     els.streakBar.style.transform = `scaleX(${(left / STREAK_SECONDS).toFixed(2)})`;
   }
 
-  // The steering buttons hide only once tilt readings really arrive.
-  document.body.classList.toggle('is-tilt', tiltOn());
+  syncControlHUD();
+  if (tiltOn()) tiltIndicator.set(tilt.steer());
   document.body.classList.toggle('is-nitro', state.usingNitro);
 }
 
@@ -682,6 +693,7 @@ function setMode(next) {
   els.pause.hidden = next !== 'driving' && next !== 'countdown';
   els.pausePanel.hidden = next !== 'paused';
   els.finishPanel.hidden = next !== 'finished' || !els.finishPanel.dataset.ready;
+  syncControlHUD();
   if (next === 'driving') {
     sounds.startEngine();
   }
@@ -715,7 +727,7 @@ async function startRun() {
   if (els.go.disabled || !car || !track) return;
   sounds.unlock();
   // iPhones only allow the motion sensor after a tap, each visit.
-  if (save.control === 'tilt' && !tilt.ready) {
+  if (prefersTilt() && !tilt.ready) {
     const allowed = await tilt.enable();
     if (!allowed) {
       useButtons();
@@ -744,6 +756,8 @@ async function startRun() {
     tilt.recenter();
     if (tiltOn()) {
       toast(t('drive.tiltHint'), 2600);
+    } else if (joystickOn()) {
+      toast(t('drive.joystickNote'), 3500);
     } else {
       toast(t('drive.collectAll'), 2200);
     }
@@ -887,7 +901,7 @@ function step(dt) {
       sounds.engine(Math.min(1.3, state.speed / TOP_SPEED), state.usingNitro, drifting.slip);
       // Nitro streaks the edges of the picture; it eases in and out.
       state.rush += ((state.usingNitro ? 1 : 0) - state.rush) * Math.min(1, dt * 5);
-      view.setRush(reducedMotion.matches ? 0 : state.rush);
+      view.setRush(reducedMotion.matches || prefersTilt() ? 0 : state.rush);
       hudElapsed += dt;
       if (hudElapsed >= 1 / 30 || shown.boosting !== state.usingNitro) {
         hudElapsed %= 1 / 30;
@@ -922,6 +936,8 @@ function resetDrift() {
 }
 
 function clearDriveInput() {
+  thumbstick.reset();
+  tiltIndicator.set(0);
   input.keys.clear();
   input.left.clear();
   input.right.clear();
@@ -997,6 +1013,7 @@ window.addEventListener('blur', () => {
 document.addEventListener('visibilitychange', () => {
   view.resetFrameSamples();
   if (document.visibilityState === 'hidden') {
+    clearForLayoutChange();
     pause();
   }
   updateMusic();
@@ -1023,9 +1040,14 @@ function firstTap() {
 document.addEventListener('pointerdown', firstTap);
 document.addEventListener('keydown', firstTap);
 
-window.addEventListener('blur', () => {
-  input.keys.clear();
-});
+function clearForLayoutChange() {
+  clearDriveInput();
+  resetDrift();
+}
+
+window.addEventListener('orientationchange', clearForLayoutChange);
+window.screen.orientation?.addEventListener('change', clearForLayoutChange);
+window.addEventListener('pagehide', clearForLayoutChange);
 
 /* ---------- Garage ---------- */
 
@@ -1216,45 +1238,86 @@ function renderCustom() {
 /* ---------- Steering ---------- */
 
 const tilt = createTilt();
+const touch = touchControlsAvailable();
+const hasTilt = tiltAvailable();
+const thumbstick = createThumbstick(controlText('stick'));
+const tiltIndicator = createTiltIndicator(controlText('indicator'));
+els.controls.prepend(thumbstick.element, tiltIndicator.element);
+let shownControl = null;
+let controlRequest = 0;
 
-function tiltOn() {
-  return save.control === 'tilt' && tilt.ready;
+function joystickOn() {
+  return touch && save.control === 'joystick';
 }
 
-function useButtons() {
-  save.control = 'buttons';
+function prefersTilt() {
+  return hasTilt && save.control === 'tilt';
+}
+
+function tiltOn() {
+  return prefersTilt() && tilt.ready;
+}
+
+function syncControlHUD() {
+  // Until actual sensor readings arrive, leave the steering pads available.
+  const active = joystickOn() ? 'joystick' : tiltOn() ? 'tilt' : 'buttons';
+  if (active === shownControl) return;
+  shownControl = active;
+  clearDriveInput();
+  resetDrift();
+  const buttons = active === 'buttons';
+  els.steerLeft.hidden = !buttons;
+  els.steerRight.hidden = !buttons;
+  thumbstick.element.hidden = active !== 'joystick';
+  tiltIndicator.element.hidden = active !== 'tilt';
+  document.body.classList.toggle('is-joystick', active === 'joystick');
+  document.body.classList.toggle('is-tilt', active === 'tilt');
+}
+
+function setControl(control) {
+  save.control = control;
+  if (control !== 'tilt') tilt.disable();
   store();
-  tilt.disable();
+  clearDriveInput();
+  resetDrift();
   renderControls();
 }
 
-// Buttons or tilt. Only offered where there's a motion sensor; asking for
-// it has to happen in the tap itself, so this listens to clicks.
+function useButtons() {
+  controlRequest += 1;
+  setControl('buttons');
+}
+
+// Ask for motion permission directly from the user's tap.
 function renderControls() {
-  els.steeringPick.hidden = !tiltAvailable();
-  els.controlNote.textContent = '';
-  if (save.control === 'tilt') {
-    els.controlNote.textContent = t('drive.tiltNote');
-  }
-  els.controlOptions.replaceChildren(...['buttons', 'tilt'].map((control) => {
-    const card = radioCard('control', control, save.control === control, `<strong>${t(`drive.control.${control}`)}</strong>`, () => {});
+  els.steeringPick.hidden = !touch;
+  const choices = hasTilt ? ['buttons', 'joystick', 'tilt'] : ['buttons', 'joystick'];
+  const selected = choices.includes(save.control) ? save.control : 'buttons';
+  els.controlNote.textContent = ['tilt', 'joystick'].includes(selected) ? t(`drive.${selected}Note`) : '';
+  els.controlOptions.replaceChildren(...choices.map((control) => {
+    const title = control === 'joystick' ? controlText(control) : t(`drive.control.${control}`);
+    const card = radioCard('control', control, selected === control, `<strong>${title}</strong>`, () => {});
     card.querySelector('input').addEventListener('click', async () => {
-      if (control === 'buttons') {
-        useButtons();
+      const request = ++controlRequest;
+      if (control !== 'tilt') {
+        setControl(control);
         return;
       }
       const allowed = await tilt.enable();
+      if (request !== controlRequest) {
+        if (!prefersTilt()) tilt.disable();
+        return;
+      }
       if (!allowed) {
         useButtons();
         els.controlNote.textContent = t('drive.tiltDenied');
         return;
       }
-      save.control = 'tilt';
-      store();
-      renderControls();
+      setControl('tilt');
     });
     return card;
   }));
+  syncControlHUD();
 }
 
 // With tilt steering, a tap on the road straightens up.
@@ -1404,7 +1467,7 @@ new ResizeObserver(() => {
 
 els.favorite.innerHTML = STAR_SVG;
 setupFavoriteButton(els.favorite, GAME_ID, t('game.drive.title'));
-setupFullscreen($('.fullscreen-button'), { slot: $('.focus-slot'), onChange: resize });
+setupFullscreen($('.fullscreen-button'), { slot: $('.focus-slot'), onChange: () => { clearForLayoutChange(); resize(); } });
 renderSound();
 renderMusic();
 renderGarage();

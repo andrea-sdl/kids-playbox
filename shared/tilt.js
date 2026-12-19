@@ -1,7 +1,5 @@
-// Tilt steering for Turbo Drive and Skate Star: hold the phone like a
-// steering wheel. Uses the device
-// orientation sensor; iPhones ask for permission first, and it has to be
-// asked from a tap.
+// Tilt steering uses device orientation. On iPhone permission must be
+// requested from a user gesture.
 
 const DEAD_ZONE = 2.5;
 const FULL_LOCK = 24;
@@ -27,7 +25,7 @@ export function wheelAngle({ beta, gamma }, screenAngle) {
 // Steering from -1 (full left) to 1 (full right), measured from where the
 // phone was when the drive started, with a little dead zone in the middle.
 export function steerFromTilt(angle, center) {
-  const offset = angle - center;
+  const offset = ((angle - center + 540) % 360) - 180;
   if (Math.abs(offset) < DEAD_ZONE) {
     return 0;
   }
@@ -49,13 +47,20 @@ export function tiltAvailable() {
 export function createTilt() {
   let listening = false;
   let latest = null;
-  let center = 0;
+  let center = null;
+  let alignedScreen = null;
+  let enableGeneration = 0;
+  let pending = null;
 
   function onOrientation(event) {
-    if (event.beta === null || event.gamma === null) {
-      return;
-    }
-    latest = wheelAngle(event, screenAngle());
+    const currentScreen = screenAngle();
+    const angle = wheelAngle(event, currentScreen);
+    if (!Number.isFinite(angle)) return;
+    // A delayed first sensor reading or a switch from portrait to landscape
+    // must not be interpreted as a full steering gesture.
+    if (center === null || alignedScreen !== currentScreen) center = angle;
+    alignedScreen = currentScreen;
+    latest = angle;
   }
 
   function listen() {
@@ -69,39 +74,51 @@ export function createTilt() {
   return {
     // Call from a tap. Resolves true when the sensor can be used.
     async enable() {
+      if (listening) return true;
+      if (pending) return pending;
+      const token = ++enableGeneration;
       const Orientation = window.DeviceOrientationEvent;
-      if (Orientation && typeof Orientation.requestPermission === 'function') {
-        try {
-          const answer = await Orientation.requestPermission();
-          if (answer !== 'granted') {
+      if (!Orientation) return false;
+      const request = (async () => {
+        if (typeof Orientation.requestPermission === 'function') {
+          try {
+            if (await Orientation.requestPermission() !== 'granted') return false;
+          } catch {
             return false;
           }
-        } catch {
-          return false;
         }
+        if (token !== enableGeneration) return false;
+        listen();
+        return true;
+      })();
+      pending = request;
+      try {
+        return await request;
+      } finally {
+        if (pending === request) pending = null;
       }
-      listen();
-      return true;
     },
     disable() {
+      enableGeneration++;
+      pending = null;
       listening = false;
-      latest = null;
+      latest = center = alignedScreen = null;
       window.removeEventListener('deviceorientation', onOrientation);
     },
     // Wherever the phone is now counts as straight ahead.
     recenter() {
-      if (latest !== null) {
+      if (latest !== null && alignedScreen === screenAngle()) {
         center = latest;
       }
     },
     get ready() {
-      return latest !== null;
+      return latest !== null && alignedScreen === screenAngle();
     },
     steer() {
-      if (latest === null) {
+      if (latest === null || alignedScreen !== screenAngle()) {
         return 0;
       }
-      return steerFromTilt(latest, center);
+      return steerFromTilt(latest, center ?? latest);
     },
   };
 }

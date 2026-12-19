@@ -28,8 +28,9 @@ import { buildRider, loadRiderHead } from './rider.js';
 import { createScene } from './scene.js';
 import { createSounds } from './sound.js';
 import { createMusic } from './music.js';
-import { chaseFraming, pointerOwner, rideStepCount } from './ride-view.js';
+import { chaseFraming, pointerOwner, rideStepCount, stickJumpActive } from './ride-view.js';
 import { createTilt, tiltAvailable } from '../../shared/tilt.js';
+import { controlText, createThumbstick, createTiltIndicator, touchControlsAvailable } from '../../shared/thumbstick.js';
 
 const GAME_ID = 'skate';
 const STORE_KEY = 'game:skate';
@@ -78,6 +79,7 @@ const els = {
   comboPoints: $('.combo-points'),
   toast: $('.toast'),
   countdown: $('.countdown'),
+  controls: $('.controls'),
   left: $('.steer-left'),
   right: $('.steer-right'),
   steeringPick: $('.steering-pick'),
@@ -180,9 +182,8 @@ function steerInput() {
   if (input.right || input.keys.has('right')) {
     steer += 1;
   }
-  if (steer === 0 && tiltOn()) {
-    steer = tilt.steer();
-  }
+  if (steer === 0 && tiltOn()) steer = tilt.steer();
+  if (steer === 0 && stickOn()) steer = stick.x;
   return steer;
 }
 
@@ -196,7 +197,7 @@ function pressJump() {
 // taps are a jump and a flip.
 function tapDown() {
   if (mode !== 'riding' || rider.mode === 'bail' || tap.down) {
-    return;
+    return false;
   }
   tap.down = true;
   tap.held = 0;
@@ -204,6 +205,7 @@ function tapDown() {
   if (!tap.flip) {
     pressJump();
   }
+  return true;
 }
 
 function tapUp() {
@@ -468,6 +470,7 @@ const aim = new THREE.Vector3();
 let framingAspect = 0;
 let framingSpeed = -1;
 let framing;
+let framingSteady;
 let shopMetrics = null;
 const lastCameraAnchor = new THREE.Vector3();
 
@@ -478,22 +481,24 @@ function portrait() {
 function chaseCamera(dt, snap = false) {
   // Behind and above the rider, looking down the hill past them, so the
   // slope ahead and the sea below are both in view.
-  let goal = rider.heading;
-  if (rider.mode === 'air') {
+  const steady = tiltOn();
+  let goal = steady ? 0 : rider.heading;
+  if (!steady && rider.mode === 'air') {
     goal = Math.atan2(rider.vx, rider.vz);
   }
   // Follow only part of each turn, so the view stays down the hill.
   goal *= 0.55;
   const rate = rider.mode === 'air' ? 1.5 : 3;
   look.camYaw += wrap(goal - look.camYaw) * Math.min(1, dt * rate);
-  if (snap) {
+  if (snap || steady) {
     look.camYaw = goal;
   }
-  const speed = Math.round(rider.speed * 4) / 4;
-  if (framingAspect !== view.camera.aspect || framingSpeed !== speed) {
+  const speed = steady ? 0 : Math.round(rider.speed * 4) / 4;
+  if (framingAspect !== view.camera.aspect || framingSpeed !== speed || framingSteady !== steady) {
     framingAspect = view.camera.aspect;
     framingSpeed = speed;
-    framing = chaseFraming(framingAspect, speed);
+    framingSteady = steady;
+    framing = chaseFraming(framingAspect, speed, steady);
   }
   const { distance, shoulder, height, reach, fov, lift } = framing;
   const dx = Math.sin(look.camYaw), dz = Math.cos(look.camYaw);
@@ -514,25 +519,33 @@ function chaseCamera(dt, snap = false) {
   lastCameraAnchor.set(rider.x, groundY, rider.z);
   const follow = snap ? 1 : 1 - Math.exp(-dt * 10);
   view.camera.position.lerp(cameraTarget, follow);
-  if (look.shake > 0 && !reducedMotion.matches) {
+  if (steady) view.camera.position.x = rider.x;
+  if (look.shake > 0) {
     look.shake = Math.max(0, look.shake - dt);
-    view.camera.position.x += (Math.random() - 0.5) * look.shake;
-    view.camera.position.y += (Math.random() - 0.5) * look.shake;
+    if (!steady && !reducedMotion.matches) {
+      view.camera.position.x += (Math.random() - 0.5) * look.shake;
+      view.camera.position.y += (Math.random() - 0.5) * look.shake;
+    }
   }
-  // Blend a little of the approaching road into the heading-based look.
-  // This announces the next bend without snapping away from a trick.
-  const forwardZ = rider.z + dz * reach;
-  const forwardX = rider.x + dx * reach;
-  aim.set(THREE.MathUtils.lerp(forwardX, hill.center(forwardZ), .18),
-    Math.min(hill.height(forwardX, forwardZ) + 1.2, rider.y + 1.2) + lift, forwardZ);
-  if (rider.mode === 'air') {
-    const clearance = Math.max(0, rider.y - hill.height(rider.x, rider.z));
-    aim.y += Math.min(3.2, clearance * 0.56);
+  if (steady) {
+    // Match the hill's average downhill pitch, not rider heading, the next
+    // corner, ground bumps or momentum. The horizon stays at one height.
+    lookTarget.set(rider.x, view.camera.position.y - reach * .32, view.camera.position.z + reach);
+  } else {
+    // Announce the next bend without snapping away from a trick.
+    const forwardZ = rider.z + dz * reach;
+    const forwardX = rider.x + dx * reach;
+    aim.set(THREE.MathUtils.lerp(forwardX, hill.center(forwardZ), .18),
+      Math.min(hill.height(forwardX, forwardZ) + 1.2, rider.y + 1.2) + lift, forwardZ);
+    if (rider.mode === 'air') {
+      const clearance = Math.max(0, rider.y - hill.height(rider.x, rider.z));
+      aim.y += Math.min(3.2, clearance * .56);
+    }
+    // Advect y with the board so look-ahead smoothing doesn't aim at the
+    // sky on fast declines. The target's x/z track the route immediately.
+    if (snap) lookTarget.copy(aim);
+    else lookTarget.set(aim.x, THREE.MathUtils.lerp(lookTarget.y + groundStep, aim.y, 1 - Math.exp(-dt * 9)), aim.z);
   }
-  // Advect y with the board so look-ahead smoothing doesn't aim at the
-  // sky on fast declines. The target's x/z track the route immediately.
-  if (snap) lookTarget.copy(aim);
-  else lookTarget.set(aim.x, THREE.MathUtils.lerp(lookTarget.y + groundStep, aim.y, 1 - Math.exp(-dt * 9)), aim.z);
   view.camera.lookAt(lookTarget);
   if (Math.abs(fov - view.camera.fov) > .005) {
     view.camera.fov = snap ? fov : THREE.MathUtils.lerp(view.camera.fov, fov, 1 - Math.exp(-dt * 3));
@@ -683,8 +696,7 @@ function setMode(next) {
     shopMetrics = null;
   }
   document.body.classList.toggle('is-shop', next === 'shop');
-  // The arrow buttons hide only once tilt readings really arrive.
-  document.body.classList.toggle('is-tilt', tiltOn());
+  showSteering();
   els.shop.hidden = next !== 'shop';
   if (next === 'shop') frameShop();
   els.hud.hidden = next === 'shop';
@@ -717,7 +729,7 @@ function resetRun() {
 async function startRun() {
   sounds.unlock();
   // iPhones only allow the motion sensor after a tap, each visit.
-  if (save.control === 'tilt' && !tilt.ready) {
+  if (save.control === 'tilt' && !tilt.ready && tiltAvailable()) {
     const allowed = await tilt.enable();
     if (!allowed) {
       useButtons();
@@ -749,7 +761,7 @@ async function startRun() {
     setMode('riding');
     // However the phone is held now counts as straight ahead.
     tilt.recenter();
-    toast(t(tiltOn() ? 'skate.tipTilt' : 'skate.tip'), 3200);
+    toast(t(tiltOn() ? 'skate.tipTilt' : stickOn() ? 'skate.tipJoystick' : 'skate.tip'), 3200);
     setTimeout(() => els.countdown.classList.remove('is-on'), 700);
   }, 800);
 }
@@ -855,6 +867,10 @@ function step(dt) {
     return;
   }
   if (mode === 'riding') {
+    if (tiltOn()) {
+      showSteering();
+      tiltIndicator.set(tilt.steer());
+    }
     const substeps = rideStepCount(dt);
     for (let i = 0; i < substeps; i += 1) ride(dt / substeps);
     if (save.mode === 'session') {
@@ -960,6 +976,10 @@ function resetControls() {
   leftTouch.reset();
   rightTouch.reset();
   actionTouch.reset();
+  stickPointer = null;
+  stick.reset();
+  stickUp = stickOwnsTap = false;
+  tiltIndicator.set(0);
   input.keys.clear();
   input.left = input.right = input.grab = tap.down = false;
   tap.key = null;
@@ -974,7 +994,7 @@ holdPad(els.right, rightTouch, 'right');
 // A tap anywhere on the picture, away from the buttons. Ignore rogue
 // extra touches instead of exchanging their pointer ID with a held grab.
 els.view.addEventListener('pointerdown', (event) => {
-  if (mode !== 'riding' || tap.down || event.button !== 0 || event.target.closest('button, a, .panel, .shop')) return;
+  if (mode !== 'riding' || tap.down || event.button !== 0 || event.target.closest('button, a, .panel, .shop, .skate-stick')) return;
   if (!actionTouch.start(event.pointerId)) return;
   event.preventDefault();
   tapDown();
@@ -1007,44 +1027,126 @@ document.addEventListener('visibilitychange', () => {
 });
 
 window.addEventListener('blur', resetControls);
+window.addEventListener('pagehide', resetControls);
+window.addEventListener('resize', resetControls);
+window.matchMedia('(orientation: landscape)').addEventListener('change', resetControls);
 
 /* ---------- Steering ---------- */
 
 const tilt = createTilt();
+const stick = createThumbstick(controlText('stick'));
+const tiltIndicator = createTiltIndicator(controlText('indicator'));
+stick.element.classList.add('skate-stick');
+tiltIndicator.element.classList.add('skate-tilt');
+els.controls.append(stick.element, tiltIndicator.element);
+let stickPointer = null;
+let stickUp = false;
+let stickOwnsTap = false;
+let steeringUI;
+let controlRequest = 0;
+
+function stickOn() {
+  return save.control === 'joystick' && touchControlsAvailable();
+}
 
 function tiltOn() {
   return save.control === 'tilt' && tilt.ready;
 }
 
-function useButtons() {
-  save.control = 'buttons';
-  store();
-  tilt.disable();
-  renderControls();
+function readStickAction() {
+  if (!stickOn() || mode !== 'riding') return;
+  const up = stickJumpActive(stickUp, stick.y);
+  if (up === stickUp) return;
+  stickUp = up;
+  if (up) stickOwnsTap = tapDown();
+  else if (stickOwnsTap) {
+    stickOwnsTap = false;
+    tapUp();
+  }
 }
 
-// Arrow buttons or tilt. Tilt is only offered where there's a motion
-// sensor; asking for it has to happen in the tap itself, so this listens
-// to clicks.
+function cancelStickAction() {
+  stickUp = false;
+  if (!stickOwnsTap) return;
+  stickOwnsTap = false;
+  tap.down = input.grab = false;
+  input.jumpBuffer = 0;
+}
+
+// The shared stick handles capture. Read its final axes after its listeners
+// so a very short swipe is not dropped between two render frames.
+stick.element.addEventListener('pointerdown', (event) => {
+  if (!stick.element.hasPointerCapture(event.pointerId)) return;
+  stickPointer = event.pointerId;
+  readStickAction();
+});
+['pointermove', 'pointerup'].forEach((type) => {
+  stick.element.addEventListener(type, (event) => {
+    if (event.pointerId !== stickPointer) return;
+    if (type === 'pointerup') stickPointer = null;
+    readStickAction();
+  });
+});
+['pointercancel', 'lostpointercapture'].forEach((type) => {
+  stick.element.addEventListener(type, (event) => {
+    if (event.pointerId !== stickPointer) return;
+    stickPointer = null;
+    cancelStickAction();
+  });
+});
+
+function showSteering() {
+  const active = tiltOn() ? 'tilt' : stickOn() ? 'joystick' : 'buttons';
+  const available = mode === 'riding';
+  const key = available ? active : 'none';
+  if (steeringUI === key) return;
+  steeringUI = key;
+  if (!available || active !== 'tilt') tiltIndicator.set(0);
+  stick.element.hidden = !available || active !== 'joystick';
+  tiltIndicator.element.hidden = !available || active !== 'tilt';
+  els.left.hidden = els.right.hidden = !available || active !== 'buttons';
+}
+
+function selectControl(control) {
+  resetControls();
+  save.control = control;
+  if (control !== 'tilt') tilt.disable();
+  store();
+  renderControls();
+  showSteering();
+}
+
+function useButtons() {
+  selectControl('buttons');
+}
+
+// Ask for tilt on a tap, when the browser permits requesting motion.
 function renderControls() {
-  els.steeringPick.hidden = !tiltAvailable();
-  els.controlNote.textContent = save.control === 'tilt' ? t('skate.tiltNote') : '';
-  els.controlOptions.replaceChildren(...CONTROLS.map((control) => {
-    const card = radioCard('control', control, save.control === control, `<strong>${t(`skate.control.${control}`)}</strong>`, () => {});
+  const coarsePointer = touchControlsAvailable();
+  els.steeringPick.hidden = !coarsePointer;
+  els.controlNote.textContent = save.control === 'tilt' ? t('skate.tiltNote')
+    : save.control === 'joystick' ? t('skate.tipJoystick') : '';
+  const choices = CONTROLS.filter((control) => control !== 'tilt' || tiltAvailable());
+  const selected = choices.includes(save.control) ? save.control : 'buttons';
+  els.controlOptions.replaceChildren(...choices.map((control) => {
+    const card = radioCard('control', control, selected === control, `<strong>${controlText(control)}</strong>`, () => {});
     card.querySelector('input').addEventListener('click', async () => {
-      if (control === 'buttons') {
-        useButtons();
+      const request = ++controlRequest;
+      if (control !== 'tilt') {
+        selectControl(control);
         return;
       }
       const allowed = await tilt.enable();
+      if (request !== controlRequest) {
+        if (save.control !== 'tilt') tilt.disable();
+        return;
+      }
       if (!allowed) {
         useButtons();
         els.controlNote.textContent = t('skate.tiltDenied');
         return;
       }
-      save.control = 'tilt';
-      store();
-      renderControls();
+      selectControl('tilt');
     });
     return card;
   }));

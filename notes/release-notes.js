@@ -7,6 +7,7 @@ import { addStrings } from '../shared/i18n.js';
 
 addStrings({
   en: {
+    'changes.v62.app': "Choose a left-thumb joystick in Skate Star, Turbo Drive, and Moth to the Moon. The tilt indicator turns without banking the view, and mobile taps no longer select game text.",
     'changes.v61.drive': "Quieter engines, tires that respond to drifting, and three longer, more varied tracks.",
     'changes.v61.skate': "Quieter wheels, softer landings, and new music with more variety.",
     'changes.v60.skate': "Hold a grab in the air and steer to twist your board. The ground and light make the hill easier to read.",
@@ -113,6 +114,7 @@ addStrings({
     'changes.v1.dice': 'The very first game, with four buddies to throw the dice.',
   },
   it: {
+    'changes.v62.app': "Scegli il joystick per il pollice sinistro in Skate Star, Turbo Drive e Moth to the Moon. L’indicatore ruota senza inclinare la visuale e i tocchi non selezionano più il testo.",
     'changes.v61.drive': "Motori più discreti, pneumatici che reagiscono alle derapate e tre brani più lunghi e variegati.",
     'changes.v61.skate': "Ruote più silenziose, atterraggi più morbidi e musica nuova e più varia.",
     'changes.v60.skate': "Tieni premuta la presa in volo e sterza per inclinare la tavola. Luce e terreno rendono la discesa più leggibile.",
@@ -219,6 +221,7 @@ addStrings({
     'changes.v1.dice': 'Il primissimo gioco, con quattro amici che lanciano i dadi.',
   },
   es: {
+    'changes.v62.app': "Elige un joystick para el pulgar izquierdo en Skate Star, Turbo Drive y Moth to the Moon. El indicador gira sin inclinar la vista y los toques ya no seleccionan texto.",
     'changes.v61.drive': "Motores más suaves, neumáticos que responden a los derrapes y tres temas más largos y variados.",
     'changes.v61.skate': "Ruedas más silenciosas, aterrizajes más suaves y música nueva y más variada.",
     'changes.v60.skate': "Mantén el agarre en el aire y gira para inclinar la tabla. La luz y el terreno hacen más fácil leer la bajada.",
@@ -325,6 +328,7 @@ addStrings({
     'changes.v1.dice': 'El primer juego, con cuatro amigos que lanzan los dados.',
   },
   'pt-BR': {
+    'changes.v62.app': "Escolha um joystick para o polegar esquerdo em Skate Star, Turbo Drive e Moth to the Moon. O indicador gira sem inclinar a tela e os toques não selecionam mais o texto.",
     'changes.v61.drive': "Motores mais suaves, pneus que reagem às derrapagens e três faixas mais longas e variadas.",
     'changes.v61.skate': "Rodas mais silenciosas, aterrissagens mais suaves e músicas novas e mais variadas.",
     'changes.v60.skate': "Segure a manobra no ar e vire para inclinar a prancha. A luz e o terreno deixam a descida mais fácil de ler.",
@@ -431,6 +435,7 @@ addStrings({
     'changes.v1.dice': 'O primeiro jogo, com quatro amigos que jogam os dados.',
   },
   de: {
+    'changes.v62.app': "Wähle in Skate Star, Turbo Drive und Moth to the Moon den Joystick für den linken Daumen. Die Neigeanzeige dreht sich bei ruhiger Kameraperspektive; Tippen markiert keinen Spieltext mehr.",
     'changes.v61.drive': "Leisere Motoren, Reifenklänge beim Driften und drei längere, abwechslungsreichere Stücke.",
     'changes.v61.skate': "Leisere Rollen, sanftere Landungen und neue, abwechslungsreichere Musik.",
     'changes.v60.skate': "Halte den Grab in der Luft und lenke, um das Brett zu kippen. Licht und Boden machen die Abfahrt besser lesbar.",
