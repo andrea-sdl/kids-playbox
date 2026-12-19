@@ -2,17 +2,23 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CHANNELS,
+  DIGIT_COUNT,
   LEVELS,
   MATCHES_PER_CHANNEL,
   NOTE_COUNT,
   SPEEDS,
   SQUARE_COUNT,
+  buildNumberRound,
   buildRound,
+  emptyNumberTally,
   emptyTally,
+  expectedNumber,
   isMatch,
   judge,
+  judgeNumber,
   normalizeBest,
   normalizeSettings,
+  numberScoreOf,
   recordKey,
   scoreOf,
   speedMs,
@@ -100,15 +106,49 @@ test('faster speeds give less time per turn', () => {
 });
 
 test('saved settings are checked and fall back to defaults', () => {
-  const defaults = { level: 2, speed: 'normal', hint: true };
+  const defaults = { mode: 'dual', level: 2, speed: 'normal', hint: true };
   assert.deepEqual(normalizeSettings(null), defaults);
-  assert.deepEqual(normalizeSettings({ level: 9, speed: 'warp', hint: 'yes' }), defaults);
-  assert.deepEqual(normalizeSettings({ level: 4, speed: 'fast', hint: false }), { level: 4, speed: 'fast', hint: false });
+  assert.deepEqual(normalizeSettings({ mode: 'triple', level: 9, speed: 'warp', hint: 'yes' }), defaults);
+  const chosen = { mode: 'numbers', level: 4, speed: 'fast', hint: false };
+  assert.deepEqual(normalizeSettings(chosen), chosen);
 });
 
 test('best scores are kept per level, speed and hint, and bad ones are dropped', () => {
   assert.equal(recordKey({ level: 3, speed: 'fast', hint: false }), '3-fast');
   assert.equal(recordKey({ level: 3, speed: 'fast', hint: true }), '3-fast-hint');
+  assert.equal(recordKey({ mode: 'numbers', level: 3, speed: 'fast', hint: true }), 'numbers-3-fast');
   assert.deepEqual(normalizeBest({ '2-normal': 75, '3-fast': 140, '1-slow': 'high' }), { '2-normal': 75 });
   assert.deepEqual(normalizeBest('nope'), {});
+});
+
+test('a numbers round shows 1 to 9 and never the same number twice in a row', () => {
+  LEVELS.forEach((level) => {
+    const round = buildNumberRound(level, seededRandom(level + 40));
+    assert.equal(round.length, turnCount(level));
+    round.forEach((number, index) => {
+      assert.ok(Number.isInteger(number) && number >= 1 && number <= DIGIT_COUNT);
+      assert.notEqual(number, round[index - 1]);
+    });
+  });
+});
+
+test('the number to press is the one shown that many turns ago', () => {
+  const round = [3, 7, 1, 9];
+  assert.equal(expectedNumber(round, 0, 2), null);
+  assert.equal(expectedNumber(round, 1, 2), null);
+  assert.equal(expectedNumber(round, 2, 2), 3);
+  assert.equal(expectedNumber(round, 3, 2), 7);
+  assert.equal(expectedNumber(round, 3, 1), 1);
+});
+
+test('a number answer is a hit, a wrong press or a miss, and the score is the share of hits', () => {
+  assert.equal(judgeNumber(3, 3), 'hit');
+  assert.equal(judgeNumber(3, 4), 'wrong');
+  assert.equal(judgeNumber(3, null), 'miss');
+  const tally = emptyNumberTally();
+  assert.equal(numberScoreOf(tally), 0);
+  tally.hit = 15;
+  tally.wrong = 3;
+  tally.miss = 2;
+  assert.equal(numberScoreOf(tally), 75);
 });

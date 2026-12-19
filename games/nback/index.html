@@ -45,6 +45,11 @@
       <p class="help"></p>
 
       <fieldset class="choice">
+        <legend data-i18n="nb.mode">Game</legend>
+        <div class="options mode-options"></div>
+      </fieldset>
+
+      <fieldset class="choice">
         <legend data-i18n="nb.level">How many turns back?</legend>
         <div class="options level-options"></div>
       </fieldset>
@@ -66,6 +71,7 @@
     <section class="play" aria-label="Game" hidden data-i18n-attr="aria-label:nb.game">
       <p class="turn-line"></p>
       <div class="board" aria-hidden="true"></div>
+      <p class="number-display" aria-hidden="true" hidden></p>
       <p class="announcer visually-hidden" aria-live="polite"></p>
       <div class="answers">
         <button class="chunky-button answer" type="button" data-channel="square" aria-pressed="false" aria-keyshortcuts="A">
@@ -75,6 +81,7 @@
           <span data-i18n="nb.note">Same note</span> <kbd>L</kbd>
         </button>
       </div>
+      <div class="keypad" role="group" aria-label="Numbers" data-i18n-attr="aria-label:nb.mode.numbers" hidden></div>
       <button class="chunky-button stop-button" type="button" data-i18n="nb.stop">Stop</button>
     </section>
 

@@ -1,6 +1,10 @@
 // Dual N-Back rules, with no page code, so they can be tested.
-// Each turn shows one square and plays one note. A channel "matches" when
-// its value equals the value from `level` turns earlier.
+// 'dual' mode: each turn shows one square and plays one note. A channel
+// "matches" when its value equals the value from `level` turns earlier.
+// 'numbers' mode: each turn shows one number, and the answer is the number
+// from `level` turns earlier.
+
+export const MODES = ['dual', 'numbers'];
 
 export const LEVELS = [1, 2, 3, 4, 5, 6];
 export const SPEEDS = [
@@ -11,11 +15,13 @@ export const SPEEDS = [
 export const CHANNELS = ['square', 'note'];
 export const SQUARE_COUNT = 8;
 export const NOTE_COUNT = 5;
+// Numbers mode shows 1 to DIGIT_COUNT.
+export const DIGIT_COUNT = 9;
 // Turns that can be answered. The first `level` turns only fill the memory.
 export const SCORED_TURNS = 20;
 export const MATCHES_PER_CHANNEL = 6;
 
-const DEFAULT_SETTINGS = { level: 2, speed: 'normal', hint: true };
+const DEFAULT_SETTINGS = { mode: 'dual', level: 2, speed: 'normal', hint: true };
 const LEVEL_UP_SCORE = 80;
 const LEVEL_DOWN_SCORE = 50;
 
@@ -72,6 +78,53 @@ export function buildRound(level, random = Math.random) {
     });
   }
   return round;
+}
+
+// A numbers round: [3, 7, 1, ...]. A number is never shown twice in a row,
+// so every turn looks new.
+export function buildNumberRound(level, random = Math.random) {
+  const round = [];
+  for (let index = 0; index < turnCount(level); index += 1) {
+    if (index === 0) {
+      round.push(randomInt(DIGIT_COUNT, random) + 1);
+      continue;
+    }
+    const previous = round[index - 1] - 1;
+    round.push(differentValue(DIGIT_COUNT, previous, random) + 1);
+  }
+  return round;
+}
+
+// The number to press on this turn, or null during the warm-up turns.
+export function expectedNumber(round, index, level) {
+  if (index < level) {
+    return null;
+  }
+  return round[index - level];
+}
+
+// 'hit': the right number. 'wrong': another number. 'miss': no answer in time.
+export function judgeNumber(expected, pressed) {
+  if (pressed === null) {
+    return 'miss';
+  }
+  if (pressed === expected) {
+    return 'hit';
+  }
+  return 'wrong';
+}
+
+export function emptyNumberTally() {
+  return { hit: 0, wrong: 0, miss: 0 };
+}
+
+// Percent of the scored turns answered with the right number.
+export function numberScoreOf(tally) {
+  const total = tally.hit + tally.wrong + tally.miss;
+  if (total === 0) {
+    return 0;
+  }
+  return Math.round((tally.hit / total) * 100);
 }
 
 export function isMatch(round, index, level, channel) {
@@ -134,6 +187,9 @@ export function normalizeSettings(raw) {
   if (!raw || typeof raw !== 'object') {
     return settings;
   }
+  if (MODES.includes(raw.mode)) {
+    settings.mode = raw.mode;
+  }
   if (LEVELS.includes(raw.level)) {
     settings.level = raw.level;
   }
@@ -146,7 +202,11 @@ export function normalizeSettings(raw) {
   return settings;
 }
 
+// Dual keys have no mode in front: they were saved before Numbers existed.
 export function recordKey(settings) {
+  if (settings.mode === 'numbers') {
+    return `numbers-${settings.level}-${settings.speed}`;
+  }
   let key = `${settings.level}-${settings.speed}`;
   if (settings.hint) {
     key += '-hint';

@@ -6,14 +6,21 @@ import { recordPlay } from '../../shared/progress.js';
 import { readJSON, writeJSON } from '../../shared/store.js';
 import {
   CHANNELS,
+  DIGIT_COUNT,
   LEVELS,
+  MODES,
   SPEEDS,
+  buildNumberRound,
   buildRound,
+  emptyNumberTally,
   emptyTally,
+  expectedNumber,
   isMatch,
   judge,
+  judgeNumber,
   normalizeBest,
   normalizeSettings,
+  numberScoreOf,
   recordKey,
   scoreOf,
   speedMs,
@@ -25,7 +32,7 @@ const GAME_ID = 'nback';
 const STORE_KEY = 'game:nback';
 const GET_READY_MS = 1200;
 const MISS_FEEDBACK_MS = 700;
-// The square stays lit for part of the turn, then the board is empty.
+// The square or number shows for part of the turn, then it is hidden.
 const LIT_SHARE = 0.5;
 const LIT_MAX_MS = 1200;
 // Wide gaps (fourths) so the notes are easy to tell apart.
@@ -34,7 +41,7 @@ const NOTE_SECONDS = 0.5;
 // Board cells, left to right and top to bottom, without the middle.
 const SQUARE_CELLS = [0, 1, 2, 3, 5, 6, 7, 8];
 const CENTER_CELL = 4;
-const KEYS = { a: 'square', l: 'note' };
+const CHANNEL_KEYS = { a: 'square', l: 'note' };
 
 registerServiceWorker(GAME_ID);
 setupLanguage();
@@ -43,16 +50,21 @@ const $ = (selector) => document.querySelector(selector);
 const els = {
   setup: $('.setup'),
   help: $('.help'),
+  modeOptions: $('.mode-options'),
   levelOptions: $('.level-options'),
   speedOptions: $('.speed-options'),
+  hintToggle: $('.hint-toggle'),
   hint: $('.hint-input'),
   start: $('.start-button'),
   bestLine: $('.best-line'),
   play: $('.play'),
   turnLine: $('.turn-line'),
   board: $('.board'),
+  numberDisplay: $('.number-display'),
   announcer: $('.announcer'),
-  answers: { square: $('.answer[data-channel="square"]'), note: $('.answer[data-channel="note"]') },
+  answers: $('.answers'),
+  channelButtons: { square: $('.answer[data-channel="square"]'), note: $('.answer[data-channel="note"]') },
+  keypad: $('.keypad'),
   stop: $('.stop-button'),
   result: $('.result'),
   resultTitle: $('#result-title'),
@@ -99,6 +111,9 @@ function addOption(container, name, value, label, detail) {
 }
 
 function buildSetup() {
+  for (const mode of MODES) {
+    addOption(els.modeOptions, 'mode', mode, t('nb.mode.' + mode));
+  }
   for (const level of LEVELS) {
     addOption(els.levelOptions, 'level', String(level), String(level));
   }
@@ -108,10 +123,13 @@ function buildSetup() {
 }
 
 function renderSetup() {
+  els.setup.elements.mode.value = settings.mode;
   els.setup.elements.level.value = String(settings.level);
   els.setup.elements.speed.value = settings.speed;
   els.hint.checked = settings.hint;
-  els.help.textContent = t('nb.help', { count: settings.level });
+  // The note hint only belongs to squares and notes.
+  els.hintToggle.hidden = settings.mode !== 'dual';
+  els.help.textContent = t('nb.help.' + settings.mode, { count: settings.level });
   const score = best[recordKey(settings)];
   els.bestLine.textContent = '';
   if (score !== undefined) {
@@ -126,6 +144,7 @@ function showScreen(screen) {
 }
 
 els.setup.addEventListener('change', () => {
+  settings.mode = els.setup.elements.mode.value;
   settings.level = Number(els.setup.elements.level.value);
   settings.speed = els.setup.elements.speed.value;
   settings.hint = els.hint.checked;
@@ -138,9 +157,11 @@ els.setup.addEventListener('submit', (event) => {
   startRound();
 });
 
-// ---------- Board and sound ----------
+// ---------- Board, keypad and sound ----------
 
 const cells = [];
+// Keypad buttons by their number.
+const numberButtons = {};
 
 function buildBoard() {
   for (let index = 0; index < 9; index += 1) {
@@ -154,11 +175,29 @@ function buildBoard() {
   }
 }
 
-function clearBoard() {
+function buildKeypad() {
+  for (let number = 1; number <= DIGIT_COUNT; number += 1) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'chunky-button answer';
+    button.textContent = String(number);
+    button.setAttribute('aria-keyshortcuts', String(number));
+    button.addEventListener('click', () => answerNumber(number));
+    els.keypad.append(button);
+    numberButtons[number] = button;
+  }
+}
+
+function answerButtons() {
+  return [...Object.values(els.channelButtons), ...Object.values(numberButtons)];
+}
+
+function clearStage() {
   for (const cell of cells) {
     cell.classList.remove('is-lit');
     cell.textContent = '';
   }
+  els.numberDisplay.textContent = '';
 }
 
 function playNote(note) {
@@ -181,9 +220,8 @@ function playNote(note) {
 
 // ---------- Playing a round ----------
 
-function setFeedback(channel, kind) {
-  const button = els.answers[channel];
-  clearTimeout(game.feedbackTimers[channel]);
+function setFeedback(button, kind) {
+  clearTimeout(game.feedbackTimers.get(button));
   if (kind) {
     button.dataset.feedback = kind;
     return;
@@ -191,55 +229,63 @@ function setFeedback(channel, kind) {
   delete button.dataset.feedback;
 }
 
-function resetAnswers() {
-  for (const channel of CHANNELS) {
-    const button = els.answers[channel];
+// A missed answer is pointed out for a moment at the start of the next turn.
+function flashMiss(button) {
+  setFeedback(button, 'miss');
+  game.feedbackTimers.set(button, setTimeout(() => setFeedback(button, null), MISS_FEEDBACK_MS));
+}
+
+function resetAnswers(canAnswer) {
+  for (const button of answerButtons()) {
     button.setAttribute('aria-pressed', 'false');
-    button.setAttribute('aria-disabled', 'true');
-    delete button.dataset.feedback;
+    button.setAttribute('aria-disabled', String(!canAnswer));
   }
 }
 
 function startRound() {
-  // Created from this tap, so the browser lets the notes play.
-  getAudioContext();
-  const level = settings.level;
+  const { mode, level } = settings;
   game = {
+    mode,
     level,
-    round: buildRound(level),
     turnMs: speedMs(settings.speed),
     index: -1,
-    pressed: { square: false, note: false },
-    tally: emptyTally(),
     timers: [],
-    feedbackTimers: {},
+    feedbackTimers: new Map(),
   };
-  clearBoard();
-  resetAnswers();
+  if (mode === 'numbers') {
+    game.round = buildNumberRound(level);
+    game.tally = emptyNumberTally();
+  } else {
+    // Created from this tap, so the browser lets the notes play.
+    getAudioContext();
+    game.round = buildRound(level);
+    game.tally = emptyTally();
+  }
+
+  const isNumbers = mode === 'numbers';
+  els.board.hidden = isNumbers;
+  els.answers.hidden = isNumbers;
+  els.numberDisplay.hidden = !isNumbers;
+  els.keypad.hidden = !isNumbers;
+
+  clearStage();
+  resetAnswers(false);
+  for (const button of answerButtons()) {
+    delete button.dataset.feedback;
+  }
   els.turnLine.textContent = t('nb.ready');
   els.announcer.textContent = '';
   showScreen('play');
-  els.answers.square.focus();
+  if (isNumbers) {
+    numberButtons[1].focus();
+  } else {
+    els.channelButtons.square.focus();
+  }
   game.timers.push(setTimeout(startTurn, GET_READY_MS));
 }
 
-function startTurn() {
-  game.index += 1;
-  const { index, level, round, turnMs } = game;
-  const turn = round[index];
-  const canAnswer = index >= level;
+function showDualTurn(turn) {
   game.pressed = { square: false, note: false };
-  for (const channel of CHANNELS) {
-    els.answers[channel].setAttribute('aria-pressed', 'false');
-    els.answers[channel].setAttribute('aria-disabled', String(!canAnswer));
-  }
-
-  let line = 'nb.turn';
-  if (!canAnswer) {
-    line = 'nb.watch';
-  }
-  els.turnLine.textContent = t(line, { turn: index + 1, total: round.length });
-
   const cell = cells[SQUARE_CELLS[turn.square]];
   cell.classList.add('is-lit');
   if (settings.hint) {
@@ -247,44 +293,109 @@ function startTurn() {
   }
   playNote(turn.note);
   els.announcer.textContent = t('nb.announce', { cell: turn.square + 1, note: turn.note + 1 });
+}
+
+function showNumberTurn(number) {
+  game.pressed = null;
+  els.numberDisplay.textContent = String(number);
+  els.announcer.textContent = String(number);
+}
+
+function startTurn() {
+  game.index += 1;
+  const { index, level, round, turnMs } = game;
+  const canAnswer = index >= level;
+  resetAnswers(canAnswer);
+
+  let line = 'nb.turn';
+  if (!canAnswer) {
+    line = 'nb.watch';
+  }
+  els.turnLine.textContent = t(line, { turn: index + 1, total: round.length });
+
+  if (game.mode === 'numbers') {
+    showNumberTurn(round[index]);
+  } else {
+    showDualTurn(round[index]);
+  }
 
   const litMs = Math.min(LIT_MAX_MS, turnMs * LIT_SHARE);
-  game.timers = [setTimeout(clearBoard, litMs), setTimeout(endTurn, turnMs)];
+  game.timers = [setTimeout(clearStage, litMs), setTimeout(endTurn, turnMs)];
+}
+
+function scoreDualTurn() {
+  const { index, level, round, tally } = game;
+  for (const channel of CHANNELS) {
+    const button = els.channelButtons[channel];
+    const verdict = judge(isMatch(round, index, level, channel), game.pressed[channel]);
+    tally[channel][verdict] += 1;
+    setFeedback(button, null);
+    if (verdict === 'miss') {
+      flashMiss(button);
+    }
+  }
+}
+
+function scoreNumberTurn() {
+  const expected = expectedNumber(game.round, game.index, game.level);
+  for (const button of Object.values(numberButtons)) {
+    setFeedback(button, null);
+  }
+  if (expected === null) {
+    return;
+  }
+  const verdict = judgeNumber(expected, game.pressed);
+  game.tally[verdict] += 1;
+  if (verdict === 'miss') {
+    flashMiss(numberButtons[expected]);
+  }
 }
 
 function endTurn() {
-  const { index, level, round, tally } = game;
-  for (const channel of CHANNELS) {
-    const verdict = judge(isMatch(round, index, level, channel), game.pressed[channel]);
-    tally[channel][verdict] += 1;
-    setFeedback(channel, null);
-    if (verdict === 'miss') {
-      setFeedback(channel, 'miss');
-      game.feedbackTimers[channel] = setTimeout(() => setFeedback(channel, null), MISS_FEEDBACK_MS);
-    }
+  if (game.mode === 'numbers') {
+    scoreNumberTurn();
+  } else {
+    scoreDualTurn();
   }
-  if (index === round.length - 1) {
+  if (game.index === game.round.length - 1) {
     finishRound();
     return;
   }
   startTurn();
 }
 
-function answer(channel) {
-  if (!game || game.index < game.level || game.pressed[channel]) {
+function canAnswerNow(mode) {
+  return game !== null && game.mode === mode && game.index >= game.level;
+}
+
+function answerChannel(channel) {
+  if (!canAnswerNow('dual') || game.pressed[channel]) {
     return;
   }
   game.pressed[channel] = true;
-  els.answers[channel].setAttribute('aria-pressed', 'true');
+  const button = els.channelButtons[channel];
+  button.setAttribute('aria-pressed', 'true');
   const match = isMatch(game.round, game.index, game.level, channel);
-  setFeedback(channel, judge(match, true));
+  setFeedback(button, judge(match, true));
+}
+
+// One answer per turn: the first number pressed counts.
+function answerNumber(number) {
+  if (!canAnswerNow('numbers') || game.pressed !== null) {
+    return;
+  }
+  game.pressed = number;
+  const button = numberButtons[number];
+  button.setAttribute('aria-pressed', 'true');
+  const expected = expectedNumber(game.round, game.index, game.level);
+  setFeedback(button, judgeNumber(expected, number));
 }
 
 function clearTimers() {
   for (const timer of game.timers) {
     clearTimeout(timer);
   }
-  for (const timer of Object.values(game.feedbackTimers)) {
+  for (const timer of game.feedbackTimers.values()) {
     clearTimeout(timer);
   }
 }
@@ -295,19 +406,47 @@ function stopRound() {
   }
   clearTimers();
   game = null;
-  clearBoard();
+  clearStage();
   renderSetup();
   showScreen('setup');
   els.start.focus();
 }
 
+function dualDetail(tally) {
+  return t('nb.detail.dual', {
+    squareHits: tally.square.hit,
+    squareTotal: tally.square.hit + tally.square.miss,
+    noteHits: tally.note.hit,
+    noteTotal: tally.note.hit + tally.note.miss,
+    wrong: tally.square.wrong + tally.note.wrong,
+  });
+}
+
+function numbersDetail(tally) {
+  return t('nb.detail.numbers', {
+    hits: tally.hit,
+    total: tally.hit + tally.wrong + tally.miss,
+    wrong: tally.wrong,
+    missed: tally.miss,
+  });
+}
+
 function finishRound() {
-  const { level, tally } = game;
+  const { mode, level, tally } = game;
   clearTimers();
   game = null;
-  clearBoard();
+  clearStage();
 
-  const score = scoreOf(tally);
+  let score;
+  let detail;
+  if (mode === 'numbers') {
+    score = numberScoreOf(tally);
+    detail = numbersDetail(tally);
+  } else {
+    score = scoreOf(tally);
+    detail = dualDetail(tally);
+  }
+
   const key = recordKey(settings);
   const isNewBest = best[key] === undefined || score > best[key];
   if (isNewBest) {
@@ -321,13 +460,7 @@ function finishRound() {
     scoreLine = t('nb.newBest', { score });
   }
   els.resultScore.textContent = scoreLine;
-  els.resultDetail.textContent = t('nb.detail', {
-    squareHits: tally.square.hit,
-    squareTotal: tally.square.hit + tally.square.miss,
-    noteHits: tally.note.hit,
-    noteTotal: tally.note.hit + tally.note.miss,
-    wrong: tally.square.wrong + tally.note.wrong,
-  });
+  els.resultDetail.textContent = detail;
 
   nextLevel = suggestedLevel(level, score);
   let advice = 'nb.advice.stay';
@@ -345,16 +478,20 @@ function finishRound() {
 }
 
 for (const channel of CHANNELS) {
-  els.answers[channel].addEventListener('click', () => answer(channel));
+  els.channelButtons[channel].addEventListener('click', () => answerChannel(channel));
 }
 
 document.addEventListener('keydown', (event) => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
     return;
   }
-  const channel = KEYS[event.key.toLowerCase()];
+  const channel = CHANNEL_KEYS[event.key.toLowerCase()];
   if (channel) {
-    answer(channel);
+    answerChannel(channel);
+    return;
+  }
+  if (numberButtons[event.key]) {
+    answerNumber(Number(event.key));
   }
 });
 
@@ -382,4 +519,5 @@ els.change.addEventListener('click', () => {
 
 buildSetup();
 buildBoard();
+buildKeypad();
 renderSetup();

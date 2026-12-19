@@ -57,6 +57,10 @@ main {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.mode-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .option {
   position: relative;
   display: flex;
@@ -176,6 +180,36 @@ main {
   height: 12px;
   border-radius: 50%;
   background: var(--nb-cell);
+}
+
+/* Numbers mode: one big number where the board would be. */
+.number-display {
+  display: grid;
+  place-items: center;
+  width: min(100%, 11rem, 28dvh);
+  aspect-ratio: 1;
+  margin: 0;
+  border: 3px solid var(--line);
+  border-radius: 22px;
+  background: var(--nb-board);
+  box-shadow: 0 5px 0 var(--line);
+  color: var(--nb-lit);
+  font-size: min(6rem, 16dvh);
+  font-weight: 900;
+  line-height: 1;
+}
+
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: min(100%, 17rem);
+}
+
+.keypad .answer {
+  min-height: 56px;
+  gap: 6px;
+  font-size: 1.5rem;
 }
 
 .answers {

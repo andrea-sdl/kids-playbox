@@ -5,7 +5,15 @@ import { addStrings } from '../../shared/i18n.js';
 addStrings({
   en: {
     'nb.setup': 'New round',
-    'nb.help': {
+    'nb.mode': 'Game',
+    'nb.mode.dual': 'Squares and notes',
+    'nb.mode.numbers': 'Numbers',
+    'nb.help.numbers': {
+      one: 'A number shows up each turn. Press the number that was shown {count} turn ago.',
+      other: 'A number shows up each turn. Press the number that was shown {count} turns ago.',
+    },
+    'nb.detail.numbers': 'Right: {hits} of {total} · Wrong: {wrong} · Too slow: {missed}',
+    'nb.help.dual': {
       one: 'A square lights up and a note plays. Press a button when the square or the note is the same as {count} turn ago. Sometimes both are!',
       other: 'A square lights up and a note plays. Press a button when the square or the note is the same as {count} turns ago. Sometimes both are!',
     },
@@ -29,7 +37,7 @@ addStrings({
     'nb.resultTitle': 'Round over!',
     'nb.score': '{score}%',
     'nb.newBest': '{score}% · New best!',
-    'nb.detail': 'Squares found: {squareHits} of {squareTotal} · Notes found: {noteHits} of {noteTotal} · Wrong presses: {wrong}',
+    'nb.detail.dual': 'Squares found: {squareHits} of {squareTotal} · Notes found: {noteHits} of {noteTotal} · Wrong presses: {wrong}',
     'nb.advice.up': 'Great memory! You are ready for {n} turns back.',
     'nb.advice.down': 'That was a hard one. Try {n} back for a while.',
     'nb.advice.stay': 'Keep practicing at this level.',
@@ -38,7 +46,15 @@ addStrings({
   },
   it: {
     'nb.setup': 'Nuova partita',
-    'nb.help': {
+    'nb.mode': 'Gioco',
+    'nb.mode.dual': 'Caselle e note',
+    'nb.mode.numbers': 'Numeri',
+    'nb.help.numbers': {
+      one: 'A ogni turno compare un numero. Premi il numero che era comparso {count} turno fa.',
+      other: 'A ogni turno compare un numero. Premi il numero che era comparso {count} turni fa.',
+    },
+    'nb.detail.numbers': 'Giusti: {hits} su {total} · Sbagliati: {wrong} · Troppo lenti: {missed}',
+    'nb.help.dual': {
       one: 'Una casella si accende e suona una nota. Premi un pulsante quando la casella o la nota è la stessa di {count} turno fa. A volte lo sono tutte e due!',
       other: 'Una casella si accende e suona una nota. Premi un pulsante quando la casella o la nota è la stessa di {count} turni fa. A volte lo sono tutte e due!',
     },
@@ -62,7 +78,7 @@ addStrings({
     'nb.resultTitle': 'Partita finita!',
     'nb.score': '{score}%',
     'nb.newBest': '{score}% · Nuovo record!',
-    'nb.detail': 'Caselle trovate: {squareHits} su {squareTotal} · Note trovate: {noteHits} su {noteTotal} · Pressioni sbagliate: {wrong}',
+    'nb.detail.dual': 'Caselle trovate: {squareHits} su {squareTotal} · Note trovate: {noteHits} su {noteTotal} · Pressioni sbagliate: {wrong}',
     'nb.advice.up': 'Che memoria! Puoi provare con {n} turni indietro.',
     'nb.advice.down': 'Era difficile. Prova per un po’ con {n} indietro.',
     'nb.advice.stay': 'Continua ad allenarti a questo livello.',
@@ -71,7 +87,15 @@ addStrings({
   },
   es: {
     'nb.setup': 'Nueva ronda',
-    'nb.help': {
+    'nb.mode': 'Juego',
+    'nb.mode.dual': 'Casillas y notas',
+    'nb.mode.numbers': 'Números',
+    'nb.help.numbers': {
+      one: 'En cada turno aparece un número. Pulsa el número que apareció hace {count} turno.',
+      other: 'En cada turno aparece un número. Pulsa el número que apareció hace {count} turnos.',
+    },
+    'nb.detail.numbers': 'Aciertos: {hits} de {total} · Errores: {wrong} · Demasiado lentos: {missed}',
+    'nb.help.dual': {
       one: 'Una casilla se enciende y suena una nota. Pulsa un botón cuando la casilla o la nota sea la misma que hace {count} turno. ¡A veces lo son las dos!',
       other: 'Una casilla se enciende y suena una nota. Pulsa un botón cuando la casilla o la nota sea la misma que hace {count} turnos. ¡A veces lo son las dos!',
     },
@@ -95,7 +119,7 @@ addStrings({
     'nb.resultTitle': '¡Ronda terminada!',
     'nb.score': '{score}%',
     'nb.newBest': '{score}% · ¡Nuevo récord!',
-    'nb.detail': 'Casillas encontradas: {squareHits} de {squareTotal} · Notas encontradas: {noteHits} de {noteTotal} · Pulsaciones erróneas: {wrong}',
+    'nb.detail.dual': 'Casillas encontradas: {squareHits} de {squareTotal} · Notas encontradas: {noteHits} de {noteTotal} · Pulsaciones erróneas: {wrong}',
     'nb.advice.up': '¡Qué memoria! Ya puedes probar con {n} turnos atrás.',
     'nb.advice.down': 'Era difícil. Prueba un tiempo con {n} atrás.',
     'nb.advice.stay': 'Sigue practicando en este nivel.',
@@ -104,7 +128,15 @@ addStrings({
   },
   'pt-BR': {
     'nb.setup': 'Nova rodada',
-    'nb.help': {
+    'nb.mode': 'Jogo',
+    'nb.mode.dual': 'Quadrados e notas',
+    'nb.mode.numbers': 'Números',
+    'nb.help.numbers': {
+      one: 'A cada rodada aparece um número. Aperte o número que apareceu {count} rodada atrás.',
+      other: 'A cada rodada aparece um número. Aperte o número que apareceu {count} rodadas atrás.',
+    },
+    'nb.detail.numbers': 'Certos: {hits} de {total} · Errados: {wrong} · Lentos demais: {missed}',
+    'nb.help.dual': {
       one: 'Um quadrado acende e uma nota toca. Aperte um botão quando o quadrado ou a nota for igual ao de {count} rodada atrás. Às vezes os dois são!',
       other: 'Um quadrado acende e uma nota toca. Aperte um botão quando o quadrado ou a nota for igual ao de {count} rodadas atrás. Às vezes os dois são!',
     },
@@ -128,7 +160,7 @@ addStrings({
     'nb.resultTitle': 'Fim da partida!',
     'nb.score': '{score}%',
     'nb.newBest': '{score}% · Novo recorde!',
-    'nb.detail': 'Quadrados encontrados: {squareHits} de {squareTotal} · Notas encontradas: {noteHits} de {noteTotal} · Toques errados: {wrong}',
+    'nb.detail.dual': 'Quadrados encontrados: {squareHits} de {squareTotal} · Notas encontradas: {noteHits} de {noteTotal} · Toques errados: {wrong}',
     'nb.advice.up': 'Que memória! Você já pode tentar {n} rodadas atrás.',
     'nb.advice.down': 'Essa foi difícil. Tente {n} atrás por um tempo.',
     'nb.advice.stay': 'Continue treinando neste nível.',
@@ -137,7 +169,15 @@ addStrings({
   },
   de: {
     'nb.setup': 'Neue Runde',
-    'nb.help': {
+    'nb.mode': 'Spiel',
+    'nb.mode.dual': 'Felder und Töne',
+    'nb.mode.numbers': 'Zahlen',
+    'nb.help.numbers': {
+      one: 'In jedem Zug erscheint eine Zahl. Drücke die Zahl, die vor {count} Zug zu sehen war.',
+      other: 'In jedem Zug erscheint eine Zahl. Drücke die Zahl, die vor {count} Zügen zu sehen war.',
+    },
+    'nb.detail.numbers': 'Richtig: {hits} von {total} · Falsch: {wrong} · Zu langsam: {missed}',
+    'nb.help.dual': {
       one: 'Ein Feld leuchtet auf und ein Ton erklingt. Drücke einen Knopf, wenn das Feld oder der Ton derselbe ist wie vor {count} Zug. Manchmal stimmt beides!',
       other: 'Ein Feld leuchtet auf und ein Ton erklingt. Drücke einen Knopf, wenn das Feld oder der Ton derselbe ist wie vor {count} Zügen. Manchmal stimmt beides!',
     },
@@ -161,7 +201,7 @@ addStrings({
     'nb.resultTitle': 'Runde vorbei!',
     'nb.score': '{score} %',
     'nb.newBest': '{score} % · Neuer Bestwert!',
-    'nb.detail': 'Felder gefunden: {squareHits} von {squareTotal} · Töne gefunden: {noteHits} von {noteTotal} · Falsch gedrückt: {wrong}',
+    'nb.detail.dual': 'Felder gefunden: {squareHits} von {squareTotal} · Töne gefunden: {noteHits} von {noteTotal} · Falsch gedrückt: {wrong}',
     'nb.advice.up': 'Tolles Gedächtnis! Du bist bereit für {n} Züge zurück.',
     'nb.advice.down': 'Das war schwer. Übe eine Weile mit {n} zurück.',
     'nb.advice.stay': 'Übe weiter auf dieser Stufe.',
