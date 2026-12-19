@@ -47,8 +47,16 @@ export function flightEffects(T, scene) {
     new T.MeshBasicMaterial({ color: 0xffe19b, toneMapped: false }),
   );
   scene.add(ring);
-  const flash = new T.PointLight(0xffaf52, 0, 10, 2);
-  scene.add(flash);
+  const sweepBand = new T.Mesh(
+    new T.RingGeometry(0.978, 1, 64),
+    new T.MeshBasicMaterial({ color: 0x9de8e5, side: T.DoubleSide, transparent: true, opacity: 0, depthWrite: false }),
+  );
+  scene.add(sweepBand);
+  // One inverse-square local light for the sweep or the dust event, not two
+  // extra point lights on every terrain and spacecraft shader.
+  const spill = new T.PointLight(0xffaf52, 0, 9, 2);
+  const rescueTint = new T.Color(0x9de8e5), dustTint = new T.Color(0xffb779);
+  scene.add(spill);
   const count = 72,
     positions = new T.Float32BufferAttribute(new Float32Array(count * 3), 3);
   const dustGeometry = new T.BufferGeometry();
@@ -88,7 +96,7 @@ export function flightEffects(T, scene) {
     const target = s.site.friend;
     ring.position.set(target.x * 0.1, (350 - target.y) * 0.1, 0);
     ring.quaternion.copy(camera.quaternion);
-    ring.scale.setScalar(1 + Math.sin(s.time * 3) * 0.035);
+    ring.scale.setScalar(s.reducedMotion ? 1 : 1 + Math.sin(s.time * 3) * 0.035);
     ring.visible = !s.aboard;
     if (s.mode !== previousMode && ['flight', 'impact', 'landed'].includes(s.mode)) {
       burstAge = 0;
@@ -96,9 +104,21 @@ export function flightEffects(T, scene) {
     }
     previousMode = s.mode;
     burstAge += elapsed;
-    flash.intensity = Math.max(0, 1 - burstAge * 4) * 12;
-    flash.position.copy(pod);
-    dust.visible = burstAge < 1.6;
+    const power = s.mode === 'flight' ? s.sweep.strength : 0;
+    sweepBand.visible = power > 0 && !s.reducedMotion;
+    if (sweepBand.visible) {
+      sweepBand.position.copy(pod);
+      sweepBand.position.z += 0.08;
+      sweepBand.scale.setScalar(s.sweep.radius * 0.1);
+      sweepBand.material.opacity = 0.10 + power * 0.46;
+    }
+    spill.color.copy(power ? rescueTint : dustTint);
+    spill.position.copy(pod);
+    spill.position.z += 0.92;
+    // A continuous propellant ramp and falloff, not a hard full-power flash.
+    spill.intensity = s.reducedMotion ? 0 : power
+      ? 8 * power : 8 * Math.min(1, burstAge / 0.10) * Math.max(0, 1 - burstAge / 0.52) ** 2;
+    dust.visible = !s.reducedMotion && burstAge < 1.6;
     if (!dust.visible) return;
     dustMaterial.opacity = 0.64 * (1 - burstAge / 1.6);
     debris.forEach(({ a, speed, up }, i) => {

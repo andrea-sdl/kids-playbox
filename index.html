@@ -39,7 +39,12 @@
     <p class="empty-favorites" hidden data-i18n="home.noFavorites">No favorites yet. Tap a star to add one!</p>
 
     <section class="offline-bar" hidden>
-      <p class="offline-summary"></p>
+      <p class="offline-summary" role="status"></p>
+      <div class="offline-work" hidden>
+        <span class="offline-spark" aria-hidden="true">✦</span>
+        <progress class="offline-progress" max="1" data-i18n-attr="aria-label:home.saveAll"></progress>
+        <span class="offline-detail"></span>
+      </div>
       <button class="chunky-button save-offline" type="button" data-i18n="home.saveAll">Save all games for offline</button>
     </section>
     <dialog class="whats-new" aria-labelledby="whats-new-title">

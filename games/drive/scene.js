@@ -38,9 +38,11 @@ import {
   strataTexture,
   stripesTexture,
 } from './textures.js';
+import { tireRoadHeight } from './suspension.js';
 import { createEffects } from './effects.js';
 import { createPipeline } from '../../gfx/post.js';
 import { frameQuality } from '../../gfx/frame-quality.js';
+import { turnWarnings } from './turn-guide.js';
 import { DRIVE_LEVELS, driveDevice, driveFrameClock, drivePixelRatio, driveScenery } from './graphics.js';
 import { createSky, skyDirection } from '../../gfx/sky.js';
 import { matchTiling, normalMapFrom } from '../../gfx/surface.js';
@@ -64,16 +66,16 @@ function pickQuality() {
 // Elevations are in degrees.
 const LOOKS = {
   city: {
-    top: '#07061c', horizon: '#8a3a78', bottom: '#1b1226', fog: '#2a1a40', fogDensity: 0.0024,
+    top: '#111d45', horizon: '#a85382', bottom: '#21142d', fog: '#403058', fogDensity: 0.0026,
     sunElevation: 3, sunAzimuth: 200, sunColor: '#ffe2bb', sunSize: 0.03, disc: 10, lightElevation: 55,
-    sunPower: 1.5, hemiSky: '#c0d0e3', hemiGround: '#383136', hemiPower: 1.05,
+    sunPower: 1.58, hemiSky: '#c7daf5', hemiGround: '#55354b', hemiPower: 1.14,
     stars: 1, moon: 1, clouds: 0.2, bloom: 0.27, threshold: 1.06, radius: 0.6, exposure: 1.08,
     rays: 0.25, rayFloor: 1.4, flare: 0.2, vignette: 0.23, grain: 0.012, aberration: 0.001,
-    saturation: 0.91, contrast: 1.04, tint: '#fffbf6', shadowTint: '#04061a',
+    saturation: 1.03, contrast: 1.02, tint: '#ffefe6', shadowTint: '#0b102b',
   },
   // Late afternoon: low golden light through the mist.
   jungle: {
-    top: '#3d6fc0', horizon: '#ffc78a', bottom: '#4d6e3c', fog: '#b5c8ae', fogDensity: 0.0022,
+    top: '#37758e', horizon: '#ffca82', bottom: '#465c39', fog: '#9eae83', fogDensity: 0.00245,
     sunElevation: 13, sunAzimuth: 130, sunColor: '#ffe2b7', sunSize: 0.03, disc: 10, lightElevation: 34,
     sunPower: 2.55, hemiSky: '#c7e4ea', hemiGround: '#51735a', hemiPower: 1.22,
     stars: 0, moon: 0, clouds: 0.46, bloom: 0.24, threshold: 0.95, radius: 0.5, exposure: 1,
@@ -81,7 +83,7 @@ const LOOKS = {
     saturation: 1.12, contrast: 1.06, tint: '#fffdf8', shadowTint: '#050a05',
   },
   snow: {
-    top: '#74839a', horizon: '#d5dae1', bottom: '#c6ccd6', fog: '#a5b3c2', fogDensity: 0.0031,
+    top: '#60758c', horizon: '#dee4ed', bottom: '#bccbda', fog: '#a6bace', fogDensity: 0.0031,
     sunElevation: 22, sunAzimuth: 160, sunColor: '#eaf0ff', sunSize: 0.03, disc: 6, lightElevation: 40,
     sunPower: 1.5, hemiSky: '#e2e8f3', hemiGround: '#9aa3b2', hemiPower: 1.6,
     stars: 0, moon: 0, clouds: 1, bloom: 0.34, threshold: 1, radius: 0.5, exposure: 1,
@@ -89,7 +91,7 @@ const LOOKS = {
     saturation: 0.96, contrast: 1.06, tint: '#f4f8ff', shadowTint: '#02050c',
   },
   desert: {
-    top: '#2f72c0', horizon: '#f4c890', bottom: '#c08648', fog: '#e0a878', fogDensity: 0.0019,
+    top: '#3477a6', horizon: '#ffd299', bottom: '#b2764c', fog: '#dda875', fogDensity: 0.0019,
     sunElevation: 16, sunAzimuth: 230, sunColor: '#ffd29a', sunSize: 0.032, disc: 12, lightElevation: 32,
     sunPower: 3.1, hemiSky: '#ffe2bd', hemiGround: '#a8703a', hemiPower: 1.05,
     stars: 0, moon: 0, clouds: 0.3, bloom: 0.32, threshold: 1.05, radius: 0.55, exposure: 0.9,
@@ -127,6 +129,12 @@ const PAINTINGS = {
 
 // Boost pads glow cyan in the neon city, amber elsewhere.
 const BOOST_GLOW = { city: '#35e8ff', jungle: '#ffb020', wasteland: '#ffa01e' };
+
+const COURSE_MARKS = {
+  city: ['#160f37', '#2ee7fa', '#ff4ab0', '01  /  NIGHT GRID'],
+  jungle: ['#152b24', '#ffd060', '#aade8c', '02  /  CANOPY RUN'],
+  wasteland: ['#252734', '#ffc080', '#a0d4f4', '03  /  FRONTIER LOOP'],
+};
 
 function smoothstep(edge0, edge1, x) {
   const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
@@ -368,6 +376,34 @@ function place(x, y, z, yaw = 0, sx = 1, sy = 1, sz = 1, tiltX = 0, tiltZ = 0) {
 // Box UVs in meters for a facade texture of 8 × 8 windows every `tile`
 // meters; roofs and floors use the plain corner. `shift` picks a different
 // part of the texture, so neighbors don't look alike.
+// Procedural signage is always available, including offline. Both faces
+// use the same small texture; the main world keeps its ordinary lighting.
+function gantryArt(ink, trim, accent, name) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = ink;
+  ctx.fillRect(0, 0, 512, 64);
+  ctx.strokeStyle = trim;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(4, 4, 504, 56);
+  ctx.fillStyle = accent;
+  for (const x of [26, 458]) {
+    for (let row = 0; row < 3; row += 1) {
+      for (let col = row % 2; col < 4; col += 2) ctx.fillRect(x + col * 7, 22 + row * 7, 7, 7);
+    }
+  }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff6e8';
+  ctx.font = '900 italic 25px system-ui, sans-serif';
+  ctx.fillText(name, 256, 32, 355);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 function facadeUv(width, height, depth, tile, shift) {
   return (i, u, v) => {
     const face = Math.floor(i / 4);
@@ -394,12 +430,13 @@ function roadsideSpots(samples, clearance, rand, { step, from, to, radius, sides
   const stride = Math.max(1, Math.round((step * spread) / 2));
   for (let i = 0; i < samples.length; i += stride) {
     sides.forEach((side) => {
-      const sample = samples[(i + Math.floor(rand() * stride)) % samples.length];
+      const sampleIndex = (i + Math.floor(rand() * stride)) % samples.length;
+      const sample = samples[sampleIndex];
       const away = HALF + from + rand() * (to - from) + radius;
       const x = sample.x + sample.nx * side * away;
       const z = sample.z + sample.nz * side * away;
       if (clearance.isClear(x, z, radius)) {
-        spots.push({ x, z, sample, side, yaw: Math.atan2(sample.dx, sample.dz) });
+        spots.push({ x, z, sample, sampleIndex, side, yaw: Math.atan2(sample.dx, sample.dz) });
       }
     });
   }
@@ -633,21 +670,41 @@ function buildCity(group, samples, clearance, groundY, quality, dot, beamMap) {
   const cone = new THREE.CylinderGeometry(4.6, 0.35, 8.4, 14, 1, true);
   cone.rotateX(Math.PI);
   cone.translate(0, -4.2, 0);
-  const poolShape = new THREE.PlaneGeometry(1, 1);
+  const laneLight = ['#d3e6ff', '#ffd69a'];
+  // Drape one feathered patch per lamp onto actual road samples. Leave the
+  // older floating cones desktop-only; this mobile-friendly approximation
+  // stays aligned to both the bulb and the physical slope.
+  const poolShape = new THREE.PlaneGeometry(10.2, 15, 2, 5);
   poolShape.rotateX(-Math.PI / 2);
+  const local = new THREE.Vector3();
   roadsideSpots(samples, clearance, rand, { step: 34, from: 1.6, to: 1.6, radius: 0.3 }).forEach((spot) => {
-    const y = spot.sample.y;
-    poles.add(UNIT_BOX, place(spot.x, y, spot.z, spot.yaw, 0.3, 9, 0.3), '#2e2d3a');
-    const armX = spot.x - spot.sample.nx * spot.side * 1.6;
-    const armZ = spot.z - spot.sample.nz * spot.side * 1.6;
-    poles.add(UNIT_BOX, place((spot.x + armX) / 2, y + 8.8, (spot.z + armZ) / 2, spot.yaw + Math.PI / 2, 0.2, 0.2, 3.2), '#2e2d3a');
-    bulbs.add(UNIT_BOX, place(armX, y + 8.5, armZ, spot.yaw, 0.9, 0.2, 0.5), glowColor('#ffe2a8', 6));
-    lampRows[spot.side === 1 ? 0 : 1].push(new THREE.Vector3(armX, y + 8.5, armZ));
-    const poolX = spot.sample.x + spot.sample.nx * spot.side * (HALF - 3.5);
-    const poolZ = spot.sample.z + spot.sample.nz * spot.side * (HALF - 3.5);
-    pools.add(poolShape, place(poolX, y + 0.12, poolZ, spot.yaw, 13, 1, 13), '#ffcf8a');
-    cones.add(cone, place(armX, y + 8.4, armZ, spot.yaw), '#ffd9a0');
+    const { sample, side, sampleIndex, yaw } = spot;
+    const y = sample.y;
+    const row = side === 1 ? 0 : 1;
+    const color = laneLight[row];
+    poles.add(UNIT_BOX, place(spot.x, y, spot.z, yaw, 0.3, 9, 0.3), '#2e2d3a');
+    const armX = spot.x - sample.nx * side * 1.6;
+    const armZ = spot.z - sample.nz * side * 1.6;
+    poles.add(UNIT_BOX, place((spot.x + armX) / 2, y + 8.8, (spot.z + armZ) / 2, yaw + Math.PI / 2, 0.2, 0.2, 3.2), '#2e2d3a');
+    bulbs.add(UNIT_BOX, place(armX, y + 8.5, armZ, yaw, 0.9, 0.2, 0.5), glowColor(color, 6));
+    lampRows[row].push(new THREE.Vector3(armX, y + 8.5, armZ));
+    const poolX = sample.x + sample.nx * side * (HALF - 5);
+    const poolZ = sample.z + sample.nz * side * (HALF - 5);
+    const patch = poolShape.clone();
+    const positions = patch.attributes.position;
+    for (let vertex = 0; vertex < positions.count; vertex += 1) {
+      local.fromBufferAttribute(positions, vertex);
+      const x = poolX + sample.nx * local.x + sample.dx * local.z;
+      const z = poolZ + sample.nz * local.x + sample.dz * local.z;
+      const hint = (sampleIndex + Math.round(local.z / 2) + samples.length) % samples.length;
+      positions.setY(vertex, tireRoadHeight(samples, hint, x, z) - y + 0.014);
+    }
+    pools.add(patch, place(poolX, y, poolZ, yaw), color);
+    patch.dispose();
+    if (quality.name === 'high') cones.add(cone, place(armX, y + 8.4, armZ, yaw), color);
   });
+  poolShape.dispose();
+  cone.dispose();
 
   // Planters along the road, for palms and flowering bushes.
   const planters = [];
@@ -694,21 +751,48 @@ function buildCity(group, samples, clearance, groundY, quality, dot, beamMap) {
   group.add(poles.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.5 })));
   group.add(bulbs.mesh(new THREE.MeshBasicMaterial({ vertexColors: true })));
   const poolMesh = pools.mesh(new THREE.MeshBasicMaterial({
-    map: dot, vertexColors: true, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false,
+    map: dot, vertexColors: true, transparent: true, opacity: 0.29, blending: THREE.AdditiveBlending, depthWrite: false,
   }));
   poolMesh.renderOrder = 1;
   group.add(poolMesh);
   // Only the closest lamp on each side needs to illuminate the car.
   // Fade it at the midpoint where the next physical fixture takes over.
+  // The shader sees the same two lights. Only search nearby physical
+  // fixtures, rebuilding that short candidate list when crossing a grid cell.
+  const lampCell = 36; // 29 m light range + 6 m transition margin.
   const streetlights = lampRows.map((locations, side) => {
-    const light = new THREE.PointLight(side ? 0xffe6c6 : 0xe7efff, 0, 29, 2);
+    const light = new THREE.PointLight(laneLight[side], 0, 29, 2);
     group.add(light);
-    return { locations, light };
+    const grid = new Map();
+    for (const point of locations) {
+      const row = Math.floor(point.z / lampCell);
+      const column = Math.floor(point.x / lampCell);
+      const key = `${column},${row}`;
+      if (!grid.has(key)) grid.set(key, []);
+      grid.get(key).push(point);
+    }
+    return { grid, nearby: [], light };
   });
+  let lampX = NaN;
+  let lampZ = NaN;
   function lightStreet(x, z) {
-    for (const { locations, light } of streetlights) {
+    const i = Math.floor(x / lampCell);
+    const j = Math.floor(z / lampCell);
+    const changed = i !== lampX || j !== lampZ;
+    lampX = i;
+    lampZ = j;
+    for (const { grid, nearby, light } of streetlights) {
+      if (changed) {
+        nearby.length = 0;
+        for (let dx = -1; dx <= 1; dx += 1) {
+          for (let dz = -1; dz <= 1; dz += 1) {
+            const cell = grid.get(`${i + dx},${j + dz}`);
+            if (cell) nearby.push(...cell);
+          }
+        }
+      }
       let nearest = null, first = Infinity, second = Infinity;
-      for (const point of locations) {
+      for (const point of nearby) {
         const distance = (x - point.x) ** 2 + (z - point.z) ** 2;
         if (distance < first) {
           second = first;
@@ -718,10 +802,15 @@ function buildCity(group, samples, clearance, groundY, quality, dot, beamMap) {
           second = distance;
         }
       }
-      if (!nearest) continue;
+      if (!nearest || first > light.distance ** 2) {
+        light.intensity = 0;
+        continue;
+      }
       light.position.copy(nearest);
       const margin = Math.sqrt(second) - Math.sqrt(first);
-      light.intensity = 350 * THREE.MathUtils.smoothstep(margin, 0, 6);
+      // Small overlap is less like flickering at every fixture boundary.
+      // Tone still fades naturally over distance via the light's falloff.
+      light.intensity = 340 * (0.18 + 0.82 * THREE.MathUtils.smoothstep(margin, 0, 6));
     }
   }
   return { fronts, planters, lightStreet, metro };
@@ -1465,19 +1554,53 @@ export function createScene(container) {
     line.position.set(start.x, start.y + 0.08, start.z);
     line.receiveShadow = true;
     group.add(line);
+    const [ink, trim, accent, name] = COURSE_MARKS[scenarioName];
     const gantry = new Batch();
-    [1, -1].forEach((side) => {
-      gantry.add(UNIT_BOX, place(start.x + start.nx * side * (HALF + 2), start.y - 0.5, start.z + start.nz * side * (HALF + 2), yaw, 1, 10, 1), '#2b2b35', { shade: true });
-    });
-    gantry.add(UNIT_BOX, place(start.x, start.y + 8.5, start.z, yaw + Math.PI / 2, 1.2, 2, ROAD_WIDTH + 5), '#2b2b35', { shade: true });
-    group.add(gantry.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.6 }), { cast: true }));
-    const banner = new THREE.Mesh(
-      new THREE.PlaneGeometry(ROAD_WIDTH + 4, 1.6),
-      new THREE.MeshBasicMaterial({ map: checkerTexture(), color: new THREE.Color(1.6, 1.6, 1.6), side: THREE.DoubleSide }),
-    );
-    banner.rotation.y = yaw;
-    banner.position.set(start.x, start.y + 9.5, start.z);
-    group.add(banner);
+    const localX = (side, along = 0) => start.x + start.nx * side + start.dx * along;
+    const localZ = (side, along = 0) => start.z + start.nz * side + start.dz * along;
+    for (const side of [-1, 1]) {
+      const edge = side * (HALF + 2.2);
+      for (const along of [-1.15, 1.15]) {
+        gantry.add(UNIT_BOX, place(localX(edge, along), start.y - 0.8, localZ(edge, along), yaw, 1, 9.3, 0.82), ink, { shade: true });
+        gantry.add(UNIT_BOX, place(localX(edge, along), start.y - 0.4, localZ(edge, along), yaw, 1.65, 1.5, 1.4), ink);
+      }
+    }
+    const panelMaterial = new THREE.MeshBasicMaterial({ map: gantryArt(ink, trim, accent, name) });
+    for (const direction of [-1, 1]) {
+      const along = direction * 1.15;
+      gantry.add(UNIT_BOX, place(localX(0, along), start.y + 8.15, localZ(0, along), yaw, ROAD_WIDTH + 5.2, 1.9, 0.46), ink);
+      gantry.add(UNIT_BOX, place(localX(0, along), start.y + 9.9, localZ(0, along), yaw, ROAD_WIDTH + 5.3, 0.18, 0.48), trim);
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH + 3.3, 1.55), panelMaterial);
+      panel.position.set(localX(0, direction * 1.42), start.y + 9.18, localZ(0, direction * 1.42));
+      panel.rotation.y = yaw + (direction < 0 ? Math.PI : 0);
+      group.add(panel);
+    }
+    group.add(gantry.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0.53 }), { cast: quality.sceneryShadows }));
+
+    // Warnings mark only substantial turns and stay outside the barrier.
+    // The entire course's signs share a mesh and use no shadow pass.
+    const guidance = new Batch();
+    for (const { index, direction } of turnWarnings(samples)) {
+      const sample = samples[index];
+      const edge = direction * -(HALF + 1.95);
+      const x = sample.x + sample.nx * edge;
+      const z = sample.z + sample.nz * edge;
+      const face = Math.atan2(sample.dx, sample.dz) + Math.PI;
+      guidance.add(UNIT_BOX, place(x, sample.y - 0.4, z, face, 0.22, 3.2, 0.22), ink);
+      guidance.add(UNIT_BOX, place(x, sample.y + 1.35, z, face, 2.9, 1.5, 0.18), ink);
+      const chevron = -direction;
+      for (const center of [-0.62, 0.62]) {
+        for (const row of [-1, 1]) {
+          const ox = Math.cos(face) * center + Math.sin(face) * 0.13;
+          const oz = -Math.sin(face) * center + Math.cos(face) * 0.13;
+          guidance.add(UNIT_BOX, place(x + ox, sample.y + 1.9 + row * 0.24, z + oz, face,
+            0.7, 0.19, 0.075, 0, -row * chevron * 0.72), trim);
+        }
+      }
+    }
+    if (!guidance.empty) {
+      group.add(guidance.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }), { receive: false }));
+    }
   }
 
   function buildPoints(group, placed) {
@@ -2053,12 +2176,19 @@ export function createScene(container) {
         boost.flash = Math.max(0, boost.flash - dt * 2);
         boost.pad.material.color.copy(glowColor(BOOST_GLOW[scenarioName], 2.2 + boost.flash * 2.2));
       });
+      const animatedRange = detail >= 2 ? 110 : 210;
+      const animatedRangeSquared = animatedRange * animatedRange;
       points.forEach((point, i) => {
         if (point.collected && point.pop === 0) {
           return;
         }
-        point.shape.rotation.y = time * 2.2 + i;
-        point.shape.position.y = Math.sin(time * 3 + i) * 0.3;
+        const at = point.holder.position;
+        // A far pickup remains drawable, but subpixel motion is not useful.
+        // Animation is derived from absolute time when it comes near again.
+        if (point.pop > 0 || (at.x - cameraPosition.x) ** 2 + (at.z - cameraPosition.z) ** 2 <= animatedRangeSquared) {
+          point.shape.rotation.y = time * 2.2 + i;
+          point.shape.position.y = Math.sin(time * 3 + i) * 0.3;
+        }
         if (point.pop > 0) {
           // Shrink and fly up (growing would fill the camera).
           point.pop += dt * 3;
@@ -2075,14 +2205,15 @@ export function createScene(container) {
         const amount = snowiness(carT);
         // Long sections share the same weather. Only a transition changes
         // lighting, the horizon blend and the film settings.
-        if (amount !== previousWeather) {
-          previousWeather = amount;
-          applyLook(blendLooks(looks.desert, looks.snow, amount));
-          farViews.forEach((view) => {
-            view.mesh.material.opacity = view.snowy ? amount : 1 - amount;
-            view.mesh.visible = view.mesh.material.opacity > 0.01;
-          });
+        const weatherStep = Math.round(amount * 96) / 96;
+        if (weatherStep !== previousWeather) {
+          previousWeather = weatherStep;
+          applyLook(blendLooks(looks.desert, looks.snow, weatherStep));
         }
+        farViews.forEach((view) => {
+          view.mesh.material.opacity = view.snowy ? amount : 1 - amount;
+          view.mesh.visible = view.mesh.material.opacity > 0.01;
+        });
         flakeMaterial.opacity = amount;
         flakes.visible = amount > 0.01;
         if (flakes.visible) {

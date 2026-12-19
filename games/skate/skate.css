@@ -1192,3 +1192,19 @@ body.is-immersive main.skatepark {
 body.is-immersive .view {
   border-width: 2px;
 }
+
+/* Use the wide camera view without letting an iPhone cutout sit under
+   the pause button or a steering thumb in immersive landscape. */
+@media (orientation: landscape) {
+  body.is-immersive main.skatepark {
+    padding-left: max(8px, env(safe-area-inset-left));
+    padding-right: max(8px, env(safe-area-inset-right));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-score.is-bump,
+  .combo.is-bump {
+    animation: none;
+  }
+}

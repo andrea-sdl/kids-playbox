@@ -47,6 +47,12 @@ function detectLanguage() {
 
 let current = detectLanguage();
 
+export function formatBytes(bytes) {
+  const format = (value) => new Intl.NumberFormat(getLanguage(), { maximumFractionDigits: 1 }).format(value);
+  return bytes >= 1024 ** 2 ? `${format(bytes / 1024 ** 2)} MiB`
+    : bytes >= 1024 ? `${format(bytes / 1024)} KiB` : `${format(bytes)} B`;
+}
+
 export function getLanguage() {
   return current;
 }

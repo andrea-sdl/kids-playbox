@@ -28,6 +28,7 @@ import { buildRider, loadRiderHead } from './rider.js';
 import { createScene } from './scene.js';
 import { createSounds } from './sound.js';
 import { createMusic } from './music.js';
+import { chaseFraming, pointerOwner, rideStepCount } from './ride-view.js';
 import { createTilt, tiltAvailable } from '../../shared/tilt.js';
 
 const GAME_ID = 'skate';
@@ -121,7 +122,7 @@ let tricks = createTricks(save.board);
 const session = { score: 0, time: SESSION_SECONDS, letters: [], ending: false };
 const input = { left: false, right: false, grab: false, jumpBuffer: 0, keys: new Set() };
 // The one action: a tap. `flip` says it began in the air.
-const tap = { down: false, held: 0, flip: false };
+const tap = { down: false, held: 0, flip: false, key: null };
 const look = { spin: 0, land: 0, bail: 0, shake: 0, camYaw: 0, orientation: new THREE.Quaternion() };
 let toastTimer = null;
 let countdownTimer = null;
@@ -231,6 +232,9 @@ function ride(dt) {
   }
   if (rider.mode === 'air') {
     if (tricks.setGrab(input.grab)) {
+      sounds.trick();
+    }
+    if (tricks.styleGrab(steer, dt)) {
       sounds.trick();
     }
   }
@@ -367,7 +371,9 @@ function syncModel(dt) {
   if (!model || !rider) {
     return;
   }
-  const { heading } = rider;
+  // Pose the display model toward its showroom camera without changing
+  // the rider's real heading, collision state or starting line.
+  const heading = rider.heading + (mode === 'shop' ? view.showroomSide() * 1.15 - .40 : 0);
   let groundLoad = 0;
   let approachRise = 0;
   model.group.position.set(rider.x, rider.y, rider.z);
@@ -428,6 +434,7 @@ function syncModel(dt) {
     spin: look.spin,
     flip: tricks.flip,
     grab: tricks.grab,
+    tweak: tricks.tweak,
     side: rider.mode === 'grind' && rider.grind?.side,
     groundLoad, approachRise,
     downhillGaze: THREE.MathUtils.clamp(downhillGaze, -0.62, 0.62),
@@ -457,6 +464,11 @@ function spray(dt) {
 
 const cameraTarget = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
+const aim = new THREE.Vector3();
+let framingAspect = 0;
+let framingSpeed = -1;
+let framing;
+let shopMetrics = null;
 const lastCameraAnchor = new THREE.Vector3();
 
 function portrait() {
@@ -477,62 +489,87 @@ function chaseCamera(dt, snap = false) {
   if (snap) {
     look.camYaw = goal;
   }
-  const tall = portrait();
-  const fast = Math.min(1, rider.speed / 20);
-  const distance = 3.05 + tall * 0.9 + fast * 0.49;
-  const back = { x: Math.sin(look.camYaw), z: Math.cos(look.camYaw) };
-  const shoulder = 0.50 * (1 - tall * 0.35);
-  cameraTarget.set(rider.x - back.x * distance + back.z * shoulder, 0, rider.z - back.z * distance - back.x * shoulder);
+  const speed = Math.round(rider.speed * 4) / 4;
+  if (framingAspect !== view.camera.aspect || framingSpeed !== speed) {
+    framingAspect = view.camera.aspect;
+    framingSpeed = speed;
+    framing = chaseFraming(framingAspect, speed);
+  }
+  const { distance, shoulder, height, reach, fov, lift } = framing;
+  const dx = Math.sin(look.camYaw), dz = Math.cos(look.camYaw);
+  cameraTarget.set(rider.x - dx * distance + dz * shoulder, 0, rider.z - dz * distance - dx * shoulder);
   // Height is measured from the ground under the camera, so jumps rise
   // and fall in the picture.
   const under = hill.height(cameraTarget.x, cameraTarget.z);
-  cameraTarget.y = Math.max(under + 1.43 + tall * 0.40, rider.y + 1.35);
+  cameraTarget.y = Math.max(under + height, rider.y + 1.35);
   // Carry the rig with the moving board. Damping world position alone
   // adds several metres of follow distance at downhill speed.
   const groundY = hill.base(rider.z);
+  const groundStep = groundY - lastCameraAnchor.y;
   if (!snap) {
     view.camera.position.x += (rider.x - lastCameraAnchor.x) * 0.62;
     view.camera.position.z += (rider.z - lastCameraAnchor.z) * 0.76;
-    view.camera.position.y += (groundY - lastCameraAnchor.y) * 0.68;
+    view.camera.position.y += groundStep * 0.68;
   }
   lastCameraAnchor.set(rider.x, groundY, rider.z);
   const follow = snap ? 1 : 1 - Math.exp(-dt * 10);
   view.camera.position.lerp(cameraTarget, follow);
-  if (look.shake > 0) {
+  if (look.shake > 0 && !reducedMotion.matches) {
     look.shake = Math.max(0, look.shake - dt);
     view.camera.position.x += (Math.random() - 0.5) * look.shake;
     view.camera.position.y += (Math.random() - 0.5) * look.shake;
   }
-  const reach = 9;
-  lookTarget.set(rider.x + back.x * reach, hill.height(rider.x + back.x * reach, rider.z + back.z * reach) + 1.2, rider.z + back.z * reach);
-  // Look a little above the slope, so the hill falls away below and the
-  // sea and sky fill the top of the picture.
-  lookTarget.y = Math.min(lookTarget.y, rider.y + 1.2) + 1.5;
+  // Blend a little of the approaching road into the heading-based look.
+  // This announces the next bend without snapping away from a trick.
+  const forwardZ = rider.z + dz * reach;
+  const forwardX = rider.x + dx * reach;
+  aim.set(THREE.MathUtils.lerp(forwardX, hill.center(forwardZ), .18),
+    Math.min(hill.height(forwardX, forwardZ) + 1.2, rider.y + 1.2) + lift, forwardZ);
   if (rider.mode === 'air') {
     const clearance = Math.max(0, rider.y - hill.height(rider.x, rider.z));
-    lookTarget.y += Math.min(3.2, clearance * 0.56);
+    aim.y += Math.min(3.2, clearance * 0.56);
   }
+  // Advect y with the board so look-ahead smoothing doesn't aim at the
+  // sky on fast declines. The target's x/z track the route immediately.
+  if (snap) lookTarget.copy(aim);
+  else lookTarget.set(aim.x, THREE.MathUtils.lerp(lookTarget.y + groundStep, aim.y, 1 - Math.exp(-dt * 9)), aim.z);
   view.camera.lookAt(lookTarget);
-  const fov = 57 + fast * 7 + tall * 7;
-  view.camera.fov += (fov - view.camera.fov) * Math.min(1, dt * 3);
-  view.camera.updateProjectionMatrix();
+  if (Math.abs(fov - view.camera.fov) > .005) {
+    view.camera.fov = snap ? fov : THREE.MathUtils.lerp(view.camera.fov, fov, 1 - Math.exp(-dt * 3));
+    view.camera.updateProjectionMatrix();
+  }
 }
 
 // In the shop the camera circles the rider, who stands beside the panel
 // on wide screens, or above it on phones.
 function showroomCamera(time) {
   const tall = portrait();
-  const angle = rider.heading + 0.43 + Math.sin(time * 0.24) * 0.74;
-  const radius = 3.25 + tall * 2.7 + (save.board === 'bike' ? 0.36 : 0);
-  view.camera.position.set(rider.x + Math.sin(angle) * radius, rider.y + 1.5 + tall * 0.6, rider.z + Math.cos(angle) * radius);
-  lookTarget.set(rider.x, rider.y + 0.95, rider.z);
+  // Stage the rider with the open side of the course behind them. Keeping
+  // the camera nearer eye level leaves the distant landscape in the shot.
+  const orbit = reducedMotion.matches ? 0 : Math.sin(time * .24) * .28;
+  const angle = rider.heading + view.showroomSide() * (1.25 + orbit);
+  const radius = 3.45 + tall * 2.15 + (save.board === 'bike' ? .4 : 0);
+  const x = rider.x + Math.sin(angle) * radius, z = rider.z + Math.cos(angle) * radius;
+  view.camera.position.set(x, Math.max(hill.height(x, z) + .80, rider.y + 1.18 + tall * .15), z);
+  lookTarget.set(rider.x, rider.y + .93, rider.z);
   view.camera.lookAt(lookTarget);
-  view.camera.fov = 43 + tall * 15;
+  const fov = 43 + tall * 15;
+  if (fov !== view.camera.fov) {
+    view.camera.fov = fov;
+    view.camera.updateProjectionMatrix();
+  }
   view.shopFill.position.copy(view.camera.position);
   view.shopFill.position.x += 0.85;
   view.shopFill.position.y += 0.65;
+}
+
+// These bounds depend on layout, not on the animation. Do not read them
+// on every WebGL frame (the HUD and shop both update DOM).
+function frameShop() {
+  if (mode !== 'shop') return;
   const holder = els.holder.getBoundingClientRect();
   const panel = els.shop.getBoundingClientRect();
+  if (!holder.width || !holder.height || !panel.height) return;
   let shiftX = 0;
   let shiftY = 0;
   if (panel.top > holder.top + 40) {
@@ -540,8 +577,10 @@ function showroomCamera(time) {
   } else {
     shiftX = -(panel.right - holder.left) / 2;
   }
+  const key = [holder.width, holder.height, shiftX, shiftY].join(':');
+  if (shopMetrics === key) return;
+  shopMetrics = key;
   view.camera.setViewOffset(holder.width, holder.height, shiftX, shiftY, holder.width, holder.height);
-  view.camera.updateProjectionMatrix();
 }
 
 /* ---------- HUD ---------- */
@@ -567,39 +606,43 @@ function renderLetters() {
 
 // What the HUD showed last, so the page only changes when a value does.
 const shown = {};
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+function showOnce(key, value, apply) {
+  if (shown[key] === value) return;
+  shown[key] = value;
+  apply(value);
+}
 
 function show(key, element, text) {
-  if (shown[key] !== text) {
-    shown[key] = text;
-    element.textContent = text;
-  }
+  showOnce(key, text, (value) => { element.textContent = value; });
 }
 
 function renderHud() {
-  show('score', els.score, numbers.format(session.score));
-  // Three stars to earn: two for the score, one for all the letters. The
-  // bar fills toward the next score star.
   const found = session.letters.filter(Boolean).length;
-  const earned = [...SCORE_GOALS.map((goal) => session.score >= goal), found >= word().length];
-  els.stars.forEach((star, i) => star.classList.toggle('is-on', earned[i]));
-  const next = SCORE_GOALS.find((goal) => session.score < goal);
-  els.scoreBar.style.setProperty('--done', next ? (session.score / next).toFixed(3) : '1');
+  showOnce('score', session.score, (score) => {
+    els.score.textContent = numbers.format(score);
+    const next = SCORE_GOALS.find((goal) => score < goal);
+    els.scoreBar.style.setProperty('--done', next ? (score / next).toFixed(3) : '1');
+    SCORE_GOALS.forEach((goal, i) => els.stars[i].classList.toggle('is-on', score >= goal));
+  });
+  showOnce('allLetters', found >= word().length, (done) => els.stars.at(-1).classList.toggle('is-on', done));
 
   if (save.mode === 'session') {
     show('time', els.time, formatClock(session.time));
-    els.timeCard.classList.toggle('is-low', session.time < 10);
-    els.ring.style.strokeDashoffset = (100 - (session.time / SESSION_SECONDS) * 100).toFixed(1);
+    showOnce('lowTime', session.time < 10, (low) => els.timeCard.classList.toggle('is-low', low));
+    showOnce('ring', (100 - (session.time / SESSION_SECONDS) * 100).toFixed(1), (amount) => { els.ring.style.strokeDashoffset = amount; });
   } else {
     show('time', els.time, t('skate.freeTime'));
-    els.timeCard.classList.remove('is-low');
-    els.ring.style.strokeDashoffset = '0';
+    showOnce('lowTime', false, () => els.timeCard.classList.remove('is-low'));
+    showOnce('ring', '0', () => { els.ring.style.strokeDashoffset = '0'; });
   }
 
-  els.speedBar.style.transform = `scaleX(${Math.min(1, rider.speed / MAX_SPEED).toFixed(2)})`;
+  showOnce('speedBar', Math.min(1, rider.speed / MAX_SPEED).toFixed(2), (amount) => { els.speedBar.style.transform = `scaleX(${amount})`; });
   show('speed', els.speed, String(Math.round(rider.speed * 3.6)));
 
   const combo = tricks.combo;
-  els.combo.classList.toggle('is-on', combo.length > 0);
+  showOnce('comboVisible', combo.length > 0, (visible) => els.combo.classList.toggle('is-on', visible));
   if (combo.length === 0) {
     return;
   }
@@ -634,13 +677,16 @@ function setMode(next) {
   view.resetFrameTiming();
   view.shopFill.intensity = next === 'shop' ? 12 : 0;
   mode = next;
+  if (next !== 'riding') resetControls();
   if (next !== 'shop') {
-    view.camera.clearViewOffset();
+    if (view.camera.view?.enabled) view.camera.clearViewOffset();
+    shopMetrics = null;
   }
   document.body.classList.toggle('is-shop', next === 'shop');
   // The arrow buttons hide only once tilt readings really arrive.
   document.body.classList.toggle('is-tilt', tiltOn());
   els.shop.hidden = next !== 'shop';
+  if (next === 'shop') frameShop();
   els.hud.hidden = next === 'shop';
   els.pause.hidden = next !== 'riding' && next !== 'countdown';
   els.pausePanel.hidden = next !== 'paused';
@@ -809,7 +855,8 @@ function step(dt) {
     return;
   }
   if (mode === 'riding') {
-    ride(dt);
+    const substeps = rideStepCount(dt);
+    for (let i = 0; i < substeps; i += 1) ride(dt / substeps);
     if (save.mode === 'session') {
       session.time = Math.max(0, session.time - dt);
       // Time's up once the rider is down from any trick in progress.
@@ -820,7 +867,7 @@ function step(dt) {
     syncModel(dt);
     spray(dt);
     chaseCamera(dt);
-    sounds.ride(Math.min(1, rider.speed / 20), view.groundKind(), rider.mode);
+    sounds.ride(Math.min(1, rider.speed / 20), view.groundKind(), rider.mode, save.scenario);
     renderHud();
   } else if (mode === 'countdown' || mode === 'finished') {
     if (mode === 'finished') {
@@ -864,7 +911,10 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   if (action === 'tap') {
-    tapDown();
+    if (!tap.down && mode === 'riding' && rider.mode !== 'bail') {
+      tap.key = event.code;
+      tapDown();
+    }
   } else {
     input.keys.add(action);
   }
@@ -872,7 +922,8 @@ document.addEventListener('keydown', (event) => {
 
 document.addEventListener('keyup', (event) => {
   const action = KEYS[event.code];
-  if (action === 'tap') {
+  if (action === 'tap' && tap.key === event.code) {
+    tap.key = null;
     tapUp();
   }
   if (action) {
@@ -880,20 +931,24 @@ document.addEventListener('keyup', (event) => {
   }
 });
 
-// The arrow buttons are held down to turn.
-function holdPad(button, onDown, onUp = () => {}) {
-  const release = () => {
-    if (button.classList.contains('is-held')) {
-      button.classList.remove('is-held');
-      onUp();
-    }
-  };
+// Steer with one thumb and use a second touch for jumps and grabs.
+const leftTouch = pointerOwner();
+const rightTouch = pointerOwner();
+const actionTouch = pointerOwner();
+
+function holdPad(button, owner, direction) {
+  function release(event) {
+    if (!owner.end(event.pointerId)) return;
+    button.classList.remove('is-held');
+    input[direction] = false;
+  }
   button.addEventListener('pointerdown', (event) => {
+    if (mode !== 'riding' || event.button !== 0 || !owner.start(event.pointerId)) return;
     event.preventDefault();
     sounds.unlock();
     button.setPointerCapture(event.pointerId);
     button.classList.add('is-held');
-    onDown();
+    input[direction] = true;
   });
   button.addEventListener('pointerup', release);
   button.addEventListener('pointercancel', release);
@@ -901,29 +956,38 @@ function holdPad(button, onDown, onUp = () => {}) {
   button.addEventListener('contextmenu', (event) => event.preventDefault());
 }
 
-holdPad(els.left, () => { input.left = true; }, () => { input.left = false; });
-holdPad(els.right, () => { input.right = true; }, () => { input.right = false; });
+function resetControls() {
+  leftTouch.reset();
+  rightTouch.reset();
+  actionTouch.reset();
+  input.keys.clear();
+  input.left = input.right = input.grab = tap.down = false;
+  tap.key = null;
+  input.jumpBuffer = 0;
+  els.left.classList.remove('is-held');
+  els.right.classList.remove('is-held');
+}
 
-// A tap anywhere on the picture, away from the buttons.
-let tapPointer = null;
+holdPad(els.left, leftTouch, 'left');
+holdPad(els.right, rightTouch, 'right');
+
+// A tap anywhere on the picture, away from the buttons. Ignore rogue
+// extra touches instead of exchanging their pointer ID with a held grab.
 els.view.addEventListener('pointerdown', (event) => {
-  if (mode !== 'riding' || event.target.closest('button, a, .panel, .shop')) {
-    return;
-  }
+  if (mode !== 'riding' || tap.down || event.button !== 0 || event.target.closest('button, a, .panel, .shop')) return;
+  if (!actionTouch.start(event.pointerId)) return;
   event.preventDefault();
-  tapPointer = event.pointerId;
   tapDown();
 });
 
-function liftTap(event) {
-  if (event.pointerId === tapPointer) {
-    tapPointer = null;
-    tapUp();
-  }
-}
-
-window.addEventListener('pointerup', liftTap);
-window.addEventListener('pointercancel', liftTap);
+window.addEventListener('pointerup', (event) => {
+  if (actionTouch.end(event.pointerId)) tapUp();
+});
+window.addEventListener('pointercancel', (event) => {
+  if (!actionTouch.end(event.pointerId)) return;
+  tap.down = input.grab = false;
+  input.jumpBuffer = 0;
+});
 els.view.addEventListener('contextmenu', (event) => event.preventDefault());
 
 els.pause.addEventListener('click', pause);
@@ -942,13 +1006,7 @@ document.addEventListener('visibilitychange', () => {
   updateMusic();
 });
 
-window.addEventListener('blur', () => {
-  input.keys.clear();
-  input.left = false;
-  input.right = false;
-  input.grab = false;
-  tap.down = false;
-});
+window.addEventListener('blur', resetControls);
 
 /* ---------- Steering ---------- */
 
@@ -1232,11 +1290,15 @@ els.sound.addEventListener('click', () => {
 function resize() {
   const box = els.holder.getBoundingClientRect();
   if (box.width > 0 && box.height > 0) {
-    view.resize(box.width, box.height);
+    const changed = view.resize(box.width, box.height);
+    frameShop();
+    if (changed && mode === 'paused' && hill) view.render();
   }
 }
 
-new ResizeObserver(resize).observe(els.holder);
+const sizeObserver = new ResizeObserver(resize);
+sizeObserver.observe(els.holder);
+sizeObserver.observe(els.shop);
 
 els.favorite.innerHTML = STAR_SVG;
 setupFavoriteButton(els.favorite, GAME_ID, t('game.skate.title'));

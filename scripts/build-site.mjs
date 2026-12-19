@@ -1,9 +1,10 @@
 // Build a standalone static site. Public entry URLs stay stable; generated
 // chunks and their dependencies replace the source modules in offline.json.
-import { cp, mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
 import { dirname, extname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productionThree } from './production-three.mjs';
+import { manifestSizes } from './offline-manifest.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const urlPath = (path) => path.split(sep).join('/');
@@ -170,6 +171,12 @@ export async function buildSite(source, destination, manifest, compiler) {
       await cp(path, target);
     }
   }
+  const paths = new Set([...packed.shell, ...Object.values(packed.games).flat(), ...packed.notes]
+    .map(file => file.endsWith('/') ? file + 'index.html' : file));
+  const bytes = new Map(await Promise.all([...paths].map(async file => [
+    file, (await stat(resolve(destination, file))).size,
+  ])));
+  Object.assign(packed, manifestSizes(packed, (file) => bytes.get(file)));
   await writeFile(resolve(destination, 'offline.json'), JSON.stringify(packed));
   return packed;
 }

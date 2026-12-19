@@ -1,6 +1,6 @@
 import './strings.js';
 import { arcade, clamp } from '../../play/studio.js';
-import { lightsFor, starts, slide } from './flight.js';
+import { flightMotion, lightsFor, starts, slide } from './flight.js';
 import { flightView } from './night.js';
 import { catchDuration, lanternPose } from './lantern.js';
 
@@ -11,6 +11,8 @@ game.control('left', 'left', '←', game.text('left'), ['ArrowLeft', 'KeyA']);
 game.control('left', 'right', '→', game.text('right'), ['ArrowRight', 'KeyD']);
 game.control('right', 'back', '↓', game.text('back'), ['ArrowDown', 'KeyS']);
 game.control('right', 'forward', '↑', game.text('fly'), ['ArrowUp', 'KeyW', 'Space']);
+const glideButton = game.control('middle', 'glide', game.text('glide'), game.text('glideHelp'), ['ShiftLeft', 'ShiftRight']);
+glideButton.title = game.text('glideHelp');
 const map = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
 map.setAttribute('viewBox', '-55 -55 110 110');
 map.setAttribute('aria-hidden', 'true');
@@ -56,6 +58,7 @@ function setup() {
     y: 4.2,
     yaw: 0,
     bank: 0,
+    glide: 0,
     time: 0,
     target: lights[0],
     level: chapter,
@@ -101,10 +104,16 @@ function step(dt) {
   const turn = Number(game.held('right')) - Number(game.held('left')) + (stick?.turn || 0);
   let forward = Number(game.held('forward')) - Number(game.held('back'));
   if (stick) forward = 1;
-  s.yaw += clamp(turn, -1, 1) * 1.8 * dt;
-  speed += (forward * (9 + difficulty * 1.6) - speed) * Math.min(1, dt * 4);
-  s.bank += (clamp(-turn, -1, 1) * 0.52 - s.bank) * Math.min(1, dt * 5);
-  const drift = difficulty * 0.24 * Math.sin(s.time * 0.75) * Math.min(1, Math.abs(speed) / 4);
+  const motion = flightMotion(
+    { speed, bank: s.bank, glide: s.glide },
+    { forward, turn: clamp(turn, -1, 1), gliding: game.held('glide'), difficulty },
+    dt,
+  );
+  speed = motion.speed;
+  s.bank = motion.bank;
+  s.glide = motion.glide;
+  s.yaw += motion.yawDelta;
+  const drift = difficulty * 0.24 * Math.sin(s.time * 0.75) * Math.min(1, Math.abs(speed) / 4) * (1 - 0.75 * s.glide);
   slide(s, (Math.sin(s.yaw) * speed + drift) * dt, -Math.cos(s.yaw) * speed * dt);
   const altitude = clamp(s.target.y + (stick?.lift || 0) * 2.1, 2.1, 7.6);
   s.y += (altitude - s.y) * Math.min(1, dt * 1.35);
@@ -144,6 +153,7 @@ function endStick(e) {
   if (stick?.id === e.pointerId) stick = null;
 }
 game.canvas.addEventListener('pointerup', endStick);
+game.canvas.addEventListener('pointercancel', endStick);
 game.canvas.addEventListener('lostpointercapture', endStick);
 game.run({
   begin(d) {

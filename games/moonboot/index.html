@@ -10,6 +10,10 @@
   <link rel="icon" href="../../icons/icon.svg">
   <link rel="stylesheet" href="../../shared/base.css">
   <link rel="stylesheet" href="../../play/studio.css">
+  <style>
+    [data-game="moonboot"] [data-key="sweep"] { max-width: min(calc(50vw - 60px), 180px); background: #d3faf5; color: #112e3c; }
+    [data-game="moonboot"] [data-key="sweep"][aria-disabled="true"] { background: #dde4e3; color: #394b55; }
+  </style>
   <link rel="modulepreload" href="game.js">
   <link rel="stylesheet" href="../../shared/game-loader.css">
   <script type="module">import(document.querySelector('[data-game-entry]').dataset.gameEntry).catch(() => {});</script>

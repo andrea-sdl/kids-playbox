@@ -3,7 +3,9 @@ export function lunarReflections(T, scene) {
   const w = 256,
     h = 128,
     data = new Float32Array(w * h * 4);
-  const sun = new T.Vector3(-0.72, 0.47, -0.51).normalize(),
+  // Match the key light on the range: one tight white solar reflection,
+  // with diffuse gray ground bounce rather than a bright painted horizon.
+  const sun = new T.Vector3(-45, 37, -28).normalize(),
     direction = new T.Vector3();
   for (let y = 0; y < h; y++) {
     const latitude = (y / (h - 1) - 0.5) * Math.PI;
@@ -17,12 +19,12 @@ export function lunarReflections(T, scene) {
       const mu = Math.max(0, direction.dot(sun)),
         sky = direction.y > 0;
       const horizon = Math.exp(-Math.abs(direction.y) * 8);
-      const solar = 9 * mu ** 160 + 0.7 * mu ** 8;
-      const ground = 0.34 + 0.14 * Math.sin(phi * 2.7 + 0.3) * Math.cos(latitude);
+      const solar = 12 * mu ** 260 + 0.16 * mu ** 12;
+      const ground = 0.105 + 0.045 * Math.sin(phi * 2.7 + 0.3) * Math.cos(latitude);
       const k = (y * w + x) * 4;
-      data[k] = (sky ? 0.075 : ground) + 0.35 * horizon + solar;
-      data[k + 1] = (sky ? 0.12 : ground * 0.81) + 0.44 * horizon + solar * 0.87;
-      data[k + 2] = (sky ? 0.21 : ground * 0.7) + 0.62 * horizon + solar * 0.7;
+      data[k] = (sky ? 0.02 : ground) + 0.16 * horizon + solar;
+      data[k + 1] = (sky ? 0.027 : ground * 0.91) + 0.19 * horizon + solar * 0.93;
+      data[k + 2] = (sky ? 0.045 : ground * 0.84) + 0.24 * horizon + solar * 0.82;
       data[k + 3] = 1;
     }
   }
@@ -64,8 +66,8 @@ export function plume(T, scene) {
     nozzle.rotation.z = s.pitch;
     nozzle.translateX(-1.22);
     const jet = Math.exp(-s.flightTime * 1.5) * 0.8 + 0.2;
-    flame.scale.x = (2.7 + Math.sin(s.time * 32) * 0.18) * jet;
-    shader.uniforms.clock.value = s.time;
+    flame.scale.x = (2.7 + (s.reducedMotion ? 0 : Math.sin(s.time * 9) * 0.14)) * jet;
+    shader.uniforms.clock.value = s.reducedMotion ? 0 : s.time * 0.35;
     shader.uniforms.strength.value = jet * 0.7 + 0.3;
     light.intensity = 2.2 * jet;
   };

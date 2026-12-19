@@ -114,7 +114,8 @@ export function opticalView(T, canvas, camera, budget) {
     ctx.fillRect(0, 0, width, height);
     if (horizon.complete && horizon.naturalWidth) ctx.drawImage(horizon, 0, 0, width, height * 0.8);
     pod.position.copy(subject);
-    pod.rotation.z = s.pitch;
+    const sweeping = s.mode === 'flight' && s.sweep.strength > 0;
+    pod.rotation.set(!s.reducedMotion && sweeping ? 0.52 * s.sweep.strength : 0, 0, s.pitch, 'ZYX');
     launcher.position.x = 11.6;
     base.position.x = moonX(s.site.gate.x);
     friend.position.set(moonX(s.site.friend.x), moonY(s.site.friend.y), 0);
@@ -148,5 +149,20 @@ export function opticalView(T, canvas, camera, budget) {
     }
     plotRoute(s.samples, '#ffe3a2', [3, 5]);
     plotRoute(s.trail, '#b4e9fa', []);
+    if (sweeping && !s.reducedMotion) {
+      ctx.strokeStyle = '#9de8e5';
+      ctx.lineWidth = 2 * density;
+      ctx.globalAlpha = 0.10 + s.sweep.strength * 0.54;
+      ctx.beginPath();
+      const radius = s.sweep.radius * 0.1;
+      for (let i = 0; i <= 48; i++) {
+        const a = i / 48 * Math.PI * 2;
+        const p = screen(subject.x + Math.cos(a) * radius, subject.y + Math.sin(a) * radius, 0.08);
+        if (p.z < 0 || p.z > 1) continue;
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
   };
 }

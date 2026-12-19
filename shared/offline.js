@@ -19,7 +19,7 @@ async function activeWorker() {
   return registration.active;
 }
 
-async function ask(message) {
+async function ask(message, onProgress) {
   const worker = await activeWorker();
   if (!worker) {
     return null;
@@ -36,6 +36,7 @@ async function ask(message) {
       if (event.data?.saving) {
         clearTimeout(timer);
         timer = setTimeout(() => finish(null), TIMEOUT_MS);
+        if (event.data.progress) onProgress?.(event.data.progress);
         return;
       }
       finish(event.data);
@@ -49,8 +50,8 @@ export function offlineStatus() {
   return ask({ type: 'status' });
 }
 
-export function saveForOffline(ids) {
-  return ask({ type: 'save', ids, progress: true });
+export function saveForOffline(ids, onProgress) {
+  return ask({ type: 'save', ids, progress: true }, onProgress);
 }
 
 // True when downloading extra files is unlikely to cost the family money or

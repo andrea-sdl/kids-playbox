@@ -2338,7 +2338,7 @@ export function buildRider(look, board) {
   const arms = [-1, 1].map((side) => ({ side, shoulder: new THREE.Vector3(), elbow: new THREE.Vector3(), wrist: new THREE.Vector3(), normal: new THREE.Vector3(0, 0, 1), curl: 0.25, grip: null }));
 
   // Smoothed pose values.
-  const now = { hipY: bike ? 0.98 : 0.86, hipX: -0.2, lean: bike ? 0.75 : 0.15, roll: 0, twist: 0, lift: 0, spin: 0, bail: 0, side: 0, crouch: 0, table: 0 };
+  const now = { hipY: bike ? 0.98 : 0.86, hipX: -0.2, lean: bike ? 0.75 : 0.15, roll: 0, twist: 0, lift: 0, spin: 0, bail: 0, side: 0, crouch: 0, table: 0, tweak: 0 };
   const hands = [new THREE.Vector3(0.1, 0.95, -0.5), new THREE.Vector3(0.1, 0.95, 0.5)];
   const handGoal = [new THREE.Vector3(), new THREE.Vector3()];
   const feetNow = [new THREE.Vector3(-BIKE.pedal, 0.39, -FEET.bike), new THREE.Vector3(BIKE.pedal, 0.39, FEET.bike)];
@@ -2528,6 +2528,7 @@ export function buildRider(look, board) {
     approach('roll', state === 'ride' ? pose.steer * 0.24 : 0, 8, dt);
     approach('twist', state === 'ride' ? pose.steer * 0.3 : 0, 8, dt);
     approach('table', grab === 'tabletop' ? 1 : 0, 10, dt);
+    approach('tweak', grab ? pose.tweak || 0 : 0, grab ? 15 : 22, dt);
     approach('bail', pose.bail, 10, dt);
 
     spinQ.setFromAxisAngle(UP, pose.spin);
@@ -2539,9 +2540,12 @@ export function buildRider(look, board) {
     turnBody();
 
     tilt.rotation.x = now.roll;
-    ride.root.rotation.set(now.table * 1.15, 0, 0);
-    ride.root.position.set(0, now.table * 0.22, 0);
-    let bars = -now.twist;
+    // Repeatable in either direction: bring the bike up and across the
+    // body while the arms and feet follow their real transformed anchors.
+    const tuck = Math.abs(now.tweak);
+    ride.root.rotation.set(now.table * 1.12 + now.tweak * (1 - now.table * .60) * .63, now.tweak * .18, now.tweak * .11);
+    ride.root.position.set(0, now.table * .22 + tuck * .12, now.tweak * .15);
+    let bars = -now.twist + now.tweak * .21;
     if (move === 'barspin') {
       bars += Math.PI * 2 * flip.progress;
     }
@@ -2562,7 +2566,7 @@ export function buildRider(look, board) {
     // A dip of the knees also brings the chest down toward the bars.
     const fold = now.lean - life.bob.at * 1.8;
     hips.position.set(now.hipX, now.hipY + life.bob.at + life.breath * life.still * 0.012, life.shift * 0.03 - drift * 0.04);
-    hips.rotation.set(drift * 0.16, 0, -fold * 0.72);
+    hips.rotation.set(drift * 0.16 - now.tweak * .21, -now.tweak * .13, -fold * 0.72);
     waist.rotation.set(-now.roll * 0.3 - drift * 0.22, -now.twist * 0.45 - life.quick * 0.1, -fold * 0.28 + life.breath * 0.03 * (0.3 + life.still));
     // The head is lifted against the bent back, so the eyes look down the
     // trail and not at the front wheel.
@@ -2765,7 +2769,7 @@ export function buildRider(look, board) {
       lean = 0.2;
     }
     if (grab) {
-      hipY = 0.6;
+      hipY = 0.6 - Math.abs(now.tweak) * .043;
       lean = 0.62;
       lift = 0.3;
     }
@@ -2788,6 +2792,7 @@ export function buildRider(look, board) {
     approach('roll', state === 'ride' ? pose.steer * 0.12 : 0, 8, dt);
     approach('twist', pose.steer * 0.25, 6, dt);
     approach('lift', lift, 14, dt);
+    approach('tweak', grab ? pose.tweak || 0 : 0, grab ? 15 : 22, dt);
     approach('side', pose.side ? 1 : 0, 12, dt);
     approach('bail', pose.bail, 10, dt);
 
@@ -2812,7 +2817,7 @@ export function buildRider(look, board) {
     // tipped with the turn.
     boardHolder.position.set(0, now.lift, 0);
     boardSpin.rotation.set(0, 0, 0);
-    boardHolder.rotation.set(0, 0, now.roll);
+    boardHolder.rotation.set(now.tweak * .28, now.tweak * .19, now.roll + now.tweak * .51);
     const move = flip?.move;
     if (lastHalfTurn && lastHalfTurn !== move) {
       // A shove-it or varial lands with the tail forwards.
@@ -2842,15 +2847,18 @@ export function buildRider(look, board) {
       }
     }
     if (grab === 'method') {
-      boardHolder.rotation.x = 0.5;
+      boardHolder.rotation.x += 0.5;
       boardHolder.position.x = -0.15;
     }
     if (grab === 'nose') {
-      boardHolder.rotation.x = -0.35;
+      boardHolder.rotation.x -= 0.35;
     }
     if (grab === 'tail') {
-      boardHolder.rotation.x = 0.35;
+      boardHolder.rotation.x += 0.35;
     }
+
+    boardHolder.position.x += now.tweak * .17;
+    boardHolder.position.y += Math.abs(now.tweak) * .105;
 
     // The body: most of the lean is at the hips, the rest in the back, and
     // the head stays level.
@@ -2864,7 +2872,7 @@ export function buildRider(look, board) {
     const open = (0.4 + tuck * 0.43 + push * 0.56 + counterTwist) * (1 - now.side);
     const hipOffset = -Math.sin(bank) * 0.45;
     hips.position.set(-0.03 - drift * 0.02 + hipOffset, now.hipY + now.lift * 0.4 + life.bob.at + life.breath * life.still * 0.012, 0.03 + life.shift * 0.055 + tuck * 0.065 + push * 0.07);
-    hips.rotation.set(life.shift * 0.04, now.twist * 0.5 + drift * 0.18 - open * 0.3, -now.lean * 0.75 + bank * 0.76);
+    hips.rotation.set(life.shift * 0.04, now.twist * 0.5 + drift * 0.18 - open * 0.3, -now.lean * 0.75 + bank * 0.76 - now.tweak * .31);
     waist.rotation.set(-stance.reach * 0.085, now.twist * 0.5 - drift * 0.3 - open * 0.7 + stance.reach * 0.19, -now.lean * 0.25 + life.breath * 0.03 * (0.3 + life.still));
     head.rotation.set(-touchdown * 0.17, -1.05 + open - life.slow * 0.22 - bank * 0.26 + stance.gaze + life.glance * 0.45, now.lean * 0.7 - bank * 0.43 - life.air * 0.14 - frontLift * 0.18 + life.bob.at * 0.8);
     settleSpine();
@@ -2963,7 +2971,7 @@ export function buildRider(look, board) {
         }
       }
       if (grab) {
-        const boardY = now.lift + deckY + 0.07;
+        const boardY = deckY + .07;
         const front = side > 0;
         const grabs = {
           indy: front ? null : [0.16, boardY, 0.02],
@@ -2974,10 +2982,10 @@ export function buildRider(look, board) {
         };
         const reach = grabs[grab];
         if (reach) {
-          goal.fromArray(reach);
-          arm.close = 0.85;
+          goal.fromArray(reach).applyEuler(boardHolder.rotation).add(boardHolder.position);
+          arm.close = .85;
         } else {
-          goal.set(0.1, 1.35, side * 0.7);
+          goal.set(.10 - now.tweak * .21, 1.35 + Math.abs(now.tweak) * .14, side * (.70 + Math.abs(now.tweak) * .11));
         }
       }
       hands[i].lerp(goal, Math.min(1, dt * 14));

@@ -541,7 +541,7 @@ function moth(ctx, cam, state, width, height, lamps) {
   const size = Math.max(0.5, Math.min(1.05, Math.min(width, height) / 360));
   ctx.scale(size, size);
   ctx.rotate(state.bank * 0.52);
-  const flutter = 0.68 + 0.27 * Math.sin(state.time * 12);
+  const flutter = (0.68 + 0.27 * Math.sin(lightTime(state.time) * 12)) * (1 - (state.glide ?? 0)) + 0.91 * (state.glide ?? 0);
   let warmth = 0;
   for (const [x, z] of lamps)
     warmth = Math.max(warmth, 1 / (1 + 0.075 * ((state.x - x) ** 2 + (state.z - z) ** 2)));

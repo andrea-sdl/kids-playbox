@@ -57,7 +57,6 @@ const FRAGMENT = `
   uniform vec3 sunColor;
   #ifdef PHONE_GLOW
     uniform sampler2D highlights;
-    uniform vec2 glowStep;
     uniform float glowAmount;
   #endif
   varying vec2 vUv;
@@ -196,11 +195,7 @@ const FRAGMENT = `
     #endif
     #ifdef PHONE_GLOW
       if (glowAmount > 0.0) {
-        vec3 halo = texture2D(highlights, vUv).rgb * 0.5;
-        halo += (texture2D(highlights, vUv + glowStep).rgb + texture2D(highlights, vUv - glowStep).rgb
-          + texture2D(highlights, vUv + vec2(glowStep.x, -glowStep.y)).rgb
-          + texture2D(highlights, vUv + vec2(-glowStep.x, glowStep.y)).rgb) * 0.125;
-        color += halo * glowAmount;
+        color += texture2D(highlights, vUv).rgb * glowAmount;
       }
     #endif
     gl_FragColor = vec4(color, 1.0);
@@ -267,7 +262,6 @@ class FinishPass {
       uniforms: {
         tDiffuse: { value: null },
         highlights: { value: null },
-        glowStep: { value: new THREE.Vector2() },
         glowAmount: { value: 0 },
         sceneDepth: { value: null },
         inverseProjection: { value: occlusionCamera?.projectionMatrixInverse },
@@ -299,10 +293,12 @@ class FinishPass {
     this.scene.add(this.mesh);
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     if (phoneGlow) {
-      // Only highlights need blurring. Keep them at 1/8 width and height,
-      // and combine them during the color grade to avoid a full-size blend.
-      this.highlights = new THREE.WebGLRenderTarget(1, 1, { ...targetOptions, depthBuffer: false });
-      this.material.uniforms.highlights.value = this.highlights.texture;
+      // Keep both extraction and the five-tap blur at 1/8 width and height.
+      // The Retina finish samples the already blurred result just once.
+      const options = { ...targetOptions, depthBuffer: false, samples: 0 };
+      this.highlights = new THREE.WebGLRenderTarget(1, 1, options);
+      this.blurredGlow = new THREE.WebGLRenderTarget(1, 1, options);
+      this.material.uniforms.highlights.value = this.blurredGlow.texture;
       this.extract = new THREE.ShaderMaterial({
         uniforms: {
           tDiffuse: { value: null },
@@ -327,6 +323,25 @@ class FinishPass {
           }`,
         depthTest: false, depthWrite: false, toneMapped: false,
       });
+      this.blur = new THREE.ShaderMaterial({
+        uniforms: {
+          source: { value: this.highlights.texture },
+          stepUV: { value: new THREE.Vector2() },
+        },
+        vertexShader: VERTEX,
+        fragmentShader: `
+          uniform sampler2D source;
+          uniform vec2 stepUV;
+          varying vec2 vUv;
+          void main() {
+            vec2 crossStep = vec2(stepUV.x, -stepUV.y);
+            vec3 c = texture2D(source, vUv).rgb * 0.5;
+            c += 0.125 * (texture2D(source, vUv + stepUV).rgb + texture2D(source, vUv - stepUV).rgb
+              + texture2D(source, vUv + crossStep).rgb + texture2D(source, vUv - crossStep).rgb);
+            gl_FragColor = vec4(c, 1.0);
+          }`,
+        depthTest: false, depthWrite: false, toneMapped: false,
+      });
     }
   }
 
@@ -334,8 +349,9 @@ class FinishPass {
     this.material.uniforms.resolution.value.set(width, height);
     if (this.highlights) {
       this.highlights.setSize(Math.max(1, Math.ceil(width / 8)), Math.max(1, Math.ceil(height / 8)));
-      this.material.uniforms.glowStep.value.set(1 / this.highlights.width, 1 / this.highlights.height);
-      this.extract.uniforms.stepUV.value.copy(this.material.uniforms.glowStep.value).multiplyScalar(0.25);
+      this.blurredGlow.setSize(this.highlights.width, this.highlights.height);
+      this.blur.uniforms.stepUV.value.set(1 / this.highlights.width, 1 / this.highlights.height);
+      this.extract.uniforms.stepUV.value.copy(this.blur.uniforms.stepUV.value).multiplyScalar(0.25);
     }
   }
 
@@ -347,6 +363,9 @@ class FinishPass {
       this.mesh.material = this.extract;
       renderer.setRenderTarget(this.highlights);
       renderer.render(this.scene, this.camera);
+      this.mesh.material = this.blur;
+      renderer.setRenderTarget(this.blurredGlow);
+      renderer.render(this.scene, this.camera);
       this.mesh.material = this.material;
     }
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
@@ -356,6 +375,8 @@ class FinishPass {
   dispose() {
     this.material.dispose();
     this.highlights?.dispose();
+    this.blurredGlow?.dispose();
+    this.blur?.dispose();
     this.extract?.dispose();
     this.mesh.geometry.dispose();
   }

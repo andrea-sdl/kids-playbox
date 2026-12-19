@@ -81,9 +81,14 @@ function texture(THREE, file, color = true) {
   return map;
 }
 
-function soilMesh(THREE, endX, seed, palette, map, detail, sample) {
-  const xs = Math.ceil((endX + 250) / 1.3),
-    zs = 109;
+export function terrainResolution(mobile = false) {
+  return mobile ? { spacing: 1.65, rows: 82, rockDetail: 1 } : { spacing: 1.3, rows: 109, rockDetail: 2 };
+}
+
+function soilMesh(THREE, endX, seed, palette, map, detail, sample, resolution) {
+  const { spacing, rows: zs } = resolution;
+  const span = Math.ceil((endX + 250) / 1.3) * 1.3;
+  const xs = Math.ceil(span / spacing);
   const pos = [],
     uv = [],
     rgb = [],
@@ -97,14 +102,21 @@ function soilMesh(THREE, endX, seed, palette, map, detail, sample) {
   }
   for (const [j, z] of rows.entries()) {
     for (let i = 0; i <= xs; i++) {
-      const x = -93 + i * 1.3;
+      const x = -93 + i * span / xs;
       const h = sample(x, z);
       pos.push(x, h, z);
       uv.push(x / 6.3, z / 6.3);
       const n = noise(x * 0.07, z * 0.085, seed);
       const strata = noise(x * 0.24 + h * 0.38, z * 0.21, seed + 11);
-      const albedo = 0.69 + n * 0.34 + strata * 0.15;
-      rgb.push(albedo, albedo * (0.97 + n * 0.04), albedo * (0.91 + n * 0.11));
+      // Broad dark ejecta and pale chip clusters break up the repeating
+      // fine-grain material across entire crater walls, not just near the pod.
+      const ejecta = noise(x * 0.103 + h * 0.19, z * 0.11, seed + 72) ** 2;
+      const lapilli = Math.max(0, noise(x * 0.56, z * 0.47, seed + 8) - 0.53);
+      const albedo = 0.51 + n * 0.36 + strata * 0.23 - ejecta * 0.17 + lapilli * 0.24;
+      // Warm impact dust against cooler exposed regolith. Pigment is baked
+      // into vertex colors so it does not add a per-fragment noise pass.
+      rgb.push(albedo * (0.94 + strata * 0.11), albedo * (0.94 + n * 0.06),
+        albedo * (1.01 - strata * 0.16));
       if (i < xs && j < rows.length - 1) {
         const a = i + j * (xs + 1),
           b = a + 1,
@@ -123,7 +135,7 @@ function soilMesh(THREE, endX, seed, palette, map, detail, sample) {
   const mat = new THREE.MeshStandardMaterial({
     map,
     normalMap: detail,
-    normalScale: new THREE.Vector2(0.64, 0.64),
+    normalScale: new THREE.Vector2(0.79, 0.79),
     roughness: 0.98,
     metalness: 0.015,
     color: palette.soil,
@@ -134,7 +146,7 @@ function soilMesh(THREE, endX, seed, palette, map, detail, sample) {
   return mesh;
 }
 
-function boulderField(THREE, root, endX, seed, palette, map, sample) {
+function boulderField(THREE, root, endX, seed, palette, map, sample, resolution) {
   const pose = new THREE.Object3D();
   const material = new THREE.MeshStandardMaterial({
     color: palette.basalt,
@@ -148,7 +160,7 @@ function boulderField(THREE, root, endX, seed, palette, map, sample) {
   // a single draw call, including the talus along the near crater walls.
   const rockPositions = [];
   for (let type = 0; type < 5; type++) {
-    const geo = new THREE.IcosahedronGeometry(1, 2);
+    const geo = new THREE.IcosahedronGeometry(1, resolution.rockDetail);
     const attr = geo.attributes.position;
     for (let v = 0; v < attr.count; v++) {
       const x = attr.getX(v),
@@ -281,7 +293,8 @@ function heavens(THREE, root, chapter, palette, seed, textures) {
     fragmentShader: `varying vec3 dir;uniform sampler2D stars;
       void main(){vec3 d=normalize(dir);vec2 uv=vec2(atan(d.z,d.x)/6.2831853+.5,asin(d.y)/3.14159265+.5);
       vec3 color=texture2D(stars,vec2(uv.x*2.7,uv.y*4.05)).rgb;
-      gl_FragColor=vec4(color*.23+vec3(.002,.003,.008),1.);
+      float band = exp(-12.0 * abs(dot(d,normalize(vec3(.29,.83,-.47)))));
+      gl_FragColor=vec4(color*(.23+.14*band)+vec3(.002,.003,.009)+band*vec3(.006,.011,.024),1.);
       #include <colorspace_fragment>
       }`,
   });
@@ -536,7 +549,7 @@ function rangeSun(T, palette, endX) {
   const sun = new T.DirectionalLight(palette.sun, 3.8);
   const mid = (endX + 6) / 2;
   sun.target.position.set(mid, 3, -4);
-  sun.position.set(mid - 45, 47, -28);
+  sun.position.set(mid - 45, 40, -32);
   sun.castShadow = true;
   const half = Math.max(34, endX * 0.56 + 5);
   Object.assign(sun.shadow.camera, {
@@ -556,7 +569,7 @@ function rangeSun(T, palette, endX) {
   return sun;
 }
 
-export function createLunarWorld(THREE, scene, chapter, endX) {
+export function createLunarWorld(THREE, scene, chapter, endX, { mobile = false } = {}) {
   const index = Math.max(0, Math.min(2, Math.trunc(chapter)));
   const seed = 4171 + index * 777,
     palette = palettes[index];
@@ -577,14 +590,15 @@ export function createLunarWorld(THREE, scene, chapter, endX) {
     }
     return heightAt(x, z, seed, cratersOnRow);
   };
-  root.add(soilMesh(THREE, endX, seed, palette, map, detail, sample));
-  textures.push(boulderField(THREE, root, endX, seed, palette, breccia, sample));
+  const resolution = terrainResolution(mobile);
+  root.add(soilMesh(THREE, endX, seed, palette, map, detail, sample, resolution));
+  textures.push(boulderField(THREE, root, endX, seed, palette, breccia, sample, resolution));
   craterEscarps(THREE, root, palette, breccia, sample, seed);
   researchStation(THREE, root, index, sample);
   distantHighlands(THREE, root, textures, index);
   const globe = heavens(THREE, root, index, palette, seed, textures);
   const sunlight = rangeSun(THREE, palette, endX);
-  root.add(sunlight.target, sunlight, new THREE.HemisphereLight(palette.sky, '#574d58', 1.06));
+  root.add(sunlight.target, sunlight, new THREE.HemisphereLight(palette.sky, '#675e65', 0.83));
   scene.add(root);
   return {
     sunlight,

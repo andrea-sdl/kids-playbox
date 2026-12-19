@@ -50,3 +50,17 @@ export function slide(state, dx, dz) {
   if (street(state.x + dx, state.z)) state.x += dx;
   if (street(state.x, state.z + dz)) state.z += dz;
 }
+
+// Exponential responses make the same held controls feel consistent across
+// frame rates. Gliding brakes and tightens turns, without auto-acceleration.
+export function flightMotion({ speed, bank, glide }, { forward, turn, gliding, difficulty }, dt) {
+  const damp = (from, to, k) => to + (from - to) * Math.exp(-k * dt);
+  const desired = forward * (9 + difficulty * 1.6) * (gliding ? 0.56 : 1);
+  const ease = damp(glide, Number(gliding), 6);
+  return {
+    speed: damp(speed, desired, gliding ? 5 : 4),
+    bank: damp(bank, -turn * (gliding ? 0.72 : 0.52), 5),
+    glide: ease,
+    yawDelta: turn * (1.8 + ease * 0.55) * dt,
+  };
+}

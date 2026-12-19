@@ -3,9 +3,42 @@ import { getFavorites } from './shared/favorites.js';
 import { getProgress } from './shared/progress.js';
 import { readJSON, writeJSON } from './shared/store.js';
 import { readSeen, registerServiceWorker, setupFavoriteButton, setupLanguage, STAR_SVG, writeSeen } from './shared/chrome.js';
-import { getLanguage, t } from './shared/i18n.js';
+import { addStrings, formatBytes, getLanguage, t } from './shared/i18n.js';
 import { RELEASES, badgesFor, hasUnseenReleases, latestVersion } from './shared/changelog.js';
 import { offlineStatus, onUnmeteredConnection, saveForOffline } from './shared/offline.js';
+
+addStrings({
+  en: {
+    'home.updatePreparing': 'Preparing a Playbox update…',
+    'home.saveActivity': 'Saving {game}',
+    'home.saveFileCount': '{done}/{total} files',
+    'home.saveDataSize': '{done} of {total} file data',
+  },
+  it: {
+    'home.updatePreparing': 'Preparazione dell’aggiornamento di Playbox…',
+    'home.saveActivity': 'Salvataggio: {game}',
+    'home.saveFileCount': '{done}/{total} file',
+    'home.saveDataSize': '{done} di {total} di dati',
+  },
+  es: {
+    'home.updatePreparing': 'Preparando la actualización de Playbox…',
+    'home.saveActivity': 'Guardando: {game}',
+    'home.saveFileCount': '{done}/{total} archivos',
+    'home.saveDataSize': '{done} de {total} de datos',
+  },
+  'pt-BR': {
+    'home.updatePreparing': 'Preparando a atualização do Playbox…',
+    'home.saveActivity': 'Salvando: {game}',
+    'home.saveFileCount': '{done}/{total} arquivos',
+    'home.saveDataSize': '{done} de {total} de dados',
+  },
+  de: {
+    'home.updatePreparing': 'Playbox-Update wird vorbereitet…',
+    'home.saveActivity': '{game} wird gespeichert',
+    'home.saveFileCount': '{done}/{total} Dateien',
+    'home.saveDataSize': '{done} von {total} Dateidaten',
+  },
+});
 
 registerServiceWorker();
 setupLanguage();
@@ -175,10 +208,37 @@ async function refreshOffline() {
   renderOffline();
 }
 
+const offlineWork = document.querySelector('.offline-work');
+const offlineProgress = document.querySelector('.offline-progress');
+const offlineDetail = document.querySelector('.offline-detail');
+let savingAll = false;
+
+function showSaveProgress(progress, updating = false) {
+  const filesKnown = Number.isSafeInteger(progress.filesTotal) && progress.filesTotal > 0;
+  if (filesKnown) {
+    offlineProgress.max = progress.filesTotal;
+    offlineProgress.value = Math.max(0, Math.min(progress.filesDone, progress.filesTotal));
+  }
+  const game = GAMES.find(entry => entry.id === progress.currentGame);
+  const title = game ? t('home.saveActivity', { game: t(`game.${game.id}.title`) }) : t(updating ? 'home.updatePreparing' : 'home.saving');
+  const files = filesKnown ? t('home.saveFileCount', { done: progress.filesDone, total: progress.filesTotal }) : '';
+  const size = Number.isSafeInteger(progress.bytesTotal) && progress.bytesTotal > 0 &&
+    Number.isSafeInteger(progress.bytesDone) ?
+    t('home.saveDataSize', { done: formatBytes(progress.bytesDone), total: formatBytes(progress.bytesTotal) }) : '';
+  offlineDetail.textContent = [title, files, size].filter(Boolean).join(' · ');
+}
+
 async function saveAll() {
+  if (savingAll) return;
+  savingAll = true;
   saveOfflineButton.disabled = true;
   saveOfflineButton.textContent = t('home.saving');
-  const status = await saveForOffline(GAMES.map((game) => game.id));
+  offlineProgress.removeAttribute('value');
+  offlineDetail.textContent = t('home.saving');
+  offlineWork.hidden = false;
+  const status = await saveForOffline(GAMES.map((game) => game.id), showSaveProgress);
+  savingAll = false;
+  offlineWork.hidden = true;
   saveOfflineButton.disabled = false;
   saveOfflineButton.textContent = t('home.saveAll');
   if (!status) {
@@ -191,6 +251,22 @@ async function saveAll() {
     offlineSummary.textContent += ` ${t('home.someFailed')}`;
   }
 }
+
+let updateTimer;
+function endUpdateWork() {
+  clearTimeout(updateTimer);
+  if (!savingAll) offlineWork.hidden = true;
+}
+navigator.serviceWorker?.addEventListener('controllerchange', endUpdateWork);
+navigator.serviceWorker?.addEventListener('message', ({ data }) => {
+  if (savingAll || data?.type !== 'playbox:update-progress') return;
+  if (data.progress?.phase !== 'download') { endUpdateWork(); return; }
+  offlineBar.hidden = false;
+  offlineWork.hidden = false;
+  showSaveProgress(data.progress, true);
+  clearTimeout(updateTimer);
+  updateTimer = setTimeout(endUpdateWork, 90_000);
+});
 
 saveOfflineButton.addEventListener('click', saveAll);
 

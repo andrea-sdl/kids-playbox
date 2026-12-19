@@ -1,91 +1,96 @@
-// Riding sounds made with the Web Audio API (no audio files, works
-// offline): wheels or snow rolling, a pop for jumps, a thud on landing, a
-// scrape on rails, whooshes for tricks and chimes for letters and combos.
-
+// Procedural Foley: quiet surface contact plus short, resonant impacts.
+// One pair of filtered noise beds for wheels/skis and the rail, no downloads.
 import { getAudioContext, getNoiseBuffer } from '../../shared/audio.js';
 
-export function createSounds() {
+export const CONTACT = {
+  pavement: { frequency: 820, sweep: 700, q: .68, gain: .030, grain: .12 },
+  trail: { frequency: 540, sweep: 620, q: .58, gain: .036, grain: .34 },
+  snow: { frequency: 2050, sweep: 1050, q: .56, gain: .021, grain: .13 },
+  sand: { frequency: 900, sweep: 750, q: .60, gain: .029, grain: .38 },
+  rail: { frequency: 1250, sweep: 620, q: 1.8, gain: .041, grain: .26 },
+};
+
+export function contactProfile(kind, scenario, mode) {
+  if (mode === 'grind') return CONTACT.rail;
+  if (kind === 'snow') return CONTACT.snow;
+  if (kind === 'sand') return CONTACT.sand;
+  return scenario === 'japan' ? CONTACT.pavement : CONTACT.trail;
+}
+
+const floor = .00001;
+
+export function createSounds(getContext = getAudioContext) {
   let enabled = true;
   let roll = null;
   let scrape = null;
+  let output = null;
+  let surface = CONTACT.trail;
+  let tickAt = 0;
+  let trickAt = -1;
+  let lastRide = -1;
 
   function ready() {
-    if (!enabled) {
-      return null;
+    if (!enabled) return null;
+    const ctx = getContext();
+    if (!ctx) return null;
+    if (!output) {
+      output = ctx.createGain();
+      output.gain.value = .72;
+      output.connect(ctx.destination);
     }
-    return getAudioContext();
+    return ctx;
   }
 
-  function tone(frequency, at, length, wave = 'triangle', volume = 0.14, slideTo = null) {
-    const ctx = ready();
-    if (!ctx) {
-      return;
-    }
-    const start = ctx.currentTime + at;
-    const osc = ctx.createOscillator();
-    osc.type = wave;
-    osc.frequency.setValueAtTime(frequency, start);
-    if (slideTo) {
-      osc.frequency.exponentialRampToValueAtTime(slideTo, start + length);
-    }
+  function envelope(ctx, node, start, peak, duration, attack) {
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(volume, start + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(start);
-    osc.stop(start + length + 0.05);
+    gain.gain.setValueAtTime(floor, start);
+    gain.gain.exponentialRampToValueAtTime(peak, start + attack);
+    gain.gain.exponentialRampToValueAtTime(floor, start + duration);
+    node.connect(gain).connect(output);
   }
 
-  function hiss(volume, type, from, to, length, at = 0) {
-    const ctx = ready();
-    if (!ctx) {
-      return;
-    }
-    const start = ctx.currentTime + at;
-    const source = ctx.createBufferSource();
-    source.buffer = getNoiseBuffer(ctx);
-    source.loop = true;
-    const filter = ctx.createBiquadFilter();
-    filter.type = type;
-    filter.Q.value = 0.9;
-    filter.frequency.setValueAtTime(from, start);
-    filter.frequency.exponentialRampToValueAtTime(to, start + length);
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(volume, start + Math.min(0.02, length * 0.2));
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
-    source.connect(filter).connect(gain).connect(ctx.destination);
-    source.start(start);
-    source.stop(start + length + 0.05);
+  function resonator(ctx, start, hz, end, gain, duration, wave = 'sine', attack = .003) {
+    const node = ctx.createOscillator();
+    node.type = wave;
+    node.frequency.setValueAtTime(hz, start);
+    node.frequency.exponentialRampToValueAtTime(end, start + duration);
+    envelope(ctx, node, start, gain, duration, attack);
+    node.start(start);
+    node.stop(start + duration + .01);
   }
 
-  // A looping noise through a filter, for rolling and grinding.
-  function loop(type, frequency, q) {
-    const ctx = ready();
-    if (!ctx) {
-      return null;
-    }
-    const source = ctx.createBufferSource();
-    source.buffer = getNoiseBuffer(ctx);
-    source.loop = true;
+  function texture(ctx, start, hz, end, gain, duration, q = .8, attack = .003) {
+    const node = ctx.createBufferSource();
+    node.buffer = getNoiseBuffer(ctx);
     const filter = ctx.createBiquadFilter();
-    filter.type = type;
-    filter.frequency.value = frequency;
+    filter.type = 'bandpass';
     filter.Q.value = q;
+    filter.frequency.setValueAtTime(hz, start);
+    filter.frequency.exponentialRampToValueAtTime(end, start + duration);
+    node.connect(filter);
+    envelope(ctx, filter, start, gain, duration, attack);
+    node.start(start, (start * 13.123 % 1) * .22);
+    node.stop(start + duration + .01);
+  }
+
+  function loop(ctx) {
+    const source = ctx.createBufferSource();
+    source.buffer = getNoiseBuffer(ctx);
+    source.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
     const gain = ctx.createGain();
-    gain.gain.value = 0.0001;
-    source.connect(filter).connect(gain).connect(ctx.destination);
+    gain.gain.value = floor;
+    source.connect(filter).connect(gain).connect(output);
     source.start();
-    return { ctx, source, filter, gain };
+    return { ctx, source, filter, gain, profile: null };
   }
 
   function stopLoop(sound) {
-    if (!sound) {
-      return;
-    }
-    sound.gain.gain.setTargetAtTime(0.0001, sound.ctx.currentTime, 0.05);
-    sound.source.stop(sound.ctx.currentTime + 0.3);
+    if (!sound) return;
+    const now = sound.ctx.currentTime;
+    sound.gain.gain.setTargetAtTime(floor, now, .025);
+    sound.source.stop(now + .16);
   }
 
   function stopAll() {
@@ -93,6 +98,29 @@ export function createSounds() {
     stopLoop(scrape);
     roll = null;
     scrape = null;
+    lastRide = -1;
+    tickAt = 0;
+    trickAt = -1;
+  }
+
+  function mix(bed, profile, speed, active, now) {
+    if (bed.profile !== profile) {
+      bed.filter.Q.setTargetAtTime(profile.q, now, .075);
+      bed.profile = profile;
+    }
+    bed.filter.frequency.setTargetAtTime(profile.frequency + speed * profile.sweep, now, .1);
+    bed.gain.gain.setTargetAtTime(active ? floor + profile.gain * speed ** .85 : floor, now, .045);
+  }
+
+  // Rounded mallet feedback stays distinct from the wood / wheels / snow.
+  function chime(notes, spacing = .078, peak = .038) {
+    const ctx = ready();
+    if (!ctx) return;
+    notes.forEach((hz, i) => {
+      const t = ctx.currentTime + i * spacing;
+      resonator(ctx, t, hz, hz, peak, .25, 'sine', .007);
+      resonator(ctx, t, hz * 2.01, hz * 2, peak * .16, .082, 'sine', .006);
+    });
   }
 
   return {
@@ -100,85 +128,108 @@ export function createSounds() {
       enabled = value;
       if (!value) {
         stopAll();
+        // One-shots already scheduled also go quiet; a fresh bus on unmute
+        // does not revive unfinished chimes or impacts.
+        if (output) {
+          const old = output;
+          old.gain.setTargetAtTime(floor, getContext().currentTime, .012);
+          setTimeout(() => old.disconnect(), 90);
+          output = null;
+        }
       }
     },
     unlock() {
-      getAudioContext();
+      getContext();
     },
     start() {
-      if (!roll) {
-        roll = loop('lowpass', 500, 0.7);
-      }
-      if (!scrape) {
-        scrape = loop('bandpass', 2600, 4);
-      }
+      if (roll) return;
+      const ctx = ready();
+      if (!ctx) return;
+      roll = loop(ctx);
+      scrape = loop(ctx);
     },
     stop: stopAll,
-    // speed 0–1; kind: 'dust' (wheels), 'snow' or 'sand'; mode as in physics.
-    ride(speed, kind, mode) {
-      if (!roll || !scrape) {
-        return;
-      }
+    ride(speed, kind, mode, scenario) {
+      surface = contactProfile(kind, scenario, 'ground');
+      if (!roll || !scrape) return;
       const now = roll.ctx.currentTime;
-      const rolling = mode === 'ground' ? speed : 0;
-      let frequency = 380 + speed * 500;
-      let volume = 0.05;
-      if (kind === 'snow') {
-        frequency = 2200 + speed * 1800;
-        volume = 0.035;
+      if (now - lastRide < .032) return;
+      lastRide = now;
+      mix(roll, surface, speed, mode === 'ground', now);
+      mix(scrape, CONTACT.rail, speed, mode === 'grind', now);
+      // A restrained, irregular scatter above the constant bed: travel
+      // changes interval, not just pitch and loudness.
+      if ((mode === 'ground' || mode === 'grind') && speed > .16 && now >= tickAt) {
+        const profile = mode === 'grind' ? CONTACT.rail : surface;
+        const irregular = .5 + .5 * Math.sin(now * 37.17);
+        const t = now + .006;
+        texture(roll.ctx, t, profile.frequency * 2.2, profile.frequency * 1.4,
+          (.008 + .04 * profile.grain) * speed * (.48 + irregular * .52), .046, .9);
+        tickAt = now + (.24 - speed * .15) * (.8 + irregular * .5);
       }
-      if (kind === 'sand') {
-        frequency = 900 + speed * 900;
-        volume = 0.04;
-      }
-      roll.filter.type = kind === 'dust' ? 'lowpass' : 'bandpass';
-      roll.filter.frequency.setTargetAtTime(frequency, now, 0.1);
-      roll.gain.gain.setTargetAtTime(Math.max(0.0001, rolling * volume), now, 0.06);
-      scrape.gain.gain.setTargetAtTime(mode === 'grind' ? 0.08 : 0.0001, now, 0.03);
     },
     pop() {
-      tone(180, 0, 0.08, 'square', 0.06, 90);
-      hiss(0.18, 'highpass', 3000, 6000, 0.06);
+      const ctx = ready();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      const snow = surface === CONTACT.snow;
+      texture(ctx, t, snow ? 2600 : 1750, snow ? 1210 : 900, snow ? .051 : .076, .075, .86);
+      if (!snow) resonator(ctx, t, 239, 147, .047, .057);
     },
     land(strength) {
-      tone(110, 0, 0.18, 'sine', 0.12 + strength * 0.1, 45);
-      hiss(0.12 + strength * 0.1, 'lowpass', 1200, 200, 0.18);
+      const ctx = ready();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      const snow = surface === CONTACT.snow;
+      const weight = .53 + .47 * strength;
+      resonator(ctx, t, snow ? 97 : 117, 55, .082 * weight, .135);
+      texture(ctx, t, snow ? 2350 : 1460, snow ? 830 : 550, .11 * weight, .13);
+      if (!snow) texture(ctx, t + .025, 2060, 1000, .057 * weight, .061, 1.25);
     },
     trick() {
-      hiss(0.12, 'bandpass', 600, 2400, 0.3);
+      const ctx = ready();
+      if (!ctx || ctx.currentTime - trickAt < .16) return;
+      trickAt = ctx.currentTime;
+      texture(ctx, trickAt, 860, 1430, .035, .21, .5, .033);
     },
     grind() {
-      tone(1400, 0, 0.12, 'square', 0.03, 900);
+      const ctx = ready();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      texture(ctx, t, 2350, 1150, .071, .082, 1.4);
+      resonator(ctx, t, 972, 934, .023, .079);
+      resonator(ctx, t, 1637, 1520, .010, .049);
     },
     bump() {
-      tone(100, 0, 0.15, 'square', 0.06, 50);
+      const ctx = ready();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      resonator(ctx, t, 124, 65, .063, .105);
+      texture(ctx, t, 1000, 376, .052, .093);
     },
     letter(index) {
       const base = 660 * 2 ** (index / 6);
-      tone(base, 0, 0.14, 'square', 0.06);
-      tone(base * 1.5, 0.08, 0.3, 'triangle', 0.12);
+      chime([base, base * 1.5], .062, .037);
     },
     allLetters() {
-      [784, 988, 1175, 1568].forEach((frequency, i) => tone(frequency, i * 0.1, 0.4, 'triangle', 0.12));
+      chime([784, 988, 1175, 1568]);
     },
-    // A happy jingle; bigger combos climb higher.
     combo(level) {
-      const notes = [523, 659, 784, 1047, 1319].slice(0, 2 + level);
-      notes.forEach((frequency, i) => tone(frequency, i * 0.07, 0.25, 'triangle', 0.1));
+      chime([523, 659, 784, 1047, 1319].slice(0, 2 + level));
     },
     bail() {
-      hiss(0.3, 'lowpass', 2000, 150, 0.5);
-      tone(300, 0, 0.45, 'sawtooth', 0.05, 80);
+      const ctx = ready();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      resonator(ctx, t, 126, 48, .097, .18);
+      texture(ctx, t, 1130, 400, .102, .29, .75);
+      texture(ctx, t + .07, 1710, 530, .056, .16, .7, .019);
     },
     count(last) {
-      if (last) {
-        tone(1046, 0, 0.5, 'square', 0.08);
-        return;
-      }
-      tone(523, 0, 0.2, 'square', 0.07);
+      chime(last ? [784, 1175] : [523], .044);
     },
     finish() {
-      [784, 659, 784, 1047].forEach((frequency, i) => tone(frequency, i * 0.12, 0.4, 'triangle', 0.13));
+      chime([784, 659, 784, 1047], .102);
     },
   };
 }

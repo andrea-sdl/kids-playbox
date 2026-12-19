@@ -32,6 +32,8 @@ import { createSounds } from './sound.js';
 import { createMusic } from './music.js';
 import { normalizeTracks, trackPoints } from './tracks.js';
 import { createBuilder } from './editor.js';
+import { createDrift, MINI_BOOST_TIME } from './drift.js';
+import { turnPreview } from './turn-guide.js';
 import { createTilt, tiltAvailable } from '../../shared/tilt.js';
 
 const GAME_ID = 'drive';
@@ -100,6 +102,7 @@ const els = {
   speedo: $('.speedo'),
   steerLeft: $('.steer-left'),
   steerRight: $('.steer-right'),
+  drift: $('.drift-pad'),
   pause: $('.pause-button'),
   pausePanel: $('.pause-panel'),
   resume: $('.resume-button'),
@@ -151,7 +154,9 @@ const state = {
   index: 0, lap: 0, time: 0, collected: 0, boost: 0,
   usingNitro: false, streak: 0, lastPickup: -10, wallTouch: false, wrongWay: 0, shake: 0, rush: 0,
 };
-const input = { left: false, right: false, keys: new Set() };
+const input = { left: new Set(), right: new Set(), drift: new Set(), keys: new Set() };
+const drift = createDrift();
+let drifting = { slip: 0, charge: 0, active: false, boost: false };
 // Boost pads on the road: [{ index, side, armed }].
 let boosts = [];
 let toastTimer = null;
@@ -183,6 +188,7 @@ function placeCarAtStart() {
   state.index = track.samples.length - 6;
   state.speed = 0;
   state.steer = 0;
+  resetDrift();
   syncCar(0);
 }
 
@@ -231,16 +237,20 @@ function drive(dt) {
   if (tiltOn()) {
     steerInput = tilt.steer();
   }
-  if (input.left || input.keys.has('left')) {
-    steerInput = -1;
-  }
-  if (input.right || input.keys.has('right')) {
-    steerInput = 1;
-  }
-  state.steer += (steerInput - state.steer) * Math.min(1, dt * 7);
+  const left = input.left.size > 0 || input.keys.has('ArrowLeft') || input.keys.has('KeyA');
+  const right = input.right.size > 0 || input.keys.has('ArrowRight') || input.keys.has('KeyD');
+  if (left || right) steerInput = Number(right) - Number(left);
+  // Exponential response is consistent when rendering moves between tiers.
+  state.steer += (steerInput - state.steer) * (1 - Math.exp(-dt * (steerInput ? 8.5 : 10)));
+  const headingSample = samples[state.index];
+  const alignment = Math.sin(state.heading) * headingSample.dx + Math.cos(state.heading) * headingSample.dz;
+  drifting = drift.step(dt, {
+    held: mode === 'driving' && state.boost <= 0.03 && (input.drift.size > 0 || input.keys.has('Space')),
+    steer: steerInput, speed: state.speed, aligned: mode === 'driving' && alignment > 0.64, wall: state.wallTouch,
+  });
   const grip = Math.min(1, state.speed / 6);
   const turnRate = (1.9 - 0.55 * Math.min(1, state.speed / TOP_SPEED)) * grip;
-  state.heading -= state.steer * turnRate * dt;
+  state.heading -= state.steer * turnRate * (drifting.active ? 1.24 : 1) * dt;
 
   // Speed: the car always accelerates (like Asphalt); boost pads add nitro.
   state.boost = Math.max(0, state.boost - dt);
@@ -252,6 +262,10 @@ function drive(dt) {
     target = NITRO_SPEED;
     accel = NITRO_ACCELERATION;
   }
+  if (drifting.active) {
+    target = Math.min(target, TOP_SPEED * 0.7);
+    accel *= 0.68;
+  }
   if (mode === 'finished') {
     target = 0;
     accel = FINISH_SLOWDOWN;
@@ -262,9 +276,9 @@ function drive(dt) {
     state.speed = Math.max(target, state.speed - 18 * dt);
   }
 
-  const direction = forward();
-  state.x += direction.x * state.speed * dt;
-  state.z += direction.z * state.speed * dt;
+  const velocityHeading = state.heading + drifting.slip;
+  state.x += Math.sin(velocityHeading) * state.speed * dt;
+  state.z += Math.cos(velocityHeading) * state.speed * dt;
 
   // Where is the car on the road now?
   const previous = state.index;
@@ -289,6 +303,7 @@ function drive(dt) {
       sounds.bump();
     }
     state.wallTouch = true;
+    resetDrift();
     // Sparks where the car's side meets the barrier.
     if (state.speed > 8) {
       const edge = Math.sign(side) * (WALL + CAR_HALF_WIDTH);
@@ -298,6 +313,12 @@ function drive(dt) {
     state.speed = Math.min(state.speed, SCRAPE_SPEED + Math.cos(angleBetween(hereHeading, state.heading)) ** 2 * 3);
   } else {
     state.wallTouch = false;
+  }
+
+  if (drifting.boost && !state.wallTouch && state.boost === 0) {
+    state.boost = MINI_BOOST_TIME;
+    sounds.nitro();
+    toast(t('drive.cleanDrift'), 1200);
   }
 
   // Driving backwards?
@@ -322,8 +343,8 @@ function collectPoints() {
     if (!position) {
       return;
     }
-    const distance = Math.hypot(position.x - state.x, position.z - state.z);
-    if (distance > PICKUP_RADIUS || Math.abs(position.y - 1.5 - state.y) > 3) {
+    const distanceSquared = (position.x - state.x) ** 2 + (position.z - state.z) ** 2;
+    if (distanceSquared > PICKUP_RADIUS ** 2 || Math.abs(position.y - 1.5 - state.y) > 3) {
       return;
     }
     point.collected = true;
@@ -374,6 +395,9 @@ function hitBoosts() {
 
 const cameraTarget = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let cameraBend = 0;
+let showroomOffset = null;
 
 // 0 on wide screens, up to 1 on a tall phone: the camera pulls back and
 // widens its view there, or the car would fill the screen.
@@ -395,7 +419,7 @@ function syncCar(dt) {
 
 // Smoke, dust, sand or snow from the rear tires, more when sliding.
 function kickUp(dt) {
-  const slide = Math.min(1, Math.abs(state.steer) * (state.speed / TOP_SPEED) * 1.4 + (state.wallTouch ? 0.6 : 0));
+  const slide = Math.min(1, Math.abs(drifting.slip) * 2.8 + Math.abs(state.steer) * (state.speed / TOP_SPEED) * 1.4 + (state.wallTouch ? 0.6 : 0));
   view.effects.wheels(dt, {
     ...car.emitters(state.heading),
     speed: state.speed,
@@ -406,53 +430,63 @@ function kickUp(dt) {
 }
 
 function chaseCamera(dt, snap = false) {
-  const direction = forward();
-  const speedShare = state.speed / TOP_SPEED;
+  const cameraHeading = state.heading + (reducedMotion.matches ? 0 : drifting.slip * 0.55);
+  const x = Math.sin(cameraHeading);
+  const z = Math.cos(cameraHeading);
+  const speedShare = Math.min(1.25, state.speed / TOP_SPEED);
   const tall = portrait();
-  const distance = 6.4 + speedShare * 1.1 + tall * 0.45;
-  cameraTarget.set(state.x - direction.x * distance, state.y + 2.5 + speedShare * 0.3 + tall * 0.22, state.z - direction.z * distance);
-  let follow = 1 - Math.exp(-dt * 7);
-  if (snap) {
-    follow = 1;
-  }
-  view.camera.position.lerp(cameraTarget, follow);
+  const calm = reducedMotion.matches;
+  const distance = 6.7 + speedShare * 1.15 + tall * 0.75;
+  cameraTarget.set(state.x - x * distance, state.y + 2.85 + speedShare * 0.37 + tall * 0.45, state.z - z * distance);
+  view.camera.position.lerp(cameraTarget, snap ? 1 : 1 - Math.exp(-dt * 8));
   if (state.shake > 0) {
     state.shake = Math.max(0, state.shake - dt);
-    view.camera.position.x += (Math.random() - 0.5) * state.shake;
-    view.camera.position.y += (Math.random() - 0.5) * state.shake;
+    if (!calm) {
+      // A damped motion is more legible than a new random offset per frame.
+      view.camera.position.x += Math.sin(state.shake * 79) * state.shake * 0.25;
+      view.camera.position.y += Math.sin(state.shake * 110) * state.shake * 0.15;
+    }
   }
-  lookTarget.set(state.x + direction.x * 5, state.y + 1.25, state.z + direction.z * 5);
+  const bend = calm ? 0 : turnPreview(track.samples, state.index, state.heading, speedShare);
+  cameraBend = snap ? bend : cameraBend + (bend - cameraBend) * (1 - Math.exp(-dt * 4));
+  const lead = 5.3 + speedShare * 2.4;
+  lookTarget.set(state.x + x * lead + z * cameraBend * 1.5, state.y + 1.2, state.z + z * lead - x * cameraBend * 1.5);
   view.camera.lookAt(lookTarget);
-  let fov = 60 + speedShare * 10 + tall * 8;
-  if (state.usingNitro) {
-    fov += 7;
+  const fov = 58 + tall * 9 + (calm ? 0 : speedShare * 8 + (state.usingNitro ? 5 : 0));
+  const nextFov = snap ? fov : view.camera.fov + (fov - view.camera.fov) * (1 - Math.exp(-dt * 4));
+  if (Math.abs(view.camera.fov - nextFov) > 0.003) {
+    view.camera.fov = nextFov;
+    view.camera.updateProjectionMatrix();
   }
-  view.camera.fov += (fov - view.camera.fov) * Math.min(1, dt * 4);
-  view.camera.updateProjectionMatrix();
 }
 
-// In the garage the camera swings slowly in front of the car (where the
-// road is open), and the picture shifts so the car sits beside the panel
-// on wide screens, or above it on phones.
+function measureShowroom() {
+  const holder = els.holder.getBoundingClientRect();
+  const panel = els.garage.getBoundingClientRect();
+  if (holder.width <= 0 || holder.height <= 0) return;
+  const bottomPanel = panel.top > holder.top + 40;
+  showroomOffset = [holder.width, holder.height,
+    bottomPanel ? 0 : -(panel.right - holder.left) / 2,
+    bottomPanel ? (holder.bottom - panel.top) / 2 : 0];
+}
+
 function showroomCamera(time) {
   const tall = portrait();
-  const angle = state.heading + Math.sin(time * 0.4) * 0.9 + 0.5;
+  const angle = state.heading + (reducedMotion.matches ? 0.32 : Math.sin(time * 0.4) * 0.9 + 0.5);
   const radius = 7 + tall * 3;
   view.camera.position.set(state.x + Math.sin(angle) * radius, state.y + 2 + tall, state.z + Math.cos(angle) * radius);
   lookTarget.set(state.x, state.y + 0.7, state.z);
   view.camera.lookAt(lookTarget);
-  view.camera.fov = 48 + tall * 14;
-  const holder = els.holder.getBoundingClientRect();
-  const panel = els.garage.getBoundingClientRect();
-  let shiftX = 0;
-  let shiftY = 0;
-  if (panel.top > holder.top + 40) {
-    shiftY = (holder.bottom - panel.top) / 2;
-  } else {
-    shiftX = -(panel.right - holder.left) / 2;
+  const fov = 48 + tall * 14;
+  if (showroomOffset) {
+    const [width, height, x, y] = showroomOffset;
+    view.camera.fov = fov;
+    view.camera.setViewOffset(width, height, x, y, width, height);
+    showroomOffset = null;
+  } else if (view.camera.fov !== fov) {
+    view.camera.fov = fov;
+    view.camera.updateProjectionMatrix();
   }
-  view.camera.setViewOffset(holder.width, holder.height, shiftX, shiftY, holder.width, holder.height);
-  view.camera.updateProjectionMatrix();
 }
 
 /* ---------- HUD ---------- */
@@ -521,9 +555,16 @@ function show(key, element, text) {
   }
 }
 
+let hudElapsed = 0;
+function showStyle(key, element, property, value) {
+  if (shown[key] === value) return;
+  shown[key] = value;
+  element.style.setProperty(property, value);
+}
+
 function renderHud() {
   show('points', els.points, `${state.collected}/${points.length}`);
-  els.pointsBar.style.setProperty('--done', (state.collected / Math.max(1, points.length)).toFixed(3));
+  showStyle('progress', els.pointsBar, '--done', (state.collected / Math.max(1, points.length)).toFixed(3));
   show('time', els.time, formatTime(state.time));
   // The car starts just behind the line; lap 1 begins when it crosses.
   show('lap', els.lap, t('drive.lap', { lap: Math.max(1, state.lap) }));
@@ -531,15 +572,24 @@ function renderHud() {
   const speed = state.speed * SPEEDO_SCALE;
   const share = Math.min(1, speed / GAUGE_MAX);
   show('speed', els.speed, String(Math.round(speed)));
-  els.gaugeFill.style.strokeDashoffset = (100 - share * 100).toFixed(1);
-  els.needle.setAttribute('transform', `rotate(${(share * GAUGE_SWEEP).toFixed(1)} 100 100)`);
+  showStyle('gaugeFill', els.gaugeFill, 'stroke-dashoffset', (100 - share * 100).toFixed(1));
+  const needle = (share * GAUGE_SWEEP).toFixed(1);
+  if (shown.needle !== needle) els.needle.setAttribute('transform', `rotate(${(share * GAUGE_SWEEP).toFixed(1)} 100 100)`);
+  shown.needle = needle;
   let gear = Math.min(GEARS - 1, 1 + Math.floor((state.speed / TOP_SPEED) * (GEARS - 1)));
   if (state.usingNitro) {
     gear = GEARS;
   }
   show('gear', els.gear, String(gear));
-  els.boostBar.style.transform = `scaleX(${(state.boost / BOOST_SECONDS).toFixed(3)})`;
+  showStyle('boost', els.boostBar, 'transform', `scaleX(${(state.boost / BOOST_SECONDS).toFixed(3)})`);
   els.speedo.classList.toggle('is-boosting', state.usingNitro);
+  const slide = mode === 'driving' && drifting.active;
+  els.drift.classList.toggle('is-sliding', slide);
+  showStyle('charge', els.drift, '--drift-charge', drifting.charge.toFixed(2));
+  if (shown.sliding !== slide) {
+    shown.sliding = slide;
+    els.drift.setAttribute('aria-pressed', String(slide));
+  }
 
   // Points picked up quickly one after another make a streak; the bar
   // shows how long is left to keep it going.
@@ -616,11 +666,17 @@ function updateMinimap() {
 function setMode(next) {
   mode = next;
   view.resetFrameSamples();
+  if (next !== 'driving') {
+    clearDriveInput();
+    resetDrift();
+  }
+  hudElapsed = 0;
   if (next !== 'garage') {
     view.camera.clearViewOffset();
   }
   document.body.classList.toggle('is-garage', next === 'garage');
   els.garage.hidden = next !== 'garage';
+  if (next === 'garage') measureShowroom();
   els.builder.hidden = next !== 'builder';
   els.hud.hidden = next === 'garage' || next === 'builder';
   els.pause.hidden = next !== 'driving' && next !== 'countdown';
@@ -828,11 +884,16 @@ function step(dt) {
       syncCar(dt);
       kickUp(dt);
       chaseCamera(dt);
-      sounds.engine(Math.min(1.3, state.speed / TOP_SPEED), state.usingNitro);
+      sounds.engine(Math.min(1.3, state.speed / TOP_SPEED), state.usingNitro, drifting.slip);
       // Nitro streaks the edges of the picture; it eases in and out.
       state.rush += ((state.usingNitro ? 1 : 0) - state.rush) * Math.min(1, dt * 5);
-      view.setRush(state.rush);
-      renderHud();
+      view.setRush(reducedMotion.matches ? 0 : state.rush);
+      hudElapsed += dt;
+      if (hudElapsed >= 1 / 30 || shown.boosting !== state.usingNitro) {
+        hudElapsed %= 1 / 30;
+        shown.boosting = state.usingNitro;
+        renderHud();
+      }
       if (frame % 4 === 0) {
         updateMinimap();
       }
@@ -853,10 +914,24 @@ function step(dt) {
 
 /* ---------- Controls ---------- */
 
-const KEYS = {
-  ArrowLeft: 'left', KeyA: 'left',
-  ArrowRight: 'right', KeyD: 'right',
-};
+const KEYS = new Set(['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD', 'Space']);
+
+function resetDrift() {
+  drift.reset();
+  drifting = { slip: 0, active: false, charge: 0, boost: false };
+}
+
+function clearDriveInput() {
+  input.keys.clear();
+  input.left.clear();
+  input.right.clear();
+  input.drift.clear();
+  els.drift.classList.remove('is-held', 'is-sliding');
+  els.drift.setAttribute('aria-pressed', 'false');
+  shown.sliding = false;
+  els.steerLeft.classList.remove('is-held');
+  els.steerRight.classList.remove('is-held');
+}
 
 document.addEventListener('keydown', (event) => {
   if (event.target.closest('input, select, textarea')) {
@@ -866,42 +941,46 @@ document.addEventListener('keydown', (event) => {
     pause();
     return;
   }
-  const action = KEYS[event.code];
-  if (!action || mode === 'garage') {
+  if (event.code === 'Space' && event.target.closest('button:not(.drift-pad), a, summary')) return;
+  if (!KEYS.has(event.code) || (mode !== 'driving' && mode !== 'countdown')) {
     return;
   }
   event.preventDefault();
-  input.keys.add(action);
+  input.keys.add(event.code);
 });
 
 document.addEventListener('keyup', (event) => {
-  const action = KEYS[event.code];
-  if (action) {
-    input.keys.delete(action);
-  }
+  input.keys.delete(event.code);
 });
 
 // Touch pads: held while the finger stays down.
 function holdPad(button, name) {
-  const release = () => {
-    input[name] = false;
-    button.classList.remove('is-held');
+  const release = (event) => {
+    input[name].delete(event.pointerId);
+    button.classList.toggle('is-held', input[name].size > 0);
   };
   button.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || (mode !== 'driving' && mode !== 'countdown')) return;
     event.preventDefault();
     sounds.unlock();
     button.setPointerCapture(event.pointerId);
-    input[name] = true;
+    input[name].add(event.pointerId);
     button.classList.add('is-held');
   });
   button.addEventListener('pointerup', release);
-  button.addEventListener('pointercancel', release);
-  button.addEventListener('lostpointercapture', release);
+  const cancel = (event) => {
+    // Browser gestures or focus changes aren't a clean drift release.
+    if (name === 'drift' && input[name].has(event.pointerId)) resetDrift();
+    release(event);
+  };
+  button.addEventListener('pointercancel', cancel);
+  button.addEventListener('lostpointercapture', cancel);
   button.addEventListener('contextmenu', (event) => event.preventDefault());
 }
 
 holdPad(els.steerLeft, 'left');
 holdPad(els.steerRight, 'right');
+holdPad(els.drift, 'drift');
 
 els.pause.addEventListener('click', pause);
 els.resume.addEventListener('click', resume);
@@ -909,6 +988,11 @@ els.restart.addEventListener('click', startRun);
 els.again.addEventListener('click', startRun);
 els.changeButtons.forEach((button) => button.addEventListener('click', toGarage));
 els.go.addEventListener('click', startRun);
+
+window.addEventListener('blur', () => {
+  clearDriveInput();
+  resetDrift();
+});
 
 document.addEventListener('visibilitychange', () => {
   view.resetFrameSamples();
@@ -1309,10 +1393,14 @@ function resize() {
   const box = els.holder.getBoundingClientRect();
   if (box.width > 0 && box.height > 0) {
     view.resize(box.width, box.height);
+    if (mode === 'garage') measureShowroom();
   }
 }
 
 new ResizeObserver(resize).observe(els.holder);
+new ResizeObserver(() => {
+  if (mode === 'garage') measureShowroom();
+}).observe(els.garage);
 
 els.favorite.innerHTML = STAR_SVG;
 setupFavoriteButton(els.favorite, GAME_ID, t('game.drive.title'));

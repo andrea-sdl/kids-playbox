@@ -7,11 +7,11 @@ import { japaneseHouse } from './japan-houses.js';
 import { pagoda } from './pagoda.js';
 
 export const japanLook = {
-  top: '#176ed5', horizon: '#b0ddfc', bottom: '#bce7e7', fog: '#a8d7ec', fogDensity: 0.00052,
-  sunElevation: 38, sunAzimuth: 46, sunColor: '#fff3da', sunSize: 0.027, disc: 9, sunPower: 3.05,
-  hemiSky: '#d8edff', hemiGround: '#a38870', hemiPower: 0.96, clouds: 0.3, exposure: 1.0,
+  top: '#2667a3', horizon: '#d1e6e9', bottom: '#9fc8d8', fog: '#b4d2d7', fogDensity: 0.00068,
+  sunElevation: 32, sunAzimuth: 44, sunColor: '#fff0d8', sunSize: 0.027, disc: 9, sunPower: 3.05,
+  hemiSky: '#d2e8fc', hemiGround: '#958375', hemiPower: 0.92, clouds: 0.37, exposure: 1.0,
   bloom: 0.095, threshold: 1.12, radius: 0.46, rays: 0.09, rayFloor: 2.4, flare: 0.20,
-  vignette: 0.16, grain: 0.006, aberration: 0.0004, saturation: 1.11, contrast: 1.05,
+  vignette: 0.12, grain: 0.003, aberration: 0, saturation: 1.06, contrast: 1.08,
   tint: '#fffaf8', shadowTint: '#040912',
 };
 

@@ -168,17 +168,34 @@ function lamplit(material) {
         vec3 delta = vec3(corner.x,3.69,corner.y)-streetWorld;
         float r2 = dot(delta,delta);
         if (r2 >= 82.) return 0.;
-        float diffuse = .18 + .82 * max(dot(facing, normalize(delta)),0.);
+        vec3 toLamp = normalize(delta);
+        float diffuse = .12 + .88 * max(dot(facing, toLamp),0.);
+        // Fixtures throw their strongest beam down towards the paving.
+        // Leave spill on the walls, rather than painting a flat orange disc.
+        float cone = mix(.36, 1., smoothstep(-.18, .66, toLamp.y));
         float range = clamp(1. - r2/82., 0., 1.);
-        return 7. * diffuse * range * range / (1. + r2 * .53);
+        return 9.5 * diffuse * cone * range * range / (1. + r2 * .53);
       }
     ` +
       shader.fragmentShader.replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        // Reuse the already mip-filtered façade art. Scumbled plaster and
+        // pits in the stone disrupt sheen without a second texture lookup.
+        float stoneValue = dot(diffuseColor.rgb,vec3(.21,.72,.07));
+        float textureRelief = smoothstep(.035,.38,stoneValue);
+        float groundDamp = 1. - smoothstep(.14,1.9,streetWorld.y);
+        roughnessFactor *= mix(1.,mix(.69,.90,textureRelief),groundDamp);`,
+      ).replace(
         '#include <opaque_fragment>',
         `
       vec3 facing = inverseTransformDirection(normal,viewMatrix);
       float lamplight = lampFalloff(vec2(3.97,5.),facing) + lampFalloff(vec2(-4.02,-8.3),facing);
-      outgoingLight += diffuseColor.rgb * vec3(1.,.52,.21) * lamplight;
+      // Lower masonry holds rain even outside the pools on the street.
+      float damp = (1. - smoothstep(.1,2.1,streetWorld.y)) * (1. - abs(facing.y));
+      outgoingLight *= mix(vec3(1.), vec3(.73,.81,.9), damp * .54);
+      outgoingLight += diffuseColor.rgb * mix(vec3(1.,.43,.17),vec3(1.,.67,.31),
+                       smoothstep(.08,.9,lamplight)) * lamplight;
       #include <opaque_fragment>`,
       );
   };
@@ -620,8 +637,8 @@ function road(THREE, scene, mirror) {
     map: stone,
     normalMap: relief,
     normalScale: new THREE.Vector2(0.49, 0.49),
-    color: 0x929eae,
-    roughness: 0.76,
+    color: 0xa2aec0,
+    roughness: 0.79,
     metalness: 0,
   });
   lamplit(material);
@@ -795,8 +812,8 @@ export function createCity(THREE, scene) {
   canal(THREE, scene, mirror);
   const fogClock = vapour(THREE, scene);
   return {
-    reflect(renderer, camera, time, level) {
-      mirror.capture(renderer, scene, camera, time, level);
+    reflect(renderer, camera, time, level, mobile) {
+      mirror.capture(renderer, scene, camera, time, level, mobile);
     },
     update(time, player) {
       fogClock.value = time;
@@ -924,14 +941,15 @@ export function createMoth(THREE) {
   });
   return {
     group,
-    update(time, bank = 0) {
+    update(time, bank = 0, glide = 0) {
       const beat = time * (TAU * 4.4);
-      const flap = 0.16 + 0.55 * Math.sin(beat) + 0.14 * Math.sin(beat * 2 + 0.45);
+      const flap = THREE.MathUtils.lerp(0.16 + 0.55 * Math.sin(beat) + 0.14 * Math.sin(beat * 2 + 0.45),
+                                      .09 + .055 * Math.sin(beat * .56), glide);
       wings[0].rotation.z = -flap;
       wings[1].rotation.z = flap;
       body.rotation.z = bank;
-      body.rotation.x = 0.27 + 0.055 * Math.sin(beat - 0.5);
-      body.position.y = 0.018 * Math.sin(beat);
+      body.rotation.x = 0.27 + 0.055 * Math.sin(beat - 0.5) * (1 - glide) - glide * .12;
+      body.position.y = 0.018 * Math.sin(beat) * (1 - glide);
     },
   };
 }

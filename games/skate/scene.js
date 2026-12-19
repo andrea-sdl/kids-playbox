@@ -14,12 +14,14 @@ import { loadRock } from '../../assets/scenery/models.js';
 import * as THREE from '../../vendor/three/three.min.js';
 import { DROP, HALF_WIDTH, LAP, buildHill, kickerHeight } from './world.js';
 import {
+  contactShadowTexture,
   groundTexture,
   letterTexture,
   rampTexture,
   random,
   softDotTexture,
   trackTexture,
+  TRACK_FINISH,
   windowsTexture,
 } from './textures.js';
 import { houseShell } from './architecture.js';
@@ -90,26 +92,26 @@ const FRAME_LEVELS = [
 const LOOKS = {
   japan: japanLook,
   meadow: {
-    top: '#1458d2', horizon: '#b9e0ff', bottom: '#8fc4f2', fog: '#bfdcf6', fogDensity: 0.00072,
-    sunElevation: 29, sunAzimuth: 52, sunColor: '#fff4e0', sunSize: 0.028, disc: 9, sunPower: 3,
-    hemiSky: '#c4e2ff', hemiGround: '#827461', hemiPower: 0.72, clouds: 0.6, exposure: 0.94,
+    top: '#1755a8', horizon: '#e6eced', bottom: '#a5c9d8', fog: '#b8d5df', fogDensity: 0.00089,
+    sunElevation: 27, sunAzimuth: 40, sunColor: '#fff0d6', sunSize: 0.028, disc: 9, sunPower: 3,
+    hemiSky: '#c9e6f4', hemiGround: '#776c56', hemiPower: 0.77, clouds: 0.54, exposure: 0.96,
     bloom: 0.12, threshold: 1, radius: 0.55, rays: 0.12, rayFloor: 2.4, flare: 0.3,
-    vignette: 0.23, grain: 0.008, aberration: 0.0005, saturation: 1.06, contrast: 1.07, tint: '#fffdf5', shadowTint: '#000612',
+    vignette: 0.14, grain: 0.003, aberration: 0, saturation: 1.01, contrast: 1.10, tint: '#fffdf5', shadowTint: '#000612',
   },
   mountain: {
-    top: '#2f78dc', horizon: '#dcebfa', bottom: '#b9cfe8', fog: '#dde9f6', fogDensity: 0.00085,
-    sunElevation: 27, sunAzimuth: 40, sunColor: '#fff2dc', sunSize: 0.03, disc: 9, sunPower: 2.4,
-    hemiSky: '#dfeaff', hemiGround: '#8c9ab4', hemiPower: 0.9, clouds: 0.34, exposure: 0.84,
+    top: '#2059a1', horizon: '#dbe9f5', bottom: '#c0d0e6', fog: '#c5d6e8', fogDensity: 0.00099,
+    sunElevation: 24, sunAzimuth: 32, sunColor: '#fff0cf', sunSize: 0.03, disc: 9, sunPower: 2.4,
+    hemiSky: '#cee3ff', hemiGround: '#768bb6', hemiPower: 0.84, clouds: 0.42, exposure: 0.86,
     bloom: 0.11, threshold: 1.3, radius: 0.55, rays: 0.12, rayFloor: 2.6, flare: 0.3,
-    vignette: 0.3, grain: 0.0082, aberration: 0.0005, saturation: 0.98, contrast: 1.07, tint: '#fff8f0', shadowTint: '#000814',
+    vignette: 0.18, grain: 0.0035, aberration: 0, saturation: 0.99, contrast: 1.10, tint: '#fff8f0', shadowTint: '#000814',
   },
   // Late sunlight over the canyon reservoir.
   desert: {
-    top: '#3a5fc0', horizon: '#ffc58a', bottom: '#f0a070', fog: '#f0c09a', fogDensity: 0.0007,
-    sunElevation: 13, sunAzimuth: -28, sunColor: '#ffd0a2', sunSize: 0.036, disc: 8, sunPower: 3.1,
-    hemiSky: '#e5d7cf', hemiGround: '#99775f', hemiPower: 0.94, clouds: 0.3, exposure: 1,
+    top: '#34538a', horizon: '#ffc890', bottom: '#dc8d6e', fog: '#e4af8b', fogDensity: 0.00084,
+    sunElevation: 14, sunAzimuth: -28, sunColor: '#ffd8ad', sunSize: 0.036, disc: 8, sunPower: 3.1,
+    hemiSky: '#d8e2fb', hemiGround: '#9b705c', hemiPower: 0.86, clouds: 0.35, exposure: 0.98,
     bloom: 0.11, threshold: 1.15, radius: 0.6, rays: 0.12, rayFloor: 2.8, flare: 0.3,
-    vignette: 0.32, grain: 0.0085, aberration: 0.0006, saturation: 0.98, contrast: 1.07, tint: '#fff6e8', shadowTint: '#05050b',
+    vignette: 0.19, grain: 0.0035, aberration: 0, saturation: 0.97, contrast: 1.10, tint: '#fff6e8', shadowTint: '#05050b',
   },
 };
 
@@ -254,6 +256,8 @@ export function createScene(container) {
   // BasicShadowMap compares depth in the shader and preserves sunlit ground.
   renderer.shadowMap.type = quality.name === 'low' ? THREE.BasicShadowMap : THREE.PCFShadowMap;
   container.append(renderer.domElement);
+  // Oblique road markings and curb/wood grain are the first detail a
+  // rider sees. Keep anisotropy on mobile rather than relying on more DPR.
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
   const scene = new THREE.Scene();
@@ -319,6 +323,7 @@ export function createScene(container) {
   const pipeline = createPipeline(renderer, scene, camera, {
     full: quality.name === 'high',
     contactAO: quality.name === 'high',
+    halfBloom: true,
     compactHDR: quality.name === 'low',
     msaa: quality.msaa,
     phoneGlow: quality.retina,
@@ -327,7 +332,7 @@ export function createScene(container) {
   const dot = softDotTexture();
   const effects = createEffects(scene, dot);
   const contact = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
-    map: dot, color: '#29231e', transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
+    map: contactShadowTexture(), color: '#222630', transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
   }));
   contact.geometry.rotateX(-Math.PI / 2);
   contact.renderOrder = 1;
@@ -351,6 +356,37 @@ export function createScene(container) {
   const weatherGeometry = new THREE.BufferGeometry();
   weatherGeometry.setAttribute('position', new THREE.BufferAttribute(weatherPositions, 3));
   const weatherMaterial = new THREE.PointsMaterial({ color: 0xffffff, map: dot, size: 0.4, transparent: true, opacity: 0.9, depthWrite: false });
+  const weatherClock = { value: 0 };
+  const weatherWind = { value: new THREE.Vector2() };
+  const weatherFall = { value: 0 };
+  // The buffer contains immutable spawn points. Move the entire field
+  // with three uniforms instead of uploading every position every frame.
+  // Fade near the rolling volume's edges so changing position is seamless.
+  weatherMaterial.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { weatherClock, weatherWind, weatherFall });
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `
+      #include <common>
+      uniform float weatherClock;
+      uniform vec2 weatherWind;
+      uniform float weatherFall;
+      varying float vWeatherFade;
+    `).replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      float seed = float(gl_VertexID);
+      transformed.y = mod(position.y - weatherClock * weatherFall * (0.7 + mod(seed, 5.0) * 0.12), 40.0);
+      float gust = sin(weatherClock * 0.9 + seed) * weatherWind.y * 1.8;
+      transformed.x = mod(position.x + weatherClock * weatherWind.x + gust + 45.0, 90.0) - 45.0;
+      vWeatherFade = (1.0 - smoothstep(33.0, 45.0, abs(transformed.x)))
+        * smoothstep(0.0, 5.0, transformed.y) * (1.0 - smoothstep(35.0, 40.0, transformed.y));
+    `);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `
+      #include <common>
+      varying float vWeatherFade;
+    `).replace('#include <alphatest_fragment>', `
+      diffuseColor.a *= vWeatherFade;
+      #include <alphatest_fragment>
+    `);
+  };
   const weather = new THREE.Points(weatherGeometry, weatherMaterial);
   weather.frustumCulled = false;
   scene.add(weather);
@@ -805,17 +841,20 @@ export function createScene(container) {
     const grain = art.track ? picture(art.track) : map;
     const normals = bumpsOf(grain, 1.4);
     normals.repeat.set(12, 9);
+    const finish = TRACK_FINISH[scenarioName];
     const material = new THREE.MeshStandardMaterial({
-      map, normalMap: normals, normalScale: new THREE.Vector2(0.48, 0.48), roughness: style.trackRoughness, envMapIntensity: 0.35,
+      map, normalMap: normals, normalScale: new THREE.Vector2(finish.normal, finish.normal),
+      roughness: style.trackRoughness, envMapIntensity: finish.bounce,
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
     // Sample the aggregate at its physical scale. The large map still
     // controls where the road, paint, wheel tracks and shoulders appear.
     const crossingPaint = scenarioName === 'japan';
-    material.customProgramCacheKey = () => crossingPaint ? 'sakura-crosswalks' : 'track';
+    material.customProgramCacheKey = () => crossingPaint ? 'track-surface-japan' : 'track-surface';
     material.onBeforeCompile = (shader) => {
       shade.apply(shader);
       shader.uniforms.grainMap = { value: grain };
+      shader.uniforms.roadFinish = { value: new THREE.Vector2(finish.wear, finish.mineral) };
       let roadMap = '#include <map_fragment>';
       if (crossingPaint) {
         shader.uniforms.crossings = { value: new THREE.Vector3(...japanCrossings) };
@@ -830,10 +869,19 @@ export function createScene(container) {
         `;
       }
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D grainMap;')
+        .replace('#include <common>', '#include <common>\nuniform sampler2D grainMap;\nuniform vec2 roadFinish;')
         .replace('#include <map_fragment>', `${roadMap}
           vec3 detail = texture2D(grainMap, vMapUv * vec2(12., 9.)).rgb;
-          diffuseColor.rgb *= 0.79 + 0.39 * sqrt(dot(detail, vec3(0.2126, 0.7152, 0.0722)));
+          float aggregate = sqrt(dot(detail, vec3(0.2126, 0.7152, 0.0722)));
+          float shoulder = smoothstep(0.13, 0.42, abs(vMapUv.x - 0.5));
+          diffuseColor.rgb *= (0.78 + 0.41 * aggregate) * (1.0 + (shoulder - 0.5) * roadFinish.x);
+        `)
+        .replace('#include <roughnessmap_fragment>', `
+          #include <roughnessmap_fragment>
+          // Polished travel lane reflects the sun in a broader, smooth
+          // streak; loose grit scatters it. No extra texture lookup.
+          roughnessFactor = clamp(roughnessFactor - roadFinish.x * (1.0 - shoulder)
+                                 + roadFinish.y * (0.5 - aggregate), 0.33, 1.0);
         `);
     };
     const mesh = new THREE.Mesh(geometry, material);
@@ -2286,11 +2334,13 @@ export function createScene(container) {
       updateEnvironment();
       frames.reset();
       const air = WEATHER[name];
-      weather.visible = Boolean(air);
+      weather.visible = Boolean(air) && !reducedMotion?.matches;
       if (air) {
         weatherMaterial.color.set(air.color);
         weatherMaterial.size = air.size;
         weatherMaterial.opacity = air.opacity;
+        weatherWind.value.set(air.drift * (name === 'desert' ? 1 : .3), air.drift);
+        weatherFall.value = air.fall;
       }
       if (quality.name === 'low') {
         // Compile even the distant scenery with the lighting and HDR target
@@ -2340,6 +2390,11 @@ export function createScene(container) {
       return style.kind;
     },
 
+    // Put the camera on the uphill side, looking toward the open view.
+    showroomSide() {
+      return -style.seaSide;
+    },
+
     // The sun, its shadows, the laps and the far view follow the rider.
     follow(x, y, z, heading, boardLength) {
       const surface = hill.surface(x, z);
@@ -2352,8 +2407,8 @@ export function createScene(container) {
         contactAlong.crossVectors(contactSide, contactNormal);
         contact.quaternion.setFromRotationMatrix(contactFrame.makeBasis(contactSide, contactNormal, contactAlong));
         contact.position.set(x, surface.h + 0.022, z);
-        contact.scale.set(0.62 + gap * 0.5, 1, boardLength * 1.45 + gap * 0.5);
-        contact.material.opacity = 0.48 * (1 - gap / 2) ** 2;
+        contact.scale.set(.74 + gap * .67, 1, boardLength * 1.75 + gap * .55);
+        contact.material.opacity = .59 * (1 - gap / 2) ** 2;
       }
       sun.target.position.set(x, y, z);
       sun.position.set(x + lightDirection.x * 120, y + lightDirection.y * 120, z + lightDirection.z * 120);
@@ -2394,22 +2449,9 @@ export function createScene(container) {
           }
         }
       });
-      const style = WEATHER[scenarioName];
-      if (style) {
-        const positions = weatherGeometry.attributes.position;
-        for (let i = 0; i < weatherGeometry.drawRange.count; i += 1) {
-          let y = positions.getY(i) - dt * style.fall * (0.7 + (i % 5) * 0.12);
-          if (y < 0) {
-            y += 40;
-          }
-          positions.setY(i, y);
-          let x = positions.getX(i) + (Math.sin(time * 0.8 + i) * 0.5 + (scenarioName === 'desert' ? 1 : 0.3)) * style.drift * dt;
-          if (x > 45) {
-            x -= 90;
-          }
-          positions.setX(i, x);
-        }
-        positions.needsUpdate = true;
+      weather.visible = Boolean(WEATHER[scenarioName]) && !reducedMotion?.matches;
+      if (weather.visible) {
+        weatherClock.value = time;
         weather.position.set(cameraPosition.x, cameraPosition.y - (scenarioName === 'desert' ? 6 : 15), cameraPosition.z);
       }
       effects.update(dt);
@@ -2421,6 +2463,9 @@ export function createScene(container) {
     resetFrameTiming: frames.reset,
 
     resize(nextWidth, nextHeight) {
+      nextWidth = Math.max(1, Math.round(nextWidth));
+      nextHeight = Math.max(1, Math.round(nextHeight));
+      if (width === nextWidth && height === nextHeight) return false;
       width = nextWidth;
       height = nextHeight;
       fitResolution();
@@ -2429,6 +2474,7 @@ export function createScene(container) {
       effects.resize(height * pixelRatio);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      return true;
     },
 
     render() {

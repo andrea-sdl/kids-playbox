@@ -52,6 +52,12 @@ function paintMaps(T, m, textures) {
   });
   const panels = m.ceramic.clone();
   panels.map = coating;
+  // The burned tile edges and recessed tooling now respond to grazing
+  // light as relief rather than remaining a fixed photographic shade.
+  panels.bumpMap = coating;
+  panels.bumpScale = 0.027;
+  panels.roughnessMap = coating;
+  panels.roughness = 0.62;
   m.panels = panels;
   const plate = surface(512, 160, (c) => {
     c.fillStyle = '#d66229';
@@ -158,6 +164,8 @@ function paintMaps(T, m, textures) {
     fracture(145, 264, -1.3, -7, 26, 1.05, true);
     fracture(261, 142, -6.8, 1.3, 18, 0.9, true);
   });
+  m.ice.bumpMap = m.ice.map;
+  m.ice.bumpScale = 0.052;
 }
 
 function finishes(T) {
@@ -239,9 +247,10 @@ function finishes(T) {
     }
     c.fillStyle = horizon;
     c.fillRect(0, 0, 256, 128);
-    c.fillStyle = '#fff6db';
-    c.fillRect(38, 22, 32, 7);
-    c.fillRect(172, 37, 20, 3);
+    c.fillStyle = '#fff3e1';
+    c.beginPath();
+    c.arc(22, 39, 3.2, 0, TAU);
+    c.fill();
     const env = new T.CanvasTexture(sky);
     env.mapping = T.EquirectangularReflectionMapping;
     env.colorSpace = T.SRGBColorSpace;

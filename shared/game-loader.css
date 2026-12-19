@@ -90,3 +90,143 @@ html[data-game-ready="error"] #game-load-title::before { display: none; }
   .game-opening::before,
   dialog[data-screen='loading'] .description::before { animation: none; }
 }
+
+/* An arcade token floats over its own little orbit. The illustration is
+   decorative; loading stages never depend on the animation. */
+:is(#game-load, .game-refresh-panel) .game-load-card::before {
+  content: '';
+  grid-area: token;
+  place-self: center;
+  width: 3.2rem;
+  height: 3.2rem;
+  box-sizing: border-box;
+  border: 0.22rem solid #a6fbdf;
+  border-right-color: #5da790;
+  border-bottom-color: #63ba9f;
+  border-radius: 0.72rem;
+  background:
+    radial-gradient(circle at 30% 31%, #fff8cc 0 9%, transparent 10%),
+    radial-gradient(circle at 70% 69%, #fff8cc 0 9%, transparent 10%),
+    radial-gradient(circle at 50% 50%, #fff8cc 0 9%, transparent 10%),
+    linear-gradient(145deg, #51bcab, #206d75);
+  box-shadow: 0.25rem 0.3rem 0 #12535d, 0 0 1.65rem rgb(116 249 216 / 30%);
+  transform: translateY(-0.2rem) rotate(-17deg);
+  animation: game-token-float 1.9s ease-in-out infinite;
+}
+:is(#game-load, .game-refresh-panel) .game-load-card::after {
+  content: '';
+  grid-area: token;
+  place-self: end center;
+  width: 5.2rem;
+  height: 0.95rem;
+  border: 1px solid #65d8be;
+  border-inline-color: transparent;
+  border-radius: 50%;
+  opacity: 0.65;
+  transform: rotate(-8deg);
+}
+@keyframes game-token-float {
+  50% { transform: translateY(-0.72rem) rotate(13deg); }
+}
+:is(#game-load, .game-refresh-panel) .game-load-card {
+  display: grid;
+  grid-template-areas: 'token';
+  grid-auto-rows: auto;
+  background: radial-gradient(ellipse at 50% 0, #263d55, #17243b 70%);
+  border-color: #688399;
+  border-radius: 1.25rem;
+  max-height: 100%;
+}
+:is(#game-load, .game-refresh-panel) .game-load-card > * {
+  grid-column: 1;
+}
+:is(#game-load, .game-refresh-panel) .game-load-card > strong {
+  margin-block-start: 0.9rem;
+  text-wrap: balance;
+  font: 760 1.3rem/1.2 system-ui, sans-serif;
+  color: #fff;
+}
+#game-load-title::before { display: none; }
+#game-load :is(.game-load-detail, .game-load-pack) {
+  margin: 0.55rem 0 0;
+  color: #d3e6ee;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+html[data-game-ready="error"] #game-load :is(.game-load-detail, .game-load-pack) {
+  display: none;
+}
+html[data-game-ready="error"] #game-load .game-load-card::before {
+  animation: none;
+}
+
+.game-refresh-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgb(15 24 39 / 75%);
+  color: #f7fafc;
+  text-align: left;
+  font: 500 1rem/1.45 system-ui, sans-serif;
+  color-scheme: dark;
+}
+.game-refresh-panel .game-load-card {
+  width: min(100%, 20rem);
+  box-sizing: border-box;
+  padding: 1.45rem 1.6rem;
+  border: 1px solid #688399;
+  box-shadow: 0 0.6rem 2.8rem rgb(0 0 0 / 24%);
+}
+#game-refresh-status { margin: 0.6rem 0 0.9rem; }
+.game-refresh-bar {
+  display: block;
+  width: 100%;
+  height: 0.62rem;
+  appearance: none;
+  border: 0;
+  border-radius: 1rem;
+  overflow: hidden;
+  color: #8ae5d8;
+  background: #42586f;
+  accent-color: #8ae5d8;
+}
+.game-refresh-bar::-webkit-progress-bar { background: transparent; }
+.game-refresh-bar::-webkit-progress-value {
+  background: #8ae5d8;
+  border-radius: 1rem;
+}
+.game-refresh-bar::-moz-progress-bar {
+  background: #8ae5d8;
+  border-radius: 1rem;
+}
+.game-refresh-bar:indeterminate {
+  background: repeating-linear-gradient(110deg, #42586f 0 0.7rem, #8ae5d8 0.75rem 1.25rem, #42586f 1.3rem 2rem) 0 center / 4rem 100%;
+  animation: game-refresh-track 1s linear infinite;
+}
+@keyframes game-refresh-track { to { background-position: 4rem center; } }
+.update-banner.update-download {
+  min-width: min(18rem, 85vw);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.35rem;
+}
+.update-download p {
+  margin: 0;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.update-download p:empty { display: none; }
+/* Keep recovery and the actual bar above the fold in a short landscape view. */
+@media (max-height: 380px) {
+  :is(#game-load, .game-refresh-panel) .game-load-card::before { width: 2rem; height: 2rem; }
+  :is(#game-load, .game-refresh-panel) .game-load-card::after { width: 3.6rem; }
+  :is(#game-load, .game-refresh-panel) .game-load-card { padding: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(#game-load, .game-refresh-panel) .game-load-card::before,
+  .game-refresh-bar:indeterminate,
+  .update-banner.update-download { animation: none; }
+}

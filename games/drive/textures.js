@@ -204,14 +204,19 @@ export function facadeFromPicture(image, apartments) {
 /* ---------- Roads ---------- */
 
 // Painted lines, a little worn: drawn solid, then rubbed with noise.
-function paintLine(ctx, x, y, width, height, wear) {
-  ctx.save();
-  ctx.fillStyle = 'rgba(245, 245, 240, 0.95)';
-  ctx.fillRect(x, y, width, height);
-  ctx.globalCompositeOperation = 'destination-out';
-  ctx.globalAlpha = 0.6;
-  ctx.drawImage(wear, x, y, width, height);
-  ctx.restore();
+function paintLine(ctx, stripe, x, y, width, height, wear, color = '#f4eee0') {
+  // Wear should expose asphalt rather than erasing asphalt from the final
+  // color texture. Mask the small reusable paint layer before compositing.
+  const layer = stripe.getContext('2d');
+  layer.clearRect(0, 0, width, height);
+  layer.fillStyle = color;
+  layer.fillRect(0, 0, width, height);
+  layer.globalCompositeOperation = 'destination-out';
+  layer.globalAlpha = 0.5;
+  layer.drawImage(wear, 0, 0, width, height);
+  layer.globalAlpha = 1;
+  layer.globalCompositeOperation = 'source-over';
+  ctx.drawImage(stripe, 0, 0, width, height, x, y, width, height);
 }
 
 // A road texture 18 m across and 16 m along, a roughness map (bright =
@@ -230,6 +235,7 @@ export function roadTextures(scenario, picture = null) {
   const patches = noiseCanvas(256, 3, 5, 3);
   const fine = noiseCanvas(256, 16, 3, 4);
   const wear = noiseCanvas(128, 8, 3, 5);
+  const stripe = makeCanvas(18, size);
 
   if (scenario === 'jungle' && !picture) {
     ctx.fillStyle = '#7d5232';
@@ -328,9 +334,9 @@ export function roadTextures(scenario, picture = null) {
       ctx.lineWidth = 2.2;
       ctx.stroke();
     }
-    paintLine(ctx, size / 2 - 7, 0, 14, size * 0.4, wear);
-    paintLine(ctx, 40, 0, 12, size, wear);
-    paintLine(ctx, size - 52, 0, 12, size, wear);
+    paintLine(ctx, stripe, size / 2 - 7, 0, 14, size * 0.4, wear);
+    paintLine(ctx, stripe, 40, 0, 12, size, wear);
+    paintLine(ctx, stripe, size - 52, 0, 12, size, wear);
     [0, 1].forEach((edge) => {
       const gradient = ctx.createLinearGradient(edge * size, 0, edge ? size * 0.8 : size * 0.2, 0);
       gradient.addColorStop(0, 'rgba(225, 205, 170, 0.9)');
@@ -341,9 +347,9 @@ export function roadTextures(scenario, picture = null) {
     overlayNoise(ctx, size, size, patches, 0.25, 'soft-light');
   } else {
     // Crisp edge lines and dashed lines between the three lanes.
-    paintLine(ctx, 36, 0, 16, size, wear);
-    paintLine(ctx, size - 52, 0, 16, size, wear);
-    [1 / 3, 2 / 3].forEach((lane) => paintLine(ctx, size * lane - 7, 0, 14, size * 0.42, wear));
+    paintLine(ctx, stripe, 36, 0, 16, size, wear);
+    paintLine(ctx, stripe, size - 52, 0, 16, size, wear);
+    [1 / 3, 2 / 3].forEach((lane) => paintLine(ctx, stripe, size * lane - 7, 0, 14, size * 0.42, wear));
   }
   if (scenario === 'jungle' || scenario === 'snowroad') {
     // Leaves and moss, or blown snow, creeping in from the edges.
@@ -375,11 +381,15 @@ export function roadTextures(scenario, picture = null) {
   const heightCtx = height.getContext('2d');
   heightCtx.drawImage(color, 0, 0);
   if (scenario === 'city') {
-    overlayNoise(roughCtx, size, size, patches, 0.9, 'multiply');
-    roughCtx.drawImage(patchesFrom(patches, 0.52, 0.6, [14, 14, 14]), 0, 0, size, size);
-    heightCtx.drawImage(patchesFrom(patches, 0.5, 0.58, [70, 70, 74]), 0, 0, size, size);
-    ctx.globalAlpha = 0.5;
-    ctx.drawImage(patchesFrom(patches, 0.5, 0.6, [8, 8, 16]), 0, 0, size, size);
+    // The same spread defines damp rim, reflective water and levelled grit.
+    // These are baked in the existing maps: no extra draw or shader sample.
+    overlayNoise(roughCtx, size, size, fine, 0.45, 'multiply');
+    roughCtx.drawImage(patchesFrom(patches, 0.47, 0.60, [28, 28, 28]), 0, 0, size, size);
+    heightCtx.drawImage(patchesFrom(patches, 0.53, 0.64, [109, 109, 109]), 0, 0, size, size);
+    ctx.globalAlpha = 0.24;
+    ctx.drawImage(patchesFrom(patches, 0.45, 0.56, [19, 27, 38]), 0, 0, size, size);
+    ctx.globalAlpha = 0.42;
+    ctx.drawImage(patchesFrom(patches, 0.53, 0.63, [35, 44, 58]), 0, 0, size, size);
     ctx.globalAlpha = 1;
   }
   return { map: toTexture(color), roughnessMap: toTexture(rough, { color: false }), normalMap: normalMapFrom(height, { strength: 1.5 }) };
@@ -1025,13 +1035,15 @@ export function headlightTexture() {
   const pixels = ctx.createImageData(size, size);
   for (let y = 0; y < size; y += 1) {
     const forward = 1 - y / (size - 1);
-    const spread = 0.08 + forward * 0.28;
-    const reach = Math.sin(Math.PI * forward) ** 0.85 * Math.exp(-forward * 2.8);
+    const spread = 0.073 + forward * 0.225;
+    const rise = THREE.MathUtils.smoothstep(forward, 0.015, 0.16);
+    const reach = rise * Math.exp(-forward * 2.45);
     for (let x = 0; x < size; x += 1) {
       const across = (x + 0.5) / size - 0.5;
       const left = (across + 0.08 + forward * 0.035) / spread;
       const right = (across - 0.08 - forward * 0.055) / spread;
-      const strength = Math.exp(-left * left * 2) + Math.exp(-right * right * 2);
+      const cutoff = 1 - THREE.MathUtils.smoothstep(forward, across > 0 ? 0.70 : 0.59, 0.94);
+      const strength = (Math.exp(-left * left * 2.15) + Math.exp(-right * right * 2.15)) * cutoff;
       const i = (y * size + x) * 4;
       pixels.data[i] = 245;
       pixels.data[i + 1] = 242;

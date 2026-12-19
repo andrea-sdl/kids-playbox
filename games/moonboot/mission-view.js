@@ -11,7 +11,7 @@ import { trajectoryGuide } from './trajectory-guide.js';
 import { opticalView } from './optical-view.js';
 
 function orbitRenderer(canvas, camera, budget) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: budget.mobile ? 'default' : 'high-performance' });
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
@@ -42,14 +42,14 @@ function orbitRenderer(canvas, camera, budget) {
     if (w === width && h === height && renderer.getPixelRatio() === budget.ratio) return;
     width = w;
     height = h;
-    renderer.setPixelRatio(budget.ratio);
+    if (renderer.getPixelRatio() !== budget.ratio) renderer.setPixelRatio(budget.ratio);
     renderer.setSize(w, h, false);
   }
   function changeRange(s) {
     environment?.dispose();
     site = s.site;
     lastMode = null;
-    environment = createLunarWorld(T, shadows.scenery, s.chapter, moonX(site.gate.x) + 17);
+    environment = createLunarWorld(T, shadows.scenery, s.chapter, moonX(site.gate.x) + 17, { mobile: budget.mobile });
     shadows.setSun(environment.sunlight);
     models.setPayload?.(s.chapter);
     models.habitat.position.set(moonX(site.gate.x), 0, 0);
@@ -63,10 +63,13 @@ function orbitRenderer(canvas, camera, budget) {
     prepareLighting(scene);
   }
   return (s, subject) => {
-    resize(canvas.clientWidth, canvas.clientHeight);
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) { budget.reset(); return; }
+    resize(w, h);
     if (site !== s.site) changeRange(s);
     models.pod.position.copy(subject);
-    models.pod.rotation.set(0, 0, s.pitch);
+    const roll = s.reducedMotion || s.mode !== 'flight' ? 0 : 0.52 * s.sweep.strength;
+    models.pod.rotation.set(roll, 0, s.pitch, 'ZYX');
     models.explorer.position.set(moonX(site.friend.x), moonY(site.friend.y), 0);
     models.explorer.visible = !s.aboard;
     models.update(s.time, s.mode, s.charge);
@@ -86,7 +89,7 @@ function orbitRenderer(canvas, camera, budget) {
     // complete solar depth map while the launcher and ice remain still.
     const aiming = s.mode === 'aim' && (s.pitch !== lastPitch || s.charge !== lastCharge);
     const changed = s.mode !== lastMode || aiming;
-    const moving = s.mode === 'flight' || s.blocks.some((piece) => piece.loose);
+    const moving = s.mode === 'flight' || ((s.mode === 'landed' || s.mode === 'impact') && Math.abs(s.pitch) > 0.005) || s.blocks.some((piece) => piece.loose);
     const observe = changed || (moving && shadowFrame % (1 + budget.level) === 0);
     renderer.shadowMap.needsUpdate = observe && shadows.update(s.charge !== lastCharge ? models.launcher : null);
     lastPitch = s.pitch;
@@ -101,6 +104,7 @@ export function missionView(canvas) {
   const budget = surfaceBudget();
   const camera = new T.PerspectiveCamera(54, 1, 0.08, 1400);
   const subject = new T.Vector3();
+  const ray = new T.Vector3();
   const fitted = camera.clone();
   const overview = camera.clone(),
     start = new T.Vector3();
@@ -164,7 +168,8 @@ export function missionView(canvas) {
   }
   draw.targetAt = (clientX, clientY) => {
     const bounds = canvas.getBoundingClientRect();
-    const ray = new T.Vector3(
+    if (!bounds.width || !bounds.height) return null;
+    ray.set(
       2 * (clientX - bounds.left) / bounds.width - 1,
       1 - 2 * (clientY - bounds.top) / bounds.height,
       0.5,

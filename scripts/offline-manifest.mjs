@@ -44,7 +44,7 @@ const GAME_EXTRAS = {
 };
 
 // These modules are loaded by games and can wait until the first play.
-const GAME_COMMON = ['./shared/audio.js', './shared/game-loader.js'];
+const GAME_COMMON = ['./shared/audio.js', './shared/game-loader.js', './shared/game-loader.css'];
 const GAME_ONLY = new Set([...GAME_COMMON, './shared/game-controls.css', './shared/tilt.js', './shared/webgl.js']);
 
 function listFiles(path) {
@@ -56,6 +56,21 @@ function listFiles(path) {
     .filter((name) => !name.startsWith('.'))
     .sort()
     .flatMap((name) => listFiles(relative(root, join(full, name))));
+}
+
+// Original asset sizes, not CDN transfer bytes. Directory URLs serve
+// their matching index.html. Deduplication matches what the worker stores.
+export function manifestSizes(manifest, sizeOf) {
+  const files = new Set([...manifest.shell, ...Object.values(manifest.games).flat(), ...manifest.notes]);
+  const canonical = file => file.endsWith('/') ? file + 'index.html' : file;
+  const sizes = new Map([...files].map(file => [file, sizeOf(canonical(file))]));
+  const gameBytes = Object.fromEntries(Object.entries(manifest.games).map(([id, list]) => [
+    id, [...new Map(list.map(file => [canonical(file), sizes.get(file)])).values()]
+      .reduce((sum, size) => sum + size, 0),
+  ]));
+  // Parallel to first appearances in shell, games (manifest order), notes.
+  // This avoids putting every asset path on the startup wire twice.
+  return { fileBytes: [...sizes.values()], gameBytes };
 }
 
 export function buildManifest() {
@@ -74,7 +89,8 @@ export function buildManifest() {
       const current = listFiles(`games/${id}`).filter((file) => !legacyArt.has(file));
       games[id] = [`./games/${id}/`, ...current, ...GAME_COMMON, ...extras];
     });
-  return { shell, games, notes: listFiles('notes'), legacyArt: [...legacyArt] };
+  const manifest = { shell, games, notes: listFiles('notes'), legacyArt: [...legacyArt] };
+  return { ...manifest, ...manifestSizes(manifest, (file) => statSync(join(root, file)).size) };
 }
 
 export function manifestText() {

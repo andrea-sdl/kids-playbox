@@ -39,6 +39,11 @@ function streetSurface(material, uniforms, wetness) {
         float wheelRut = 1. - smoothstep(.4, 2., min(aisle.x, aisle.y));
         float pool = smoothstep(.45,.63, mask.r * .85 + wheelRut * .17);
         vec2 stoneSlope = texture2D(normalMap, vNormalMapUv).xy * 2. - 1.;
+        // Peaks of the same cobblestone normal texture interrupt the water
+        // at the pool edge, while deeper water keeps a coherent reflection.
+        float relief = clamp(dot(stoneSlope, stoneSlope) * 2.4, 0., 1.);
+        float fringe = 4. * pool * (1. - pool);
+        pool = max(0., pool - fringe * relief * .22);
         vec2 slope = stoneSlope * mix(.10,.003,pool);
         // Long, calm pools sit between the individual rounded crowns of stone.
         slope.y += pool * .0035 * wave(p.y * 8. + sin(p.x * 2.) + wetTime * 1.3);
@@ -94,7 +99,10 @@ function canalSurface(THREE, uniforms) {
         float roughness = .55 + .7*abs(b);
         vec3 image = reflected(vec3(p.x,0.,p.y), eye, normal, roughness);
         vec3 water = mix(vec3(.004,.016,.026),vec3(.009,.030,.044),.5+.5*wind);
-        vec3 color = mix(water, image, .33 + .65*fresnel);
+        // A low silver line of moonlit moisture carries the eye upriver.
+        float distanceVeil = 1. - exp(-length(cameraPosition - world) * .012);
+        vec3 color = mix(mix(water, image, .33 + .65*fresnel),
+                         vec3(.022, .038, .064), distanceVeil * .32);
         float glints = gasGlint(vec2(3.97,5.),eye,normal) + gasGlint(vec2(-4.02,-8.3),eye,normal);
         color += vec3(.90,.43,.12)*glints * (.48+.52*abs(c));
         gl_FragColor = vec4(color,1.);
@@ -102,6 +110,16 @@ function canalSurface(THREE, uniforms) {
         #include <colorspace_fragment>
       }`,
   });
+}
+
+// Reflections are already blurred by surface roughness. Spend the samples
+// on the view the player steers, not equally on the reflected view.
+export function reflectionBudget(width, height, level, moving, mobile) {
+  const scale = Math.min([0.72, 0.6, 0.48, 0.36][level], (mobile ? 840 : 1350) / Math.max(1, width, height));
+  const interval = (moving ? (mobile ? 1 / 24 : 1 / 36) : 1 / 10) * (1 + level * 0.42);
+  // Snap to small blocks to avoid reallocating during tiny viewport changes.
+  return { width: Math.max(32, Math.round(width * scale / 16) * 16),
+    height: Math.max(32, Math.round(height * scale / 16) * 16), interval };
 }
 
 export function createReflections(THREE, wetness) {
@@ -120,18 +138,16 @@ export function createReflections(THREE, wetness) {
   let target,
     capturedAt = -Infinity;
 
-  function capture(renderer, scene, camera, time, level = 0) {
+  function capture(renderer, scene, camera, time, level = 0, mobile = false) {
     uniforms.wetTime.value = time;
     camera.getWorldDirection(direction);
     renderer.getDrawingBufferSize(viewSize);
-    const scale = Math.min([0.8, 0.67, 0.53, 0.4][level], 1600 / Math.max(viewSize.x, viewSize.y));
-    const w = Math.max(32, Math.round(viewSize.x * scale));
-    const h = Math.max(32, Math.round(viewSize.y * scale));
-    const resized = !target || target.width !== w || target.height !== h;
     const moving =
-      lastEye.distanceToSquared(camera.position) > 0.0004 || lastDirection.dot(direction) < 0.99998;
-    const interval = time - capturedAt;
-    if (!resized && interval >= 0 && interval < (moving ? 0.025 : 0.075) * (1 + level * 0.55)) return;
+      lastEye.distanceToSquared(camera.position) > 0.0025 || lastDirection.dot(direction) < 0.9998;
+    const { width: w, height: h, interval } = reflectionBudget(viewSize.x, viewSize.y, level, moving, mobile);
+    const resized = !target || target.width !== w || target.height !== h;
+    const sinceCapture = time - capturedAt;
+    if (!resized && sinceCapture >= 0 && sinceCapture < interval) return;
     if (!target) {
       const type = renderer.extensions.has('EXT_color_buffer_float')
         ? THREE.HalfFloatType

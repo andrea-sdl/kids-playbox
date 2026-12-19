@@ -60,6 +60,14 @@ words('moth', {
   ],
   again: ['Fly again', 'Vola di nuovo', 'Volver a volar', 'Voar de novo', 'Noch einmal fliegen'],
   fly: ['Forward', 'Avanti', 'Adelante', 'Avançar', 'Vorwärts'],
+  glide: ['Glide', 'Plana', 'Planea', 'Planeie', 'Gleiten'],
+  glideHelp: [
+    'Hold to slow down and turn tighter (Shift)',
+    'Tieni premuto per rallentare e stringere la curva (Maiusc)',
+    'Mantén pulsado para frenar y girar más cerrado (Mayús)',
+    'Segure para desacelerar e fazer curvas mais fechadas (Shift)',
+    'Halten, um langsamer und enger zu wenden (Umschalttaste)',
+  ],
   back: ['Back', 'Indietro', 'Atrás', 'Recuar', 'Zurück'],
   left: [
     'Glide left',
@@ -84,11 +92,11 @@ words('moth', {
     'Diese Straße leuchtet wieder.',
   ],
   guide: [
-    'Follow the gold compass to the floating bellflowers.',
-    'Segui la bussola dorata fino alle campanule fluttuanti.',
-    'Sigue la brújula dorada hasta las campanillas flotantes.',
-    'Siga a bússola dourada até as flores que flutuam como sinos.',
-    'Folge dem goldenen Kompass zu den schwebenden Glockenblumen.',
+    'Follow the gold compass. Hold Glide or Shift to slow down and turn tighter.',
+    'Segui la bussola dorata. Tieni premuto Plana o Maiusc per rallentare e stringere la curva.',
+    'Sigue la brújula dorada. Mantén Planea o Mayús para frenar y girar más cerrado.',
+    'Siga a bússola dourada. Segure Planeie ou Shift para desacelerar e virar mais fechado.',
+    'Folge dem goldenen Kompass. Halte Gleiten oder die Umschalttaste für engere Kurven.',
   ],
   noWebgl: [
     'Moonlit flight',

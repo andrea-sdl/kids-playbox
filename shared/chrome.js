@@ -21,28 +21,34 @@ export function limitedHardware() {
 // (100dvh), but iOS can keep the old height after the phone is turned, so
 // measure the space the page really has whenever the size changes. iOS
 // reports the new size late, so check again a moment later too.
-function measureAppHeight() {
-  const height = document.body?.clientHeight;
-  if (height) {
-    document.documentElement.style.setProperty('--app-height', `${height}px`);
-  }
-  window.scrollTo(0, 0);
-}
-
 function watchAppHeight() {
-  const settle = () => {
-    measureAppHeight();
-    setTimeout(measureAppHeight, 250);
-    setTimeout(measureAppHeight, 700);
-  };
+  let frame = 0, early = 0, late = 0, lastHeight = 0;
+  function measure() {
+    frame = 0;
+    const height = document.body?.clientHeight;
+    if (height && height !== lastHeight) {
+      lastHeight = height;
+      document.documentElement.style.setProperty('--app-height', `${height}px`);
+    }
+    // iOS can leave the document scrolled under its browser chrome on rotate.
+    // Avoid turning every VisualViewport event into another scroll request.
+    if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+  }
+  function queue() {
+    if (!frame) frame = requestAnimationFrame(measure);
+  }
+  function settle() {
+    queue();
+    clearTimeout(early);
+    clearTimeout(late);
+    early = setTimeout(queue, 250);
+    late = setTimeout(queue, 700);
+  }
   window.addEventListener('resize', settle);
   window.addEventListener('orientationchange', settle);
   window.visualViewport?.addEventListener('resize', settle);
-  if (document.body) {
-    settle();
-  } else {
-    document.addEventListener('DOMContentLoaded', settle);
-  }
+  if (document.body) settle();
+  else document.addEventListener('DOMContentLoaded', settle, { once: true });
 }
 
 watchAppHeight();
@@ -120,7 +126,9 @@ function showUpdateBanner() {
   banner.querySelector('span').textContent = `✨ ${t('update.ready')}`;
   banner.querySelector('.update-refresh').textContent = t('update.refresh');
   banner.querySelector('.update-later').textContent = t('update.later');
-  banner.querySelector('.update-refresh').addEventListener('click', () => location.reload());
+  banner.querySelector('.update-refresh').addEventListener('click', () => {
+    if (document.dispatchEvent(new Event('playbox:refresh', { cancelable: true }))) location.reload();
+  });
   banner.querySelector('.update-later').addEventListener('click', () => banner.remove());
   document.body.append(banner);
 }
@@ -299,6 +307,7 @@ export function setupFullscreen(button, { slot = null, onChange = null } = {}) {
     }
   }
 
+  let nativeEntered = false;
   async function setFocus(on) {
     render(on);
     try {
@@ -323,8 +332,11 @@ export function setupFullscreen(button, { slot = null, onChange = null } = {}) {
 
   // Leaving full screen with Esc or a system gesture also leaves focus mode.
   const onFullscreenChange = () => {
-    if (!fullscreenElement() && document.body.classList.contains('is-immersive')) {
-      render(false);
+    if (fullscreenElement()) {
+      nativeEntered = true;
+    } else if (nativeEntered) {
+      nativeEntered = false;
+      if (document.body.classList.contains('is-immersive')) render(false);
     }
   };
   document.addEventListener('fullscreenchange', onFullscreenChange);

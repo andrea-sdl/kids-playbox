@@ -1,6 +1,6 @@
 import './strings.js';
 import { arcade, clamp } from '../../play/studio.js';
-import { anchor, aimAt, gravity, previewShot, range, shotVector } from './orbit.js';
+import { anchor, aimAt, gravity, previewShot, range, shotVector, startSweep, sweepStrength, pickupRadius, canPickUp } from './orbit.js';
 import { missionView } from './mission-view.js';
 import { missionChart } from './mission-chart.js';
 const game = arcade('moonboot');
@@ -19,6 +19,8 @@ let chapter,
   aboard,
   time,
   flightTime,
+  pitch,
+  sweepStart,
   previousTrail,
   trail,
   blocks;
@@ -50,16 +52,20 @@ fineControls.append(resetView);
 function resetCamera() {
   Object.assign(cameraSettings, { zoom: 1, yaw: 0, tilt: 0 });
 }
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const sweep = game.control('right', 'sweep', game.text('sweep'), game.text('sweepKey'), ['KeyE']);
 const fire = game.control('middle', 'launch', game.text('release'), game.text('release'), ['Space', 'Enter']);
 function setup() {
   resetCamera();
   site = range(chapter, difficulty);
   angle = site.angle - 5;
   power = site.power - 3;
+  pitch = angle * Math.PI / 360;
   state = 'aim';
   time = 0;
   settle = 0;
   flightTime = 0;
+  sweepStart = null;
   shots = 0;
   aboard = false;
   clearGesture();
@@ -87,6 +93,10 @@ function setup() {
 }
 function controls() {
   toggle.hidden = state !== 'aim';
+  sweep.hidden = state !== 'flight' || aboard;
+  sweep.textContent = game.text(sweepStart === null ? 'sweep' : 'sweepUsed');
+  sweep.setAttribute('aria-label', game.text(sweepStart === null ? 'sweepKey' : 'sweepUsed'));
+  sweep.setAttribute('aria-disabled', String(sweepStart !== null));
   fineControls.hidden = toggle.hidden || toggle.getAttribute('aria-expanded') === 'false';
   fire.textContent = game.text(state === 'flight' ? 'reset' : 'release');
   fire.setAttribute('aria-label', fire.textContent);
@@ -96,12 +106,13 @@ function launch() {
   pod = { ...anchor, ...shotVector(angle, power) };
   state = 'flight';
   flightTime = 0;
+  sweepStart = null;
   trail = [];
   aboard = false;
   clearGesture();
   shots++;
   game.tone(173, 0.34, 'triangle');
-  game.say(game.text('flight'), 1);
+  game.say(game.text('sweepTip'), 2);
   controls();
 }
 function retry(message) {
@@ -149,10 +160,12 @@ function fly(dt) {
   pod.vx += site.wind * dt;
   pod.vy += gravity * dt;
   collideBlocks();
-  if (!aboard && Math.hypot(pod.x - site.friend.x, pod.y - site.friend.y) < site.reach) {
+  if (!aboard && canPickUp(pod, site.friend, pickupRadius(site.reach, sweepStrength(sweepStart, flightTime)))) {
     aboard = true;
     game.tone(554, 0.35);
     game.say(game.text('aboard'));
+    if (document.activeElement === sweep) fire.focus({ preventScroll: true });
+    controls();
   }
   if (pod.vy > 0 && pod.y >= landing.y) {
     pod.x = landing.x;
@@ -161,6 +174,8 @@ function fly(dt) {
     state = onDeck && aboard ? 'landed' : 'impact';
     impactMessage = game.text(onDeck ? 'alone' : 'miss');
     settle = 0;
+    if (document.activeElement === sweep) fire.focus({ preventScroll: true });
+    controls();
   }
 }
 function moveIce(dt) {
@@ -183,6 +198,12 @@ function readControls() {
     if (state === 'flight') retry(game.text('ready'));
     else launch();
   }
+  if (game.tap('sweep') && state === 'flight' && !aboard && sweepStart === null) {
+    sweepStart = startSweep(sweepStart, flightTime);
+    controls();
+    game.say(game.text('sweepActive'), 0.65);
+    game.tone(408, 0.25, 'sine', 0.07);
+  }
   if (state === 'aim' && !fingers.size && repeat <= 0) {
     const turn = Number(game.held('up') || game.tap('up')) - Number(game.held('down') || game.tap('down'));
     const thrust =
@@ -199,6 +220,12 @@ function step(dt) {
   repeat -= dt;
   moveIce(dt);
   readControls();
+  // Damp only the rendered pitch. The prediction/collision always use the
+  // same unmodified velocities, with no camera reaction to the rescue roll.
+  const goal = state === 'aim' ? angle * Math.PI / 360 :
+    state === 'flight' ? Math.atan2(-pod.vy, pod.vx) * 0.58 : 0;
+  pitch = reducedMotion.matches || state === 'aim' ? goal :
+    pitch + (goal - pitch) * (1 - Math.exp(-dt * 15));
   if (state === 'landed' || state === 'impact') {
     settle += dt;
     if (settle > 0.85) {
@@ -210,9 +237,11 @@ function step(dt) {
   if (state === 'flight') {
     // Stretch the short ballistic arc so a child can watch the pickup and landing.
     const flightStep = dt * 0.66;
-    flightTime += flightStep;
     trail.push({ x: pod.x, y: pod.y });
-    for (let i = 0; i < 4 && state === 'flight'; i++) fly(flightStep / 4);
+    for (let i = 0; i < 4 && state === 'flight'; i++) {
+      flightTime += flightStep / 4;
+      fly(flightStep / 4);
+    }
   }
   let readout = game.text('aimReadout', { angle: Math.round(angle), power: Math.round(power) });
   if (state === 'flight') readout = game.text(aboard ? 'aboard' : 'flight');
@@ -287,11 +316,8 @@ const noSamples = [];
 function draw() {
   const arc = aimTrail();
   const samples = state === 'aim' ? arc : noSamples;
-  const radians = (angle * Math.PI) / 180;
   const position = state === 'aim' ? anchor : pod;
-  let pitch = radians * 0.5;
-  if (state === 'flight') pitch = Math.atan2(-pod.vy, pod.vx) * 0.58;
-  else if (state !== 'aim') pitch = 0;
+  const strength = sweepStrength(sweepStart, flightTime);
   const frame = {
     site,
     chapter,
@@ -310,6 +336,8 @@ function draw() {
     previousTrail,
     blocks,
     aboard,
+    reducedMotion: reducedMotion.matches,
+    sweep: { strength, radius: pickupRadius(site.reach, strength) },
   };
   view(frame);
   chart(frame);

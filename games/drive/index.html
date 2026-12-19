@@ -189,7 +189,11 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
         </div>
-        <p class="keys-hint" data-i18n="drive.keys">Arrows or A and D to steer · Drive over the blue arrows for a boost</p>
+        <button class="pad drift-pad" type="button" aria-pressed="false" aria-label="Hold while steering to drift" data-i18n-attr="aria-label:drive.driftLabel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16c3-4 5 1 8-3s5-3 10-3m-17 9c3-4 5 1 8-3s5-3 9-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span data-i18n="drive.drift">Drift</span>
+        </button>
+        <p class="keys-hint" data-i18n="drive.keys">Arrows or A and D to steer · Hold Space while turning to drift</p>
       </div>
 
       <section class="panel pause-panel" hidden aria-labelledby="pause-title">

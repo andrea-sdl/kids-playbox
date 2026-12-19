@@ -87,13 +87,19 @@ function mix(a, b, t) {
   return a + (b - a) * t;
 }
 
+// Account for the horizontal field of view shrinking on a phone while
+// preserving the child's relative zoom as the viewport changes.
+export function builderFramingScale(aspect) {
+  return Math.min(1.6, 1 + Math.max(0, 1 - aspect) * 1.15);
+}
+
 export function createScene(container, { onReady } = {}) {
   // Phones get the short version of the finishing pass, and smaller shadows.
   const budget = surfaceBudget({ maxDpr: 2 });
   const phone = budget.mobile;
   budget.update(container.clientWidth, container.clientHeight);
   budget.reset();
-  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: phone ? 'default' : 'high-performance' });
   renderer.setPixelRatio(budget.ratio);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
@@ -125,8 +131,8 @@ export function createScene(container, { onReady } = {}) {
   const sky = new THREE.Sky();
   sky.scale.setScalar(4000);
   const skyUniforms = sky.material.uniforms;
-  skyUniforms.turbidity.value = 6;
-  skyUniforms.rayleigh.value = 2.2;
+  skyUniforms.turbidity.value = 4.5;
+  skyUniforms.rayleigh.value = 2.65;
   skyUniforms.mieCoefficient.value = 0.005;
   skyUniforms.mieDirectionalG.value = 0.8;
   scene.add(sky);
@@ -573,8 +579,8 @@ export function createScene(container, { onReady } = {}) {
       rayFloor: 30,
       flare: 0.7,
       sunColor: `#${sun.color.getHexString()}`,
-      vignette: mix(0.32, 0.26, daylight),
-      grain: 0.018,
+      vignette: mix(0.26, 0.17, daylight),
+      grain: 0.012,
       aberration: 0.006,
       saturation: 1.1,
       contrast: 1.05,
@@ -597,20 +603,36 @@ export function createScene(container, { onReady } = {}) {
   /* ---------- Render loop ---------- */
 
   let needsRender = true;
+  let renderFrame = null, framingScale = 1;
   let resolveFirst, rejectFirst;
   const firstFrame = new Promise((resolve, reject) => { resolveFirst = resolve; rejectFirst = reject; });
   let activeLevel = -1;
 
+  function scheduleFrame() {
+    if (renderFrame === null && !document.hidden) renderFrame = requestAnimationFrame(loop);
+  }
+
   function requestRender() {
     needsRender = true;
+    scheduleFrame();
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) requestRender();
+  });
 
   function resize() {
     const width = container.clientWidth;
     const height = container.clientHeight;
+    if (!width || !height) return;
     renderer.setSize(width, height, false);
     pipeline.setSize(width, height);
-    camera.aspect = width / Math.max(1, height);
+    camera.aspect = width / height;
+    const nextFraming = builderFramingScale(camera.aspect);
+    if (nextFraming !== framingScale) {
+      zoomBy(nextFraming / framingScale);
+      framingScale = nextFraming;
+    }
     camera.updateProjectionMatrix();
     requestRender();
   }
@@ -619,8 +641,8 @@ export function createScene(container, { onReady } = {}) {
   controls.addEventListener('change', requestRender);
 
   function loop(now) {
-    requestAnimationFrame(loop);
-    if (document.hidden) return;
+    renderFrame = null;
+    if (document.hidden) { budget.skip(); return; }
     const moved = controls.update();
     if (animations.length > 0) {
       runAnimations(now);
@@ -631,6 +653,9 @@ export function createScene(container, { onReady } = {}) {
       return;
     }
     needsRender = false;
+    // Continue only while damping or placement animation is still active.
+    // The extra frame detects the moment things stop and resets adaptation timing.
+    if (animations.length > 0 || moved || !resolveFirst) scheduleFrame();
     // The same film grain every time: the picture only changes when the
     // scene does.
     budget.update(container.clientWidth, container.clientHeight, now);
@@ -664,11 +689,7 @@ export function createScene(container, { onReady } = {}) {
   }
 
   resize();
-  // Portrait screens see less of the plate, so start further back.
-  if (camera.aspect < 1) {
-    zoomBy(1.6);
-  }
-  requestAnimationFrame(loop);
+  scheduleFrame();
 
   return {
     canvas: renderer.domElement,

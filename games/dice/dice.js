@@ -263,7 +263,7 @@ function centerOf(element) {
   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
 }
 
-function animateDie(slot, value, handPoint, delay, duration) {
+function animateDie(slot, value, slotCenter, handPoint, delay, duration, roomAbove) {
   const mover = slot.querySelector('.die-mover');
   const cube = slot.querySelector('.cube');
   const shadow = slot.querySelector('.die-shadow');
@@ -277,10 +277,9 @@ function animateDie(slot, value, handPoint, delay, duration) {
     z: to.z + 180 * (randomInt(3) - 1) * 2,
   };
 
-  const slotCenter = centerOf(slot);
   const dx = handPoint.x - slotCenter.x;
   const dy = handPoint.y - slotCenter.y;
-  const arc = 130 + randomInt(60);
+  const arc = Math.max(12, Math.min(110 + randomInt(50), roomAbove - 32));
 
   const flight = mover.animate(
     [
@@ -301,7 +300,7 @@ function animateDie(slot, value, handPoint, delay, duration) {
     { duration, delay, easing: 'cubic-bezier(0.2, 0.6, 0.3, 1)', fill: 'forwards' },
   );
 
-  shadow.animate(
+  const contact = shadow.animate(
     [
       { opacity: 0, transform: 'scale(0.3)' },
       { opacity: 0, transform: 'scale(0.3)', offset: 0.5 },
@@ -315,10 +314,12 @@ function animateDie(slot, value, handPoint, delay, duration) {
   sounds.clackAt(delay + duration * 0.72);
   sounds.clackAt(delay + duration, 0.5);
 
-  return tumble.finished.then(() => {
+  // A canceled compositor animation must still settle and publish the roll.
+  return tumble.finished.catch((error) => {
+    if (error.name !== 'AbortError') throw error;
+  }).finally(() => {
     setCubeRotation(cube, to);
-    tumble.cancel();
-    flight.cancel();
+    for (const animation of [tumble, flight, contact]) animation.cancel();
   });
 }
 
@@ -348,16 +349,23 @@ async function throwDice(values) {
   await wait(370);
 
   const hand = els.mascot.querySelector('.m-hand');
-  const handPoint = centerOf(hand);
   // A small device still draws every throw, but only two dice need live
   // flight, tumble and shadow layers at the same time.
-  const waveSize = limitedHardware() ? Math.min(2, slots.length) : slots.length;
+  const shortStage = matchMedia('(max-height: 500px) and (orientation: landscape)').matches;
+  const waveSize = limitedHardware() || shortStage ? Math.min(2, slots.length) : slots.length;
   const waves = Math.ceil(slots.length / waveSize);
-  const duration = 1050 / Math.sqrt(waves);
+  const duration = Math.max(390, 1050 / waves);
   for (let first = 0; first < slots.length; first += waveSize) {
-    const landings = slots.slice(first, first + waveSize).map((slot, i) => {
+    const wave = slots.slice(first, first + waveSize);
+    // Batch the reads before creating compositor layers, and read again on the
+    // next wave in case the viewport rotated while the current dice were flying.
+    const handPoint = centerOf(hand);
+    const stageTop = els.mat.closest('.stage').getBoundingClientRect().top;
+    const centers = wave.map(centerOf);
+    const landings = wave.map((slot, i) => {
+      const roomAbove = Math.min(centers[i].y, handPoint.y) - stageTop;
       slot.style.visibility = '';
-      return animateDie(slot, values[first + i], handPoint, i * 90, duration);
+      return animateDie(slot, values[first + i], centers[i], handPoint, i * 65, duration, roomAbove);
     });
     await Promise.all(landings);
   }

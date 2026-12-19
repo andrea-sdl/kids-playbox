@@ -10,7 +10,7 @@
 // The file lists live in offline.json. Bump VERSION on every release so
 // players get the update on their next visit.
 
-const VERSION = 'playbox-v59';
+const VERSION = 'playbox-v61';
 const MANIFEST_URL = './offline.json';
 const CLIENT_VERSIONS = './.playbox-client-versions';
 
@@ -84,16 +84,45 @@ async function readManifest() {
 async function saveFiles(files, onProgress) {
   const cache = await caches.open(VERSION);
   const cached = new Set((await cache.keys()).map((request) => request.url));
-  const missing = files.filter((file) => !cached.has(new URL(file, self.registration.scope).href));
+  const missing = [...new Set(files)].filter((file) => !cached.has(new URL(file, self.registration.scope).href));
   // Leave connections for the scene the player is actually opening.
   async function saveNext() {
     while (missing.length) {
-      const request = new Request(missing.pop(), { cache: 'no-cache', priority: 'low' });
+      const file = missing.pop();
+      const request = new Request(file, { cache: 'no-cache', priority: 'low' });
       await storeFile(cache, request);
-      onProgress?.();
+      onProgress?.(file);
     }
   }
-  await Promise.all(Array.from({ length: Math.min(missing.length, 3) }, saveNext));
+  // Wait for in-flight lanes before reporting a terminal result, even if a
+  // sibling fails. The update must never activate a partially downloaded pack.
+  const results = await Promise.allSettled(Array.from({ length: Math.min(missing.length, 3) }, saveNext));
+  const failure = results.find((result) => result.status === 'rejected');
+  if (failure) throw failure.reason;
+}
+
+async function makeSaveProgress(manifest, groups, report) {
+  if (!report) return () => {};
+  const cache = await caches.open(VERSION);
+  const cached = new Set((await cache.keys()).map(request => request.url));
+  const remaining = new Set(groups.flatMap(group => group.files)
+    .filter(file => !cached.has(new URL(file, self.registration.scope).href)));
+  const filesTotal = remaining.size;
+  const paths = [...new Set([...manifest.shell, ...Object.values(manifest.games).flat(), ...manifest.notes])];
+  const sizes = new Map(Array.isArray(manifest.fileBytes)
+    ? paths.map((file, i) => [file, manifest.fileBytes[i]]) : []);
+  const hasSizes = [...remaining].every(file => Number.isSafeInteger(sizes.get(file)) && sizes.get(file) >= 0);
+  const bytesTotal = hasSizes ? [...remaining].reduce((sum, file) => sum + sizes.get(file), 0) : null;
+  let bytesDone = hasSizes ? 0 : null;
+  const snapshot = (phase, currentGame) => report({
+    phase, currentGame, filesDone: filesTotal - remaining.size, filesTotal, bytesDone, bytesTotal,
+  });
+  snapshot('download', null);
+  return (file, currentGame = null, phase = 'download') => {
+    if (file && !remaining.delete(file)) return;
+    if (file && hasSizes) bytesDone += sizes.get(file);
+    snapshot(phase, currentGame);
+  };
 }
 
 const saving = new Map();
@@ -121,50 +150,49 @@ async function savedIn(oldKeys, id) {
   return null;
 }
 
-// Games saved in the old version are saved again for this one while
-// installing, when the old version still runs the app. Doing it on
-// activate would hold up every page the app opens until the downloads end.
-async function carryOverSavedGames(manifest) {
-  const oldKeys = await olderReleases();
+// Save downloaded games for the replacement release before it takes over.
+async function updateGroups(manifest, oldKeys) {
+  const groups = [{ id: null, files: manifest.shell }];
   for (const [id, files] of Object.entries(manifest.games)) {
-    const oldCache = await savedIn(oldKeys, id);
-    if (!oldCache) {
-      continue;
-    }
-    // A changed module can refer to renamed artwork. If any file fails,
-    // the previous worker must keep serving its complete release offline.
-    await saveFiles(files);
+    if (await savedIn(oldKeys, id)) groups.push({ id, files });
   }
-}
-
-// Release notes already read keep working offline after an update.
-async function carryOverNotes(manifest) {
-  const oldKeys = await olderReleases();
   for (const key of oldKeys) {
     const oldCache = await caches.open(key);
-    // The entry URL is stable across releases. Its bundled imports can
-    // have different content hashes in the next release.
-    if (!(await oldCache.match('./notes/release-notes.js'))) {
-      continue;
+    if (await oldCache.match('./notes/release-notes.js')) {
+      groups.push({ id: null, files: manifest.notes });
+      break;
     }
-    await saveFiles(manifest.notes);
-    return;
   }
+  return groups;
 }
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
-    // A later release may encounter this cache after an interrupted
-    // install. Only an activated version can own a live page.
+    // An interrupted install must not be mistaken for an activated version.
     const cache = await caches.open(VERSION);
     if (!(await cache.match(CLIENT_VERSIONS))) {
       await cache.put(CLIENT_VERSIONS, new Response('null'));
     }
     const manifest = await fetchManifest();
-    await saveFiles(manifest.shell);
-    await carryOverSavedGames(manifest);
-    await carryOverNotes(manifest);
-    await self.skipWaiting();
+    const oldKeys = await olderReleases();
+    const groups = await updateGroups(manifest, oldKeys);
+    const pages = oldKeys.length ? await self.clients.matchAll({ type: 'window', includeUncontrolled: true }) : [];
+    let last = -Infinity;
+    const publish = pages.length ? progress => {
+      const now = Date.now();
+      if (progress.phase === 'download' && progress.filesDone && now - last < 240) return;
+      last = now;
+      for (const page of pages) page.postMessage?.({ type: 'playbox:update-progress', version: VERSION, progress });
+    } : undefined;
+    const progress = await makeSaveProgress(manifest, groups, publish);
+    try {
+      for (const group of groups) await saveFiles(group.files, file => progress(file, group.id));
+      progress(null, null, 'saved');
+      await self.skipWaiting();
+    } catch (error) {
+      progress(null, null, 'failed');
+      throw error;
+    }
   })());
 });
 
@@ -243,17 +271,17 @@ async function gameStatus() {
 async function saveGames(ids, onProgress) {
   const manifest = await readManifest();
   const failed = [];
-  for (const id of ids) {
-    const files = manifest.games[id];
-    if (!files) {
-      continue;
-    }
+  const groups = [...new Set(ids)].filter(id => Object.hasOwn(manifest.games, id))
+    .map(id => ({ id, files: manifest.games[id] }));
+  const progress = await makeSaveProgress(manifest, groups, onProgress);
+  for (const { id, files } of groups) {
     try {
-      await saveFiles(files, onProgress);
+      await saveFiles(files, file => progress(file, id));
     } catch {
       failed.push(id);
     }
   }
+  progress(null, null, failed.length ? 'failed' : 'saved');
   return { ...(await gameStatus()), failed };
 }
 
@@ -267,11 +295,12 @@ self.addEventListener('message', (event) => {
     work = gameStatus();
   }
   if (message.type === 'save' && Array.isArray(message.ids) && port) {
-    let lastProgress = Date.now();
-    const report = () => {
-      if (Date.now() - lastProgress < 10000) return;
-      lastProgress = Date.now();
-      port.postMessage({ saving: true });
+    let lastProgress = -Infinity;
+    const report = (progress) => {
+      const now = Date.now();
+      if (progress.phase === 'download' && progress.filesDone && now - lastProgress < 200) return;
+      lastProgress = now;
+      port.postMessage({ saving: true, progress });
     };
     work = saveGames(message.ids, message.progress ? report : undefined);
   }

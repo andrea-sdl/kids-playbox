@@ -61,6 +61,9 @@ export const GRABS = {
 export const GRAB_PER_SECOND = 200;
 export const GRIND_POINTS = 100;
 export const GRIND_PER_SECOND = 250;
+export const TWEAK_SECONDS = 0.14;
+const TWEAK_POINTS = 100;
+const TWEAK_STEER = 0.42;
 // Grounded this long and the combo is banked.
 export const COMBO_GRACE = 0.6;
 // Landing before a flip is this far done is a fall.
@@ -116,6 +119,14 @@ export function createTricks(board) {
   let grab = null;
   let grinding = null;
   let airTricks = 0;
+  let tweakDirection = 0;
+  let tweakHold = 0;
+  let tweakedThisAir = false;
+
+  function clearTweak() {
+    tweakDirection = 0;
+    tweakHold = 0;
+  }
 
   function add(name, points) {
     combo.push({ name, points: Math.round(points) });
@@ -145,12 +156,17 @@ export function createTricks(board) {
     get grab() {
       return grab?.trick.move || null;
     },
+    get tweak() {
+      return tweakDirection * Math.min(1, tweakHold / TWEAK_SECONDS);
+    },
 
     takeOff() {
       airTricks = 0;
       grounded = 0;
       flip = null;
       grab = null;
+      clearTweak();
+      tweakedThisAir = false;
     },
 
     // Flip button: starts the next flip, unless one is going or grabbing.
@@ -170,6 +186,7 @@ export function createTricks(board) {
     setGrab(held) {
       if (!held) {
         grab = null;
+        clearTweak();
         return null;
       }
       if (grab || flip) {
@@ -183,6 +200,23 @@ export function createTricks(board) {
       return trick;
     },
 
+    // A held steer while already grabbing earns one style bonus per air.
+    // The trigger doesn't change flight physics or get in the way of spins.
+    styleGrab(steer, dt) {
+      if (!grab || Math.abs(steer) < TWEAK_STEER) {
+        clearTweak();
+        return false;
+      }
+      const direction = Math.sign(steer);
+      if (direction !== tweakDirection) tweakHold = 0;
+      tweakDirection = direction;
+      tweakHold = Math.min(TWEAK_SECONDS, tweakHold + dt);
+      if (tweakedThisAir || tweakHold < TWEAK_SECONDS) return false;
+      tweakedThisAir = true;
+      add('Tweaked Grab', TWEAK_POINTS);
+      return true;
+    },
+
     startGrind(side, spin) {
       const turns = spinHalfTurns(spin);
       if (turns > 0) {
@@ -190,6 +224,7 @@ export function createTricks(board) {
       }
       flip = null;
       grab = null;
+      clearTweak();
       grinding = { entry: combo.length };
       add(grindName(side, board), GRIND_POINTS);
       grounded = 0;
@@ -226,6 +261,7 @@ export function createTricks(board) {
     // Touched down. Returns { bail } – true when a flip wasn't finished.
     land({ airTime, spin, from }) {
       grab = null;
+      clearTweak();
       grounded = 0;
       if (flip && flip.time / flip.trick.time < SAFE_LANDING) {
         flip = null;
@@ -263,6 +299,7 @@ export function createTricks(board) {
       combo = [];
       flip = null;
       grab = null;
+      clearTweak();
       grinding = null;
     },
   };

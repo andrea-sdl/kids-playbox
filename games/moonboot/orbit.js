@@ -1,5 +1,22 @@
 export const anchor = { x: 116, y: 311 };
 export const gravity = 235;
+// A single short sweep per launch extends pickup reach without steering
+// the capsule or invalidating the trajectory/landing preview.
+const sweepTime = 0.41;
+export function startSweep(previous, clock) {
+  return previous ?? clock;
+}
+export function sweepStrength(start, clock) {
+  const phase = start === null ? 1 : (clock - start) / sweepTime;
+  return phase <= 0 || phase >= 1 ? 0 : Math.sin(Math.PI * phase);
+}
+export function pickupRadius(reach, strength) {
+  return reach + 20 * strength;
+}
+export function canPickUp(pod, friend, radius) {
+  const dx = pod.x - friend.x, dy = pod.y - friend.y;
+  return dx * dx + dy * dy < radius * radius;
+}
 const courses = [
   { name: 'crater', angle: 39, power: 74, meet: 0.54 },
   { name: 'ridge', angle: 47, power: 82, meet: 0.64 },

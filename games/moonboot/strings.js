@@ -83,6 +83,17 @@ words('moonboot', {
     'Arraste para ajustar a trajetória. Use dois dedos para mudar o zoom e a vista.',
     'Ziehe, um die Flugbahn anzupassen. Mit zwei Fingern kannst du zoomen und dich umsehen.',
   ],
+  sweep: ['Rescue Sweep', 'Raggio di soccorso', 'Barrido de rescate', 'Pulso de resgate', 'Rettungsimpuls'],
+  sweepKey: ['Rescue Sweep (E)', 'Raggio di soccorso (E)', 'Barrido de rescate (E)', 'Pulso de resgate (E)', 'Rettungsimpuls (E)'],
+  sweepUsed: ['Sweep used', 'Raggio usato', 'Barrido usado', 'Pulso usado', 'Impuls verbraucht'],
+  sweepTip: [
+    'Use Rescue Sweep near the explorer for extra reach (E). Once per flight.',
+    'Usa il raggio vicino all’esploratore per recuperarlo da più lontano (E). Una volta per volo.',
+    'Usa el barrido cerca del explorador para recogerlo desde más lejos (E). Una vez por vuelo.',
+    'Use o pulso perto do explorador para alcançá-lo de mais longe (E). Uma vez por voo.',
+    'Nutze den Rettungsimpuls in der Nähe des Forschers für mehr Reichweite (E). Einmal pro Flug.',
+  ],
+  sweepActive: ['Sweep out!', 'Raggio attivo!', '¡Barrido activo!', 'Pulso ativo!', 'Rettungsimpuls aktiv!'],
   ready: [
     'Ready to launch',
     'Pronti al lancio',

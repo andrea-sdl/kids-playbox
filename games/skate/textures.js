@@ -685,6 +685,36 @@ export function softDotTexture() {
   return toTexture(canvas, { repeat: false });
 }
 
+// A baked two-scale contact shadow: the board has a tight center, the
+// rider a broad soft halo. It uses the same single plane on every board.
+export function contactShadowTexture() {
+  const size = 64;
+  const canvas = makeCanvas(size, size);
+  const ctx = canvas.getContext('2d');
+  const paint = (x, y, rx, ry, stops) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(rx, ry);
+    const fade = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    stops.forEach(([at, alpha]) => fade.addColorStop(at, `rgba(255,255,255,${alpha})`));
+    ctx.fillStyle = fade;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  };
+  paint(32, 32, 31, 31, [[0, .35], [.48, .22], [1, 0]]);
+  paint(32, 32, 16, 25, [[0, .64], [.40, .49], [1, 0]]);
+  return toTexture(canvas, { repeat: false });
+}
+
+// Textured surfaces change sheen in polished areas; the same already
+// sampled aggregate that colours the road also controls micro roughness.
+export const TRACK_FINISH = Object.freeze({
+  meadow: { normal: .64, bounce: .32, wear: .085, mineral: .11 },
+  japan: { normal: .57, bounce: .49, wear: .13, mineral: .15 },
+  mountain: { normal: .72, bounce: .54, wear: .15, mineral: .17 },
+  desert: { normal: .68, bounce: .31, wear: .075, mineral: .13 },
+});
+
 // A kiln-fired enamel face inside the collectible's rolled metal rim.
 export function letterTexture(letter, color) {
   const size = 256, middle = size / 2;

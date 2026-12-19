@@ -1638,3 +1638,163 @@ body.is-immersive main.raceway {
 body.is-immersive .view {
   border-width: 2px;
 }
+
+/* Racing overlays stay legible on a moving backdrop without re-blurring
+   the WebGL framebuffer behind every changing HUD element. */
+.hud-card,
+.map-card,
+.speedo::before,
+.pad {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.hud {
+  --hud-ink: rgb(9 13 30 / 0.94);
+  --hud-ink-soft: rgb(12 17 36 / 0.82);
+}
+
+.pad {
+  background: linear-gradient(155deg, rgb(29 44 66 / 0.97), rgb(8 13 28 / 0.89));
+}
+
+.controls {
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+.corner-buttons {
+  right: max(10px, env(safe-area-inset-right));
+}
+
+.garage {
+  border-top: 2px solid color-mix(in srgb, var(--accent) 56%, var(--glass-line));
+  background: linear-gradient(145deg, rgb(15 21 41 / 0.95), rgb(8 11 24 / 0.89));
+}
+
+@media (pointer: coarse) {
+  .garage {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .gauge-fill,
+  .gauge-needle {
+    filter: none;
+  }
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  .map-card {
+    top: 62px;
+    right: 10px;
+    width: 86px;
+    height: 86px;
+  }
+
+  .speedo {
+    width: 106px;
+    height: 106px;
+    bottom: 8px;
+  }
+
+  .speed-value {
+    font-size: 1.48rem;
+  }
+
+  .gear {
+    bottom: 18px;
+  }
+
+  .nitro {
+    bottom: 5px;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .speedo {
+    right: max(102px, calc(env(safe-area-inset-right) + 77px));
+    width: 104px;
+    height: 104px;
+  }
+
+  .gear {
+    bottom: 18px;
+  }
+
+  .map-card {
+    right: max(12px, env(safe-area-inset-right));
+    width: 74px;
+    height: 74px;
+  }
+
+  .pad {
+    width: 66px;
+    height: 66px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.is-nitro .view::after {
+    opacity: 0;
+    animation: none;
+  }
+
+  .map-ping {
+    animation: none;
+  }
+
+  .toast,
+  .countdown,
+  .streak,
+  .pad {
+    transition: none;
+  }
+}
+
+/* A separate handbrake stays available when tilt replaces the steering
+   pads. The charge underline is legible in low light and without animation. */
+.drift-pad {
+  position: absolute;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(100px, calc(env(safe-area-inset-bottom) + 88px));
+  width: 70px;
+  height: 54px;
+  padding: 3px 4px 5px;
+  border-radius: 12px;
+  gap: 0;
+  grid-template-rows: 22px 1fr;
+  overflow: hidden;
+  font-size: 0.65rem;
+  letter-spacing: 0.025em;
+}
+.drift-pad svg {
+  width: 26px;
+  height: 22px;
+}
+.drift-pad::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  inset-inline: 5px;
+  height: 3px;
+  background: var(--accent);
+  transform: scaleX(var(--drift-charge, 0));
+  transform-origin: left center;
+}
+.drift-pad.is-sliding {
+  border-color: var(--accent);
+  background: linear-gradient(155deg, rgb(29 44 66), rgb(8 13 28));
+}
+body.is-tilt .drift-pad {
+  bottom: max(14px, env(safe-area-inset-bottom));
+}
+
+@media (max-width: 640px), (max-height: 520px) {
+  .drift-pad {
+    width: 64px;
+    height: 48px;
+    bottom: max(82px, calc(env(safe-area-inset-bottom) + 72px));
+  }
+}
