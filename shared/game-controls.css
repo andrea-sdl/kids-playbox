@@ -37,7 +37,8 @@
 .play-tilt-indicator[hidden] { display: none; }
 .play-thumbstick {
   position: relative;
-  inline-size: clamp(78px, 22vmin, 106px);
+  /* Scale the visible pad and its touch area together, including on short screens. */
+  inline-size: clamp(101.4px, 28.6vmin, 137.8px);
   aspect-ratio: 1;
   touch-action: none;
   background: radial-gradient(circle, #152737f0 24%, #274154cd 25% 51%, #101f30df 52%);
