@@ -8,7 +8,7 @@ function illustratedRelease(version, type, games) {
 }
 
 export const RELEASES = [
-  ...[64, 63, 62].map(version => ({
+  ...[65, 64, 63, 62].map(version => ({
     version, date: '2026-12-19',
     changes: [{ target: 'app', type: 'updated', text: `changes.v${version}.app` }],
   })),

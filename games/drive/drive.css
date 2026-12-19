@@ -469,7 +469,7 @@ body[data-scenario="wasteland"] {
   padding: 12px;
   background: rgb(12 8 28 / 0.94);
   /* Typing a name and pasting a code need normal touch and selection. */
-  touch-action: auto;
+  touch-action: manipulation;
   user-select: auto;
   -webkit-user-select: auto;
 }

@@ -1,3 +1,10 @@
+/* Keep rapid gameplay taps off the browser's zoom recognizer, including
+   older iPhone builds whose recognizer only honors touch-action: none. */
+.edge-game .view,
+.edge-game :is(.canvas-holder, .canvas-holder canvas, .hud-button, .focus-slot button) {
+  touch-action: none;
+}
+
 .hud-button {
   display: grid;
   place-items: center;

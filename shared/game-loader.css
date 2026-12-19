@@ -231,9 +231,14 @@ html[data-game-ready="error"] #game-load .game-load-card::before {
   .update-banner.update-download { animation: none; }
 }
 
-/* Only game pages load this sheet. Suppress mobile long-press selection
-   without disabling page scrolling, pinch zoom, or real form fields. */
+/* Keep touch interactions responsive without blocking scrolling or editing. */
 @media (any-pointer: coarse) {
+  /* Opt out of double-tap zoom, not scrolling or pinch-to-zoom.
+     Cover nested scrolling panels without overriding game-specific gestures. */
+  :where(html:has(script[data-game-entry])) :where(body, body *) {
+    touch-action: manipulation;
+  }
+
   body, body :where(:not(input, textarea, [contenteditable], [contenteditable] *)) {
     -webkit-user-select: none;
     user-select: none;
