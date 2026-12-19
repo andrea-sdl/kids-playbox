@@ -18,6 +18,9 @@
   height: 22px;
 }
 
+.edge-game {
+  --thumbstick-base: clamp(101.4px, 28.6vmin, 137.8px);
+}
 .play-thumbstick,
 .play-tilt-indicator {
   display: grid;
@@ -38,7 +41,7 @@
 .play-thumbstick {
   position: relative;
   /* Scale the visible pad and its touch area together, including on short screens. */
-  inline-size: clamp(101.4px, 28.6vmin, 137.8px);
+  inline-size: calc(var(--thumbstick-base) * var(--thumbstick-scale));
   aspect-ratio: 1;
   touch-action: none;
   background: radial-gradient(circle, #152737f0 24%, #274154cd 25% 51%, #101f30df 52%);
@@ -82,4 +85,89 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .stick-knob { transition: none; }
+}
+
+/* Safari on iPhone can fill its content viewport, not dismiss its own chrome.
+   Keep the canvas edge to edge, and reserve cutouts only for the UI. */
+@media (pointer: coarse) {
+  body.edge-game.is-immersive {
+    inset: 0;
+    height: 100dvh;
+    padding: 0;
+  }
+  body.edge-game.is-immersive main {
+    height: 100%;
+    min-height: 0;
+    padding: 0;
+  }
+  body.edge-game.is-immersive :is(.view, .stage, .canvas-holder) {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    clip-path: none;
+  }
+  body.edge-game.is-immersive .game-page {
+    height: 100%;
+  }
+  body.edge-game.is-immersive .game-safe-ui {
+    position: absolute;
+    inset: env(safe-area-inset-top) env(safe-area-inset-right)
+      env(safe-area-inset-bottom) env(safe-area-inset-left);
+    --drive-safe-right: 0px;
+    --drive-safe-bottom: 0px;
+    --drive-safe-left: 0px;
+  }
+  body.edge-game.is-immersive .stage > .focus-slot {
+    top: max(10px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+  }
+  body.edge-game.is-immersive .stage {
+    --hud-top: calc(max(10px, env(safe-area-inset-top)) + 48px);
+  }
+  body.edge-game.is-immersive .stage dialog {
+    inset: var(--hud-top) max(12px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    max-height: calc(100% - var(--hud-top) - max(12px, env(safe-area-inset-bottom)));
+    max-width: min(calc(100% - max(12px, env(safe-area-inset-left)) -
+      max(12px, env(safe-area-inset-right))), 490px);
+  }
+  body.edge-game.is-immersive :is(.book-key, .flight-map, .mission-chart) {
+    right: max(12px, env(safe-area-inset-right));
+    top: max(12px, env(safe-area-inset-top));
+  }
+  body.edge-game.is-immersive .round-preview figcaption {
+    padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  body.edge-game.is-immersive[data-game="moonboot"] .pad.left {
+    max-width: calc(100% - max(10px, env(safe-area-inset-left)) -
+      max(10px, env(safe-area-inset-right)));
+  }
+  body.edge-game.is-immersive[data-game="moonboot"] .hud {
+    top: var(--hud-top);
+    left: max(12px, env(safe-area-inset-left));
+  }
+}
+
+/* Leave room for the larger joystick even on narrow phones. The right
+   hand can glide above the forward/back buttons without covering the stick. */
+[data-game="moth"] .stage:has(.play-thumbstick:not([hidden])) .pad.middle {
+  left: auto;
+  right: max(10px, env(safe-area-inset-right));
+  bottom: calc(max(15px, env(safe-area-inset-bottom)) + 54px);
+  transform: none;
+}
+
+
+@media (pointer: coarse) and (max-width: 640px) and (orientation: portrait) {
+  /* Put readouts clear of the steering thumb rather than under its pad. */
+  .raceway .hud:has(.play-thumbstick:not([hidden])) .speedo {
+    left: auto;
+    right: max(14px, var(--drive-safe-right, env(safe-area-inset-right)));
+    bottom: calc(max(14px, var(--drive-safe-bottom, env(safe-area-inset-bottom))) + 54px);
+    transform: none;
+  }
+  .skatepark .hud:has(.play-thumbstick:not([hidden])) .combo {
+    bottom: calc(var(--thumbstick-base) * 1.3 + 22px);
+  }
 }

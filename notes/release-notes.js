@@ -7,6 +7,7 @@ import { addStrings } from '../shared/i18n.js';
 
 addStrings({
   en: {
+    'changes.v64.app': "The joystick is 30% bigger again. Fullscreen play in Skate Star, Turbo Drive, Moth to the Moon, and Moonboot Rescue now fills the available space on phones.",
     'changes.v63.app': "The touch joystick is 30% bigger in Skate Star, Turbo Drive, and Moth to the Moon.",
     'changes.v62.app': "Choose a left-thumb joystick in Skate Star, Turbo Drive, and Moth to the Moon. The tilt indicator turns without banking the view, and mobile taps no longer select game text.",
     'changes.v61.drive': "Quieter engines, tires that respond to drifting, and three longer, more varied tracks.",
@@ -115,6 +116,7 @@ addStrings({
     'changes.v1.dice': 'The very first game, with four buddies to throw the dice.',
   },
   it: {
+    'changes.v64.app': "Il joystick è ancora più grande del 30%. Su telefono, Skate Star, Turbo Drive, Moth to the Moon e Moonboot Rescue ora riempiono lo spazio disponibile a schermo intero.",
     'changes.v63.app': "Il joystick touch è più grande del 30% in Skate Star, Turbo Drive e Moth to the Moon.",
     'changes.v62.app': "Scegli il joystick per il pollice sinistro in Skate Star, Turbo Drive e Moth to the Moon. L’indicatore ruota senza inclinare la visuale e i tocchi non selezionano più il testo.",
     'changes.v61.drive': "Motori più discreti, pneumatici che reagiscono alle derapate e tre brani più lunghi e variegati.",
@@ -223,6 +225,7 @@ addStrings({
     'changes.v1.dice': 'Il primissimo gioco, con quattro amici che lanciano i dadi.',
   },
   es: {
+    'changes.v64.app': "El joystick crece otro 30 %. Skate Star, Turbo Drive, Moth to the Moon y Moonboot Rescue ahora ocupan todo el espacio disponible en el móvil al jugar a pantalla completa.",
     'changes.v63.app': "El joystick táctil es un 30 % más grande en Skate Star, Turbo Drive y Moth to the Moon.",
     'changes.v62.app': "Elige un joystick para el pulgar izquierdo en Skate Star, Turbo Drive y Moth to the Moon. El indicador gira sin inclinar la vista y los toques ya no seleccionan texto.",
     'changes.v61.drive': "Motores más suaves, neumáticos que responden a los derrapes y tres temas más largos y variados.",
@@ -331,6 +334,7 @@ addStrings({
     'changes.v1.dice': 'El primer juego, con cuatro amigos que lanzan los dados.',
   },
   'pt-BR': {
+    'changes.v64.app': "O joystick ficou mais 30% maior. No celular, Skate Star, Turbo Drive, Moth to the Moon e Moonboot Rescue agora ocupam todo o espaço disponível em tela cheia.",
     'changes.v63.app': "O joystick na tela ficou 30% maior em Skate Star, Turbo Drive e Moth to the Moon.",
     'changes.v62.app': "Escolha um joystick para o polegar esquerdo em Skate Star, Turbo Drive e Moth to the Moon. O indicador gira sem inclinar a tela e os toques não selecionam mais o texto.",
     'changes.v61.drive': "Motores mais suaves, pneus que reagem às derrapagens e três faixas mais longas e variadas.",
@@ -439,6 +443,7 @@ addStrings({
     'changes.v1.dice': 'O primeiro jogo, com quatro amigos que jogam os dados.',
   },
   de: {
+    'changes.v64.app': "Der Joystick ist nochmals 30 % größer. Skate Star, Turbo Drive, Moth to the Moon und Moonboot Rescue nutzen im Vollbild jetzt den gesamten verfügbaren Platz auf dem Handy.",
     'changes.v63.app': "Der Touch-Joystick ist in Skate Star, Turbo Drive und Moth to the Moon um 30 % größer.",
     'changes.v62.app': "Wähle in Skate Star, Turbo Drive und Moth to the Moon den Joystick für den linken Daumen. Die Neigeanzeige dreht sich bei ruhiger Kameraperspektive; Tippen markiert keinen Spieltext mehr.",
     'changes.v61.drive': "Leisere Motoren, Reifenklänge beim Driften und drei längere, abwechslungsreichere Stücke.",

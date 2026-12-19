@@ -28,9 +28,13 @@ export function thumbstickAxes(dx, dy, radius) {
   return { x: dx * factor, y: -dy * factor };
 }
 
+// A bigger touch target should not make small steering moves less responsive.
+const sizeScale = 1.3;
+
 export function createThumbstick(label) {
   const element = document.createElement('div');
   element.className = 'play-thumbstick';
+  element.style.setProperty('--thumbstick-scale', sizeScale);
   element.hidden = true;
   element.setAttribute('role', 'group');
   element.setAttribute('aria-label', label);
@@ -68,7 +72,7 @@ export function createThumbstick(label) {
     // The stick owns exactly one pointer. A second thumb can still press Jump,
     // Drift or Glide, even if it is not the browser's primary pointer.
     try { element.setPointerCapture(e.pointerId); } catch { return; }
-    frame = { x: box.left + box.width / 2, y: box.top + box.height / 2, radius, travel: radius * 0.64 };
+    frame = { x: box.left + box.width / 2, y: box.top + box.height / 2, radius: radius / sizeScale, travel: radius * 0.64 };
     id = e.pointerId;
     element.classList.add('stick-active');
     move(e);

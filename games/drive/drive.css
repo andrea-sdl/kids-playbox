@@ -1624,7 +1624,7 @@ body.is-nitro .view::after {
 /* ---------- Focus mode ---------- */
 
 body.is-immersive main.raceway {
-  height: calc(var(--app-height) - 16px - env(safe-area-inset-bottom));
+  height: calc(var(--app-height) - 16px - var(--drive-safe-bottom, env(safe-area-inset-bottom)));
   max-width: none;
   padding-left: 8px;
   padding-right: 8px;
@@ -1654,13 +1654,13 @@ body.is-immersive .view {
 }
 
 .controls {
-  left: max(12px, env(safe-area-inset-left));
-  right: max(12px, env(safe-area-inset-right));
-  bottom: max(12px, env(safe-area-inset-bottom));
+  left: max(12px, var(--drive-safe-left, env(safe-area-inset-left)));
+  right: max(12px, var(--drive-safe-right, env(safe-area-inset-right)));
+  bottom: max(12px, var(--drive-safe-bottom, env(safe-area-inset-bottom)));
 }
 
 .corner-buttons {
-  right: max(10px, env(safe-area-inset-right));
+  right: max(10px, var(--drive-safe-right, env(safe-area-inset-right)));
 }
 
 .garage {
@@ -1709,7 +1709,7 @@ body.is-immersive .view {
 
 @media (max-height: 520px) and (orientation: landscape) {
   .speedo {
-    right: max(102px, calc(env(safe-area-inset-right) + 77px));
+    right: max(102px, calc(var(--drive-safe-right, env(safe-area-inset-right)) + 77px));
     width: 104px;
     height: 104px;
   }
@@ -1719,7 +1719,7 @@ body.is-immersive .view {
   }
 
   .map-card {
-    right: max(12px, env(safe-area-inset-right));
+    right: max(12px, var(--drive-safe-right, env(safe-area-inset-right)));
     width: 74px;
     height: 74px;
   }
@@ -1752,8 +1752,8 @@ body.is-immersive .view {
    pads. The charge underline is legible in low light and without animation. */
 .drift-pad {
   position: absolute;
-  right: max(14px, env(safe-area-inset-right));
-  bottom: max(100px, calc(env(safe-area-inset-bottom) + 88px));
+  right: max(14px, var(--drive-safe-right, env(safe-area-inset-right)));
+  bottom: max(100px, calc(var(--drive-safe-bottom, env(safe-area-inset-bottom)) + 88px));
   width: 70px;
   height: 54px;
   padding: 3px 4px 5px;
@@ -1783,14 +1783,14 @@ body.is-immersive .view {
   background: linear-gradient(155deg, rgb(29 44 66), rgb(8 13 28));
 }
 body.is-tilt .drift-pad {
-  bottom: max(14px, env(safe-area-inset-bottom));
+  bottom: max(14px, var(--drive-safe-bottom, env(safe-area-inset-bottom)));
 }
 
 @media (max-width: 640px), (max-height: 520px) {
   .drift-pad {
     width: 64px;
     height: 48px;
-    bottom: max(82px, calc(env(safe-area-inset-bottom) + 72px));
+    bottom: max(82px, calc(var(--drive-safe-bottom, env(safe-area-inset-bottom)) + 72px));
   }
 }
 
@@ -1799,7 +1799,7 @@ body.is-tilt .drift-pad {
 }
 
 body.is-joystick .drift-pad {
-  bottom: max(14px, env(safe-area-inset-bottom));
+  bottom: max(14px, var(--drive-safe-bottom, env(safe-area-inset-bottom)));
 }
 
 body.is-tilt .view::after {

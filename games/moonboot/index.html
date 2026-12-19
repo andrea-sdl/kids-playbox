@@ -10,6 +10,7 @@
   <link rel="icon" href="../../icons/icon.svg">
   <link rel="stylesheet" href="../../shared/base.css">
   <link rel="stylesheet" href="../../play/studio.css">
+  <link rel="stylesheet" href="../../shared/game-controls.css">
   <style>
     [data-game="moonboot"] [data-key="sweep"] { max-width: min(calc(50vw - 60px), 180px); background: #d3faf5; color: #112e3c; }
     [data-game="moonboot"] [data-key="sweep"][aria-disabled="true"] { background: #dde4e3; color: #394b55; }
@@ -20,7 +21,7 @@
   <script type="module" src="../../shared/game-loader.js" data-game-entry="./game.js"
     onerror="document.documentElement.dataset.gameReady='error'; document.querySelector('.game-load-retry')?.focus()"></script>
 </head>
-<body data-game="moonboot">
+<body class="edge-game" data-game="moonboot">
   <aside id="game-load" aria-labelledby="game-load-title">
     <div class="game-load-card">
       <strong id="game-load-title">Loading game</strong>

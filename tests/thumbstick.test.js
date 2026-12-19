@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { thumbstickAxes } from '../shared/thumbstick.js';
+import { createThumbstick, thumbstickAxes } from '../shared/thumbstick.js';
 import { createTilt, steerFromTilt } from '../shared/tilt.js';
 
 test('a centered stick rests, steers proportionally, and saturates on a circle', () => {
@@ -13,6 +13,41 @@ test('a centered stick rests, steers proportionally, and saturates on a circle',
   assert.ok(diagonal.x < 0 && diagonal.y > 0);
   assert.ok(Math.abs(Math.hypot(diagonal.x, diagonal.y) - 1) < 1e-10);
   assert.deepEqual(thumbstickAxes(2, NaN, 30), { x: 0, y: 0 });
+});
+
+test('a larger thumbstick keeps the same steering response and recenters after release', () => {
+  const handlers = new Map(), styles = new Map();
+  const element = {
+    addEventListener(type, fn) { handlers.set(type, fn); },
+    setAttribute() {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 130, height: 130 }),
+    setPointerCapture() {},
+    classList: { add() {}, remove() {} },
+    style: { setProperty(key, value) { styles.set(key, value); } },
+  };
+  const globals = { window: new EventTarget(), document: Object.assign(new EventTarget(), { createElement: () => element }) };
+  const original = Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
+  Object.entries(globals).forEach(([key, value]) => Object.defineProperty(globalThis, key, { configurable: true, value }));
+  try {
+    const stick = createThumbstick('Steer');
+    assert.equal(styles.get('--thumbstick-scale'), 1.3);
+    element.hidden = false;
+    handlers.get('pointerdown')({ pointerId: 1, button: 0, clientX: 65, clientY: 65 });
+    assert.equal(stick.x, 0);
+    handlers.get('pointermove')({ pointerId: 1, clientX: 85, clientY: 65 });
+    assert.ok(Math.abs(stick.x - thumbstickAxes(20, 0, 100 * 0.44).x) < 1e-10);
+    handlers.get('pointerup')({ pointerId: 1 });
+    assert.equal(styles.get('--stick-x'), '0px');
+    // A touch in the new outer ring is also accepted.
+    handlers.get('pointerdown')({ pointerId: 2, button: 0, clientX: 123, clientY: 65 });
+    assert.equal(stick.x, 1);
+    handlers.get('pointercancel')({ pointerId: 2 });
+    assert.equal(stick.x, 0);
+  } finally {
+    for (const [key, descriptor] of original) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key];
+    }
+  }
 });
 
 test('tilt calibrates late sensors and orientation changes, and disabling wins over late permission', async () => {

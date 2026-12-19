@@ -65,7 +65,7 @@ English, Italian, Spanish, Brazilian Portuguese and German. The app picks the de
 
 - **Updates:** a new version downloads in the background and takes over. If nobody has tapped since the page was shown, it reloads straight away; otherwise a banner offers a refresh, and the reload happens when the app goes to the background, so a game in progress is safe. The app checks for updates whenever it comes back on screen.
 - **What's new:** the home page lists every release (`shared/changelog.js`) and puts a "New" or "Updated" badge on games changed since you last looked. Every release needs an entry: a test fails if `VERSION` in `sw.js` has no matching release. The notes themselves are in `notes/release-notes.js`, outside the first download: they load on Wi-Fi in the background, or when What's new is opened.
-- **Full screen:** every game has a full-screen button. It hides the top bar and footer and moves the full-screen, sound and music buttons into the game (each page gives them a `.focus-slot`). Where the browser allows it, the page also goes truly full screen; iPhone Safari doesn't allow that, but focus mode still gives the game the whole screen.
+- **Full screen:** every game has a full-screen button. It hides the top bar and footer and moves the full-screen, sound and music buttons into the game (each page gives them a `.focus-slot`). Where the browser allows it, the page also goes truly full screen. On iPhone, focus mode uses the visible webpage; Safari’s own bars may still show. Use Safari’s Add to Home Screen and launch Playbox from its icon to play without the Safari toolbar.
 
 ## Offline and download size
 

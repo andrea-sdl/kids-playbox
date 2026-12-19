@@ -21,7 +21,7 @@
   <script type="module" src="../../shared/game-loader.js" data-game-entry="./boot.js" data-load-steps="renderer scene car"
     onerror="document.documentElement.dataset.gameReady='error'; document.querySelector('.game-load-retry')?.focus()"></script>
 </head>
-<body class="is-garage">
+<body class="edge-game is-garage">
   <aside id="game-load" aria-labelledby="game-load-title">
     <div class="game-load-card">
       <strong id="game-load-title">Loading game</strong>
@@ -56,6 +56,7 @@
       <div class="canvas-holder" role="img" aria-label="Driving view" data-i18n-attr="aria-label:drive.area"></div>
       <p class="loading" data-i18n="drive.loading">Building the track…</p>
 
+      <div class="game-safe-ui">
       <!-- Always reachable, so focus mode can be left from anywhere. -->
       <div class="corner-buttons">
         <button class="hud-button pause-button" type="button" hidden aria-label="Pause" data-i18n-attr="aria-label:drive.pause title:drive.pause">
@@ -210,6 +211,7 @@
         <button class="go-button again-button" type="button"><span data-i18n="drive.again">Drive again</span></button>
         <button class="panel-button change-button" type="button" data-i18n="drive.change">Change car or track</button>
       </section>
+      </div>
     </div>
   </main>
 

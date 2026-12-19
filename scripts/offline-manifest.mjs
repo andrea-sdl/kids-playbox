@@ -34,7 +34,7 @@ const GAME_EXTRAS = {
   sock: [...arcade, 'play/comic.css'],
   moth: [...flight, ...controls],
   puddle: [...arcade, 'play/comic.css', 'play/panorama.js'],
-  moonboot: flight,
+  moonboot: [...flight, 'shared/game-controls.css'],
   blocks: ['vendor/three', 'gfx/post.js', 'gfx/surface.js', 'gfx/frame-quality.js', 'gfx/surface-budget.js', 'shared/webgl.js'],
   drive: [...controls, 'vendor/three', 'gfx/post.js', 'gfx/sky.js', 'gfx/surface.js', 'gfx/frame-quality.js',
     'assets/scenery/packed-model.js', 'assets/scenery/models.js', 'assets/scenery/succulents.js',
