@@ -1,11 +1,12 @@
 import { gasFlame, lightTime } from './night-lights.js';
 import { lanternArt, lanternPose, lanternSparks } from './lantern.js';
+import { cameraClearance, flightWorld } from './flight.js';
 
 // A small painter's renderer for the flight view on devices without WebGL.
 // World geometry stays fixed. Each frame only the camera and fireflies move.
-const near = 0.65;
+const near = 0.16;
 const streets = [-48, -24, 0, 24, 48];
-const blocks = [-36, -12, 12, 36];
+const blocks = [-60, -36, -12, 12, 36, 60];
 const walls = [
   ['#56667e', '#3d4d69', '#9b829d'],
   ['#79697f', '#504661', '#aa8494'],
@@ -22,10 +23,12 @@ function random(n) {
 function geometry() {
   const houses = [];
   const lamps = [];
+  const world = flightWorld();
   for (const x of blocks) {
     for (const z of blocks) {
       for (const dx of [-4.6, 4.6]) {
         for (const dz of [-4.6, 4.6]) {
+          if (dx > 0 && dz < 0 && Math.abs(x) < 40 && (x + 2 * z + 108) % 72 === 0) continue;
           const id = houses.length;
           houses.push({
             x: x + dx,
@@ -43,24 +46,38 @@ function geometry() {
       lamps.push([x - 9.2, z - 9.2], [x + 9.2, z + 9.2]);
     }
   }
-  return { houses, lamps };
+  for (const [x, z, h] of [[-12, -62, 24.3], [59, -35, 22.3], [-61, 34, 19.3]])
+    houses.push({ x, z, w: 2.1, d: 2.1, h, peak: 4.1, color: walls[1], roof: roofs[2], seed: houses.length });
+  for (const { x, z, w, d, h, peak, seed } of houses) {
+    // Paper rooftops have the ridge along Z; rotate their collision profile.
+    world.add(x, z, d, w, h, { yaw: Math.PI / 2, rise: peak });
+    if (seed % 3 === 1) world.add(x - 0.8, z + d * 0.42 + 0.23, 0.24, 0.23, h + peak + 1,
+      { bottom: h + peak * 0.7 });
+  }
+  for (const [x, z] of lamps) world.add(x, z, 0.22, 0.22, 4.45);
+  return { houses, lamps, world };
 }
 
 // Camera-space y points up. Clip polygons that cross the eye plane so
 // façades and sidewalks pass smoothly out of view during close turns.
-function cameraFor(state, width, height) {
+function cameraFor(state, width, height, world) {
   const sin = Math.sin(state.yaw);
   const cos = Math.cos(state.yaw);
-  const x = state.x - sin * 4.7;
-  const z = state.z + cos * 4.7;
-  const y = state.y + 1.65;
+  const high = Math.min(1, Math.max(0, (state.y - 7) / 17));
+  const distance = 4.7 + high * 0.65, rise = 1.65 + high * 0.5;
+  const t = cameraClearance(world, state, -sin * distance, rise, cos * distance);
+  const x = state.x - sin * distance * t;
+  const z = state.z + cos * distance * t;
+  const y = state.y + rise * t;
   const focal = Math.min(height * 0.98, width * 1.18);
   const centerY = height * 0.46;
+  const pitch = high * 0.25, cp = Math.cos(pitch), sp = Math.sin(pitch);
   function view(point) {
     const dx = point[0] - x;
     const dz = point[2] - z;
     const depth = dx * sin - dz * cos;
-    return [dx * cos + dz * sin, point[1] - y, depth];
+    const up = point[1] - y;
+    return [dx * cos + dz * sin, up * cp + depth * sp, depth * cp - up * sp];
   }
   function project(v) {
     return [width * 0.5 + (focal * v[0]) / v[2], centerY - (focal * v[1]) / v[2]];
@@ -70,7 +87,7 @@ function cameraFor(state, width, height) {
     if (v[2] <= near) return null;
     return project(v);
   }
-  return { x, z, view, project, screen, focal };
+  return { x, y, z, view, project, screen, focal, horizon: centerY - focal * Math.tan(pitch) };
 }
 
 function clip(points) {
@@ -160,7 +177,8 @@ function glow(ctx, x, y, r, color) {
 
 function ground(ctx, cam, width, height) {
   ctx.fillStyle = '#30384c';
-  ctx.fillRect(0, height * 0.46, width, height * 0.54 + 1);
+  const horizon = Math.max(0, cam.horizon);
+  ctx.fillRect(0, horizon, width, height - horizon + 1);
   for (const x of blocks) {
     for (const z of blocks) {
       floorRect(ctx, cam, x, z, 9.85, 9.85, 0.02, '#53556b');
@@ -247,7 +265,7 @@ function paintedReflections(ctx, cam, state, width, height, city, moon, lantern,
   buffer.setTransform(w / width, 0, 0, h / height, 0, 0);
   buffer.clearRect(0, 0, width, height);
   buffer.save();
-  buffer.translate(0, height * 0.92);
+  buffer.translate(0, cam.horizon * 2);
   buffer.scale(1, -1);
   sky(buffer, width, height, state.yaw, state.time, state.level, stars, moon);
   buffer.restore();
@@ -295,7 +313,7 @@ function paintedReflections(ctx, cam, state, width, height, city, moon, lantern,
   floorRect(ctx, cam, 24, 0, 4, 59, 0.015, '#132b35');
   ctx.save();
   ctx.clip(waterMask(cam));
-  const horizon = height * 0.46;
+  const horizon = Math.max(0, cam.horizon);
   const band = Math.max(2, Math.round(height / 155));
   for (let y = Math.floor(horizon); y < height; y += band) {
     const fraction = (y - horizon) / (height - horizon);
@@ -316,7 +334,14 @@ function facade(ctx, cam, house, a, b, ink, index, depth) {
     polygon(ctx, cam, [at(u, v), at(u + du, v), at(u + du, v + dv), at(u, v + dv)], color);
   rect(0, 0, 1, house.h, ink);
   rect(0, house.h - 0.3, 1, 0.26, house.color[2]);
-  if (depth > 87) return;
+  // Distant blocks still read as lit houses, without projecting their
+  // window frames and door trim one polygon at a time.
+  if (depth > 48) {
+    for (let col = 0; col < 3; col++)
+      if (random(house.seed * 32 + index * 13 + col * 3) > 0.52)
+        rect(0.11 + col * 0.3, house.h * 0.54, 0.14, 1.1, '#af998d');
+    return;
+  }
   rect(0, 0, 1, 0.26, house.color[1]);
   rect(0.355, 0, 0.235, 2.4, '#334254');
   rect(0.375, 0.07, 0.19, 2.15, '#59606b');
@@ -373,12 +398,13 @@ function houseFaces(cam, house, queue, width) {
     [x, h + peak, z + d],
   ];
   const eaves = corners.map(([xx, zz]) => [xx, h, zz]);
-  const faces = [
-    [[eaves[0], eaves[1], ridge[0]], color[0]],
-    [[eaves[2], eaves[3], ridge[1]], color[0]],
-    [[eaves[1], eaves[2], ridge[1], ridge[0]], roof],
-    [[eaves[0], eaves[3], ridge[1], ridge[0]], '#71627b'],
-  ];
+  const faces = [];
+  if (visible[0]) faces.push([[eaves[0], eaves[1], ridge[0]], color[0]]);
+  if (visible[2]) faces.push([[eaves[2], eaves[3], ridge[1]], color[0]]);
+  if (cam.y + (cam.x - x) * peak / w > h + peak)
+    faces.push([[eaves[1], eaves[2], ridge[1], ridge[0]], roof]);
+  if (cam.y - (cam.x - x) * peak / w > h + peak)
+    faces.push([[eaves[0], eaves[3], ridge[1], ridge[0]], '#71627b']);
   if (house.seed % 3 === 1) {
     const xx = x - 0.8,
       zz = z + d * 0.42,
@@ -592,7 +618,7 @@ export function createPaperCity(canvas, budget) {
       canvas.height = pixelsHigh;
     }
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    const cam = cameraFor(state, width, height);
+    const cam = cameraFor(state, width, height, city.world);
     sky(ctx, width, height, state.yaw, state.time, state.level, stars, moon);
     ground(ctx, cam, width, height);
     paintedReflections(ctx, cam, state, width, height, city, moon, lantern, reflection, stars);
@@ -608,5 +634,5 @@ export function createPaperCity(canvas, budget) {
     for (const item of queue) item.paint(ctx);
     moth(ctx, cam, state, width, height, city.lamps);
   }
-  return { draw };
+  return { draw, world: city.world };
 }

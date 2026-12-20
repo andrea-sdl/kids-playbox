@@ -1,6 +1,6 @@
 import './strings.js';
 import { arcade, clamp } from '../../play/studio.js';
-import { flightMotion, lightsFor, starts, slide } from './flight.js';
+import { ceiling, cityEdge, clearSpawn, climbRate, flightMotion, floor, fly, lightsFor, starts } from './flight.js';
 import { flightView } from './night.js';
 import { catchDuration, lanternPose } from './lantern.js';
 import { createThumbstick, createTiltIndicator, controlText, touchControlsAvailable } from '../../shared/thumbstick.js';
@@ -9,7 +9,7 @@ import { readJSON, writeJSON } from '../../shared/store.js';
 
 const game = arcade('moth'),
   names = ['quay', 'market', 'tower'];
-let scene, chapter, difficulty, s, lights, count, speed, stick, padTime;
+let scene, world, chapter, difficulty, s, lights, count, speed, verticalSpeed, stick, padTime;
 const steeringButtons = [
   game.control('left', 'left', '←', game.text('left'), ['ArrowLeft', 'KeyA']),
   game.control('left', 'right', '→', game.text('right'), ['ArrowRight', 'KeyD']),
@@ -74,21 +74,38 @@ if (touchControlsAvailable()) {
 syncSteering();
 game.control('right', 'back', '↓', game.text('back'), ['ArrowDown', 'KeyS']);
 game.control('right', 'forward', '↑', game.text('fly'), ['ArrowUp', 'KeyW', 'Space']);
+function altitudeControl(key, symbol, shortcut, alternate) {
+  const name = game.text(key);
+  const button = game.control('right', key, symbol, name, [shortcut, alternate]);
+  button.title = name + ' (' + shortcut.slice(-1) + ')';
+  const label = document.createElement('span');
+  label.textContent = name;
+  label.setAttribute('aria-hidden', 'true');
+  button.append(label);
+}
+altitudeControl('climb', '⤒', 'KeyE', 'PageUp');
+altitudeControl('dive', '⤓', 'KeyQ', 'PageDown');
 const glideButton = game.control('middle', 'glide', game.text('glide'), game.text('glideHelp'), ['ShiftLeft', 'ShiftRight']);
 glideButton.title = game.text('glideHelp');
 const map = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-map.setAttribute('viewBox', '-55 -55 110 110');
+map.setAttribute('viewBox', '-73 -73 158 146');
 map.setAttribute('aria-hidden', 'true');
 map.classList.add('flight-map');
 map.innerHTML =
   '<g fill="none" stroke="#b3c2d1" stroke-opacity=".46" stroke-width="2">' +
-  [-48, -24, 0, 24, 48].map((n) => '<path d="M' + n + ' -51v102M-51 ' + n + 'h102"/>').join('') +
-  '</g><path class="light-course" fill="none" stroke="#ffe08a" stroke-dasharray="2 3" stroke-width="1.25"/><g class="chart-lights"></g><path class="compass-moth" d="M0 -5l4 8-4-1-4 1z" fill="#fafce2" stroke="#182338" stroke-width="1"/>';
+  '<rect x="-68" y="-68" width="136" height="136" rx="3"/>' +
+  [-48, -24, 0, 24, 48].map(n => '<path d="M' + n + ' -' + cityEdge + 'V' + cityEdge + 'M-' + cityEdge + ' ' + n + 'H' + cityEdge + '"/>').join('') +
+  '</g><path d="M77 -62v124" fill="none" stroke="#b3c2d1" stroke-opacity=".6" stroke-width="2"/>' +
+  '<circle class="target-height" cx="77" r="3" fill="#ffe08a"/><path class="moth-height" d="M73 -3l8 3-8 3z" fill="#fafce2" stroke="#182338"/>' +
+  '<path class="light-course" fill="none" stroke="#ffe08a" stroke-dasharray="2 3" stroke-width="1.25"/><g class="chart-lights"></g><path class="compass-moth" d="M0 -5l4 8-4-1-4 1z" fill="#fafce2" stroke="#182338" stroke-width="1"/>';
 game.stage.append(map);
 const chart = map.querySelector('.chart-lights'),
   pointer = map.querySelector('.compass-moth');
 const course = map.querySelector('.light-course');
+const mothHeight = map.querySelector('.moth-height'), targetHeight = map.querySelector('.target-height');
+const altitudeOnMap = y => 62 - 124 * (y - floor) / (ceiling - floor);
 function markLights() {
+  if (lights[count]) targetHeight.setAttribute('cy', altitudeOnMap(lights[count].y));
   chart.innerHTML = lights
     .slice(count)
     .map((l, i) => {
@@ -112,7 +129,8 @@ function setup() {
   scene.resetTiming();
   lights = lightsFor(chapter, difficulty);
   count = 0;
-  speed = 0;
+  speed = verticalSpeed = 0;
+  world = scene.world;
   stick = null;
   thumbstick.reset();
   tilt.recenter();
@@ -130,6 +148,7 @@ function setup() {
     finished: false,
     catchLight: null,
   };
+  clearSpawn(s, world);
   markLights();
   game.resume();
   game.say(game.text('guide'), 3);
@@ -165,6 +184,10 @@ function step(dt) {
     if (s.time - s.catchLight.time >= catchDuration) finishStreet();
     return;
   }
+  if (world !== scene.world) {
+    world = scene.world;
+    clearSpawn(s, world);
+  }
   padTime -= dt;
   const keys = Number(game.held('right')) - Number(game.held('left'));
   const usingTilt = control === 'tilt' && tilt.ready;
@@ -182,9 +205,9 @@ function step(dt) {
   s.glide = motion.glide;
   s.yaw += motion.yawDelta;
   const drift = difficulty * 0.24 * Math.sin(s.time * 0.75) * Math.min(1, Math.abs(speed) / 4) * (1 - 0.75 * s.glide);
-  slide(s, (Math.sin(s.yaw) * speed + drift) * dt, -Math.cos(s.yaw) * speed * dt);
-  const altitude = clamp(s.target.y + (stick?.lift || 0) * 2.1, 2.1, 7.6);
-  s.y += (altitude - s.y) * Math.min(1, dt * 1.35);
+  const lift = Number(game.held('climb')) - Number(game.held('dive'));
+  verticalSpeed = climbRate(verticalSpeed, lift || stick?.lift || 0, dt);
+  fly(s, world, (Math.sin(s.yaw) * speed + drift) * dt, verticalSpeed * dt, -Math.cos(s.yaw) * speed * dt);
   if (
     Math.hypot(s.x - s.target.x, s.z - s.target.z, (s.y - s.target.y) * 0.65) < [3.1, 2.5, 1.85][difficulty]
   )
@@ -202,6 +225,7 @@ function draw() {
   scene.draw(s);
   course.setAttribute('d', 'M' + s.x + ' ' + s.z + 'L' + s.target.x + ' ' + s.target.z);
 
+  mothHeight.setAttribute('transform', 'translate(0 ' + altitudeOnMap(s.y) + ')');
   pointer.setAttribute(
     'transform',
     'translate(' + s.x + ' ' + s.z + ') rotate(' + (s.yaw * 180) / Math.PI + ')',

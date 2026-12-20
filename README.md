@@ -11,7 +11,7 @@ Plain HTML, CSS and JavaScript. No build step, and nothing to install to run it.
 | Game | What it does |
 |---|---|
 | **The Lost Sock Bureau** (`games/sock/`) | Explore a hand-inked comic village and inspect illustrated clues to solve three lost-property cases. |
-| **Moth to the Moon** (`games/moth/`) | Gather drifting lights in a moonlit city where windows and lanterns shimmer on the wet streets. |
+| **Moth to the Moon** (`games/moth/`) | Fly freely through a moonlit quarter, over rooftops and down into courtyards, or follow the compass to gather drifting lights. Press E to climb and Q to dive, or use the on-screen altitude buttons. |
 | **Puddle Jump Band** (`games/puddle/`) | Leap through three gothic comic scenes, collect notes and ring the castle bells. |
 | **Moonboot Rescue** (`games/moonboot/`) | Launch a rescue craft over a 3D lunar range and follow it all the way to touchdown. |
 | **The Forest Remembers** (`games/forest/`) | Walk or run as a giant forest robot along a continuous road through twelve connected sunrise paintings. The camera follows the guardian’s drawn footsteps. Discoveries open on an animated object card. Follow the stone road through the reeds and stay on the deck of the viaduct. Step through the farmhouse door for tea. Find a hidden map, wake a spacecraft, and recover 22 animated memories to pass through the waterfall. Hold a direction to walk. An original piano and flute waltz plays along the way. |

@@ -1,7 +1,7 @@
 import * as THREE from '../../vendor/three/three.min.js';
 import { createCity, createMoth } from './city.js';
 import { createPaperCity } from './paper-city.js';
-import { street } from './flight.js';
+import { cameraClearance } from './flight.js';
 import { lightTime } from './night-lights.js';
 import { createPollen } from './pollen.js';
 import { createLantern } from './lantern-view.js';
@@ -37,6 +37,7 @@ function renderer3d(canvas, budget) {
     previousTime;
   const direction = new THREE.Vector3();
   return {
+    world: city.world,
     draw(s) {
       const w = canvas.clientWidth, h = canvas.clientHeight;
       if (!w || !h) { budget.reset(); return; }
@@ -52,16 +53,19 @@ function renderer3d(canvas, budget) {
       }
       const dx = Math.sin(s.yaw),
         dz = -Math.cos(s.yaw);
-      let boom = 2.65;
-      while (boom > 0.72 && !street(s.x - dx * boom, s.z - dz * boom)) boom -= 0.15;
-      // Contract immediately at masonry; ease only away from it as the street opens.
+      const high = Math.min(1, Math.max(0, (s.y - 7) / 17));
+      const distance = 2.65 + high * 1.15;
+      const rise = 0.75 + high * 0.85;
+      const boom = distance * cameraClearance(city.world, s, -dx * distance, rise, -dz * distance);
+      // Contract immediately at masonry; ease out again when it clears.
       const dt = Math.max(0, Math.min(0.1, s.time - (previousTime ?? s.time)));
       if (previousTime === undefined || s.time < previousTime) boomDistance = boom;
       previousTime = s.time;
       boomDistance = Math.min(boom, boomDistance + (boom - boomDistance) * (1 - Math.exp(-dt * 8)));
       direction.set(dx, 0, dz).multiplyScalar(boomDistance);
-      camera.position.set(s.x - direction.x, s.y + 0.75, s.z - direction.z);
-      camera.lookAt(s.x + dx * 3.3, s.y + 0.14, s.z + dz * 3.3);
+      camera.position.set(s.x - direction.x, s.y + rise * (boomDistance / distance), s.z - direction.z);
+      camera.lookAt(s.x + dx * 3.3, s.y + 0.14 - high * 1.25, s.z + dz * 3.3);
+      moth.group.visible = boomDistance > 0.53;
       moth.group.position.set(s.x, s.y + Math.sin(lightTime(s.time) * 3) * 0.045 * (1 - s.glide), s.z);
       moth.group.rotation.y = -s.yaw;
       moth.group.scale.setScalar(1.48);
@@ -98,6 +102,7 @@ export function flightView(canvas) {
   });
   return {
     resetTiming: budget.reset,
+    get world() { return view.world; },
     draw(state) {
       view.draw(state);
     },

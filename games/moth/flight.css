@@ -1,0 +1,36 @@
+/* Right thumb: altitude above throttle. The left controls keep their space. */
+[data-game='moth'] .pad.right {
+  display: grid;
+  grid-template-areas: 'climb dive' 'back forward';
+}
+[data-game='moth'] [data-key='climb'] { grid-area: climb; }
+[data-game='moth'] [data-key='dive'] { grid-area: dive; }
+[data-game='moth'] [data-key='back'] { grid-area: back; }
+[data-game='moth'] [data-key='forward'] { grid-area: forward; }
+[data-game='moth'] [data-key='climb'],
+[data-game='moth'] [data-key='dive'] {
+  color: #dcf0ff;
+  font-size: 24px;
+}
+[data-game='moth'] .pad.right button.active,
+[data-game='moth'] .pad.right button:active { color: #232636; }
+[data-game='moth'] .stage:has(.play-thumbstick:not([hidden])) .pad.middle {
+  /* Same width limit as the two right-hand rows, even in landscape. */
+  bottom: calc(max(15px, env(safe-area-inset-bottom)) + clamp(108px, 13.2vw + 12px, 146px));
+}
+[data-game='moth'] .notice {
+  bottom: calc(max(15px, env(safe-area-inset-bottom)) + 166px);
+}
+[data-game='moth'] .pad.right button > span {
+  display: block;
+  font-size: 10px;
+}
+[data-game='moth'] .pad.right button:is([data-key='climb'], [data-key='dive']) {
+  padding: 3px 6px;
+}
+@media (orientation: landscape) {
+  [data-game='moth'] .notice {
+    bottom: calc(max(15px, env(safe-area-inset-bottom)) + 55px);
+    max-width: min(45vw, 360px);
+  }
+}

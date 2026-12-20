@@ -1,5 +1,6 @@
 import { lightTime, nearbyGaslights } from './night-lights.js';
 import { createReflections } from './reflections.js';
+import { flightWorld } from './flight.js';
 
 // A quiet quarter of terraced houses. All repeated architectural parts share
 // GPU batches; their placements and the lit windows stay fixed on each visit.
@@ -35,7 +36,7 @@ function solid(THREE, color, roughness = 0.81) {
   return material;
 }
 
-function batches(THREE, scene) {
+function batches(THREE, scene, world) {
   const parts = new Map();
   const placement = new THREE.Object3D();
   const box = new THREE.BoxGeometry(1, 1, 1);
@@ -112,7 +113,7 @@ function batches(THREE, scene) {
       }
     }
   }
-  return { put, block, finish };
+  return { world, put, block, finish };
 }
 
 function mappedPlane(THREE, quadrant, upstairs) {
@@ -316,7 +317,10 @@ function elevation(batch, p, home, angle, width, depth, style, intensity, extra)
   batch.put(p.post, p.copper, dx, base + (height + extra) / 2, dz, 0.085, height + extra, 0.085);
   if (style === 0 || style === 3) {
     const [px, pz] = at(-width * 0.22, depth / 2 + 0.06);
-    balcony(batch, p, px, base + height * 0.61, pz, angle, width * 0.37);
+    const y = base + height * 0.61;
+    balcony(batch, p, px, y, pz, angle, width * 0.37);
+    const [bx, bz] = frame(px, pz, angle)(0, 0.36);
+    batch.world.add(bx, bz, width * 0.185 + 0.13, 0.43, y + 0.8, { yaw: angle, bottom: y - 0.065 });
   }
 }
 
@@ -353,6 +357,7 @@ function house(batch, p, x, z, yaw, random) {
   const overhang = d / 2 + 0.27,
     angle = Math.atan2(pitch, overhang);
   const length = Math.hypot(overhang, pitch);
+  batch.world.add(x, z, w / 2 + 0.24, overhang, eaves, { yaw, rise: pitch + 0.08 });
   for (const sign of [-1, 1]) {
     const [rx, rz] = at(0, (sign * overhang) / 2);
     batch.put(
@@ -370,6 +375,7 @@ function house(batch, p, x, z, yaw, random) {
   }
   batch.block(p.edge, x, eaves + pitch, z, w + 0.48, 0.16, 0.18, yaw);
   const [cx, cz] = at((random() - 0.5) * w * 0.73, -d * 0.2);
+  batch.world.add(cx, cz, 0.32, 0.28, eaves + pitch * 0.76 + 0.9, { yaw });
   batch.block(p.brick, cx, eaves + pitch * 0.76, cz, 0.51, 1.66, 0.47, yaw);
   batch.block(p.stone, cx, eaves + pitch * 0.76 + 0.83, cz, 0.64, 0.14, 0.56, yaw);
 }
@@ -430,17 +436,22 @@ function streetFurniture(batch, p, x, z, yaw, pots) {
     }
   batch.put(p.crown, p.iron, lx, 4.0, lz, 0.52, 0.24, 0.52, yaw + Math.PI / 4);
   batch.put(p.orb, p.copper, lx, 4.15, lz, 0.09, 0.13, 0.09);
+  batch.world.add(x, z, 0.09, 0.09, 3.33);
+  batch.world.add(lx, lz, 0.26, 0.26, 4.22, { bottom: 3.3 });
   pots.push([lx, 3.69, lz, yaw]);
 }
 
 function cypress(batch, p, x, z, h) {
+  // The cutout foliage narrows towards the top.
+  batch.world.add(x, z, h * 0.14, h * 0.14, h * 0.65);
+  batch.world.add(x, z, h * 0.08, h * 0.08, h, { bottom: h * 0.65 });
   for (let i = 0; i < 3; i++)
     batch.put(p.plane, p.tree, x, h / 2 + 0.18, z, h * 0.39, h, 1, (i * Math.PI) / 3);
   batch.put(p.post, p.stone, x, 0.27, z, 1.02, 0.52, 1.02);
 }
 
-function quarter(THREE, scene, p) {
-  const batch = batches(THREE, scene),
+function quarter(THREE, scene, p, world) {
+  const batch = batches(THREE, scene, world),
     pots = [],
     random = randomSequence(52735);
   for (const x of BLOCKS) for (const z of BLOCKS) terrace(batch, p, x, z, random);
@@ -478,6 +489,9 @@ function landmarks(batch, p) {
     [59, -35, 19],
     [-61, 34, 16],
   ]) {
+    batch.world.add(x, z, 2.15, 2.15, height + 3.3);
+    batch.world.add(x, z, 2.38, 2.38, height + 3.3, { yaw: Math.PI / 4, bottom: height + 3.3, rise: 4.1 });
+    batch.world.add(x, z, 0.12, 0.12, height + 8.24, { bottom: height + 6.9 });
     batch.block(p.side, x, height * 0.5, z, 3.9, height, 4);
     batch.block(p.stone, x, height + 0.17, z, 4.24, 0.34, 4.28);
     batch.block(p.dark, x, height + 1.6, z, 3.5, 2.55, 3.5);
@@ -804,7 +818,8 @@ export function createCity(THREE, scene) {
   const mirror = createReflections(THREE, wetness);
   road(THREE, scene, mirror);
   const p = cityPalette(THREE);
-  const fixtures = quarter(THREE, scene, p);
+  const world = flightWorld();
+  const fixtures = quarter(THREE, scene, p, world);
   const flameClock = lampLight(THREE, scene, fixtures);
   const lightStreet = nearbyGaslights(THREE, scene, fixtures);
   cables(THREE, scene);
@@ -812,6 +827,7 @@ export function createCity(THREE, scene) {
   canal(THREE, scene, mirror);
   const fogClock = vapour(THREE, scene);
   return {
+    world,
     reflect(renderer, camera, time, level, mobile) {
       mirror.capture(renderer, scene, camera, time, level, mobile);
     },

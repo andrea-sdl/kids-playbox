@@ -2,11 +2,11 @@ import { words } from '../../play/words.js';
 
 words('moth', {
   intro: [
-    'A sleeping city has lost its glow. Fly your moth through the old streets and gather the floating lights. Hold a direction or drag a thumb across the night sky.',
-    'Le luci della città si sono spente nel sonno. Guida la falena tra le vecchie strade e raccogli le luci che fluttuano nell’aria. Tieni premuto un comando di direzione o fai scorrere il pollice sul cielo notturno.',
-    'Las luces de la ciudad se han apagado mientras todos dormían. Guía a tu polilla por las calles antiguas y recoge las luces que flotan en el aire. Mantén pulsada una dirección o desliza el pulgar por el cielo nocturno.',
-    'As luzes da cidade se apagaram enquanto todos dormiam. Guie sua mariposa pelas ruas antigas e recolha as luzes que flutuam no ar. Segure um botão de direção ou deslize o polegar pelo céu da noite.',
-    'Die Stadt schläft, und ihre Lichter sind erloschen. Fliege mit deiner Motte durch die alten Straßen und sammle die schwebenden Lichter ein. Halte eine Richtungstaste gedrückt oder ziehe den Daumen über den Nachthimmel.',
+    'A sleeping city has lost its glow. Fly over rooftops and through courtyards, or follow the gold compass to gather the floating lights. Climb with E and dive with Q, or use the rise and dive buttons.',
+    'Le luci della città si sono spente nel sonno. Sorvola i tetti, attraversa i cortili o segui la bussola dorata per raccogliere le luci. Premi E per salire e Q per scendere, oppure usa i pulsanti.',
+    'La ciudad dormida ha perdido su brillo. Vuela sobre tejados y por patios, o sigue la brújula dorada para recoger las luces. Pulsa E para subir y Q para bajar, o usa los botones.',
+    'A cidade adormecida perdeu seu brilho. Voe sobre os telhados e pelos pátios ou siga a bússola dourada para reunir as luzes. Aperte E para subir e Q para descer, ou use os botões.',
+    'Die schlafende Stadt hat ihren Glanz verloren. Fliege über Dächer und durch Innenhöfe oder folge dem goldenen Kompass zu den Lichtern. Steige mit E und sinke mit Q oder nutze die Schaltflächen.',
   ],
   quay: ['Lantern Quay', 'Molo delle lanterne', 'Muelle de los Faroles', 'Cais das Lanternas', 'Laternenkai'],
   market: [
@@ -60,6 +60,8 @@ words('moth', {
   ],
   again: ['Fly again', 'Vola di nuovo', 'Volver a volar', 'Voar de novo', 'Noch einmal fliegen'],
   fly: ['Forward', 'Avanti', 'Adelante', 'Avançar', 'Vorwärts'],
+  climb: ['Climb', 'Sali', 'Subir', 'Subir', 'Steigen'],
+  dive: ['Dive', 'Scendi', 'Bajar', 'Descer', 'Sinken'],
   glide: ['Glide', 'Plana', 'Planea', 'Planeie', 'Gleiten'],
   glideHelp: [
     'Hold to slow down and turn tighter (Shift)',
@@ -92,11 +94,11 @@ words('moth', {
     'Diese Straße leuchtet wieder.',
   ],
   guide: [
-    'Follow the gold compass. Hold Glide or Shift to slow down and turn tighter.',
-    'Segui la bussola dorata. Tieni premuto Plana o Maiusc per rallentare e stringere la curva.',
-    'Sigue la brújula dorada. Mantén Planea o Mayús para frenar y girar más cerrado.',
-    'Siga a bússola dourada. Segure Planeie ou Shift para desacelerar e virar mais fechado.',
-    'Folge dem goldenen Kompass. Halte Gleiten oder die Umschalttaste für engere Kurven.',
+    'The city is yours to explore. Gold on the compass marks your next light.',
+    'Esplora la città in libertà. Il segno dorato sulla bussola indica la prossima luce.',
+    'Explora la ciudad a tu aire. La marca dorada de la brújula indica la próxima luz.',
+    'Explore a cidade à vontade. A marca dourada na bússola indica a próxima luz.',
+    'Erkunde die Stadt frei. Die goldene Markierung auf dem Kompass zeigt das nächste Licht.',
   ],
   noWebgl: [
     'Moonlit flight',
