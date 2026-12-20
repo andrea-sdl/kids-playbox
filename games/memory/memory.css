@@ -645,3 +645,124 @@ body.is-immersive .fact {
 body.is-immersive .zoom {
   margin-left: 0;
 }
+
+.board {
+  --card-ratio: 1.25;
+}
+
+.card {
+  aspect-ratio: calc(1 / var(--card-ratio));
+}
+
+main:has(.play:not([hidden])) {
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+
+main > .focus-slot {
+  margin-bottom: 8px;
+}
+
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 600px) {
+  .topbar { padding-block: 4px 5px; }
+  .topbar h1 { font-size: 1.35rem; }
+
+  main,
+  body.is-immersive main {
+    padding-inline: 8px;
+  }
+
+  .setup {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'theme size'
+      'back deal'
+      'photos photos'
+      'best best';
+    gap: 7px 12px;
+    align-items: end;
+    padding: 8px 10px 12px;
+  }
+
+  .choice-theme { grid-area: theme; }
+  .choice-size { grid-area: size; }
+  .choice-back { grid-area: back; }
+  .photo-panel { grid-area: photos; }
+  .deal-button { grid-area: deal; }
+  .best-line { grid-area: best; }
+  .best-line:empty { display: none; }
+
+  .choice legend {
+    margin-bottom: 4px;
+    font-size: 0.9rem;
+  }
+
+  .setup .option {
+    justify-content: center;
+    min-height: 44px;
+    padding: 4px 3px;
+    gap: 3px;
+    font-size: 0.82rem;
+  }
+
+  .size-options small { font-size: 0.7rem; }
+  .option-art { width: 27px; height: 27px; }
+  .back-swatch { width: 24px; height: 30px; }
+
+  .deal-button {
+    align-self: stretch;
+    min-height: 48px;
+    padding-block: 5px;
+    font-size: 1.05rem;
+  }
+
+  .play {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(150px, 24vw, 200px);
+    grid-template-areas:
+      'table hud'
+      'table fact';
+    grid-template-rows: auto 1fr;
+    column-gap: 12px;
+    align-items: start;
+  }
+
+  .play .hud {
+    grid-area: hud;
+    gap: 6px 8px;
+    margin-bottom: 8px;
+    justify-content: space-between;
+  }
+
+  .play .fact {
+    grid-area: fact;
+    font-size: 0.91rem;
+  }
+
+  .play .table {
+    grid-area: table;
+    padding: 5px;
+    border-width: 3px;
+    border-radius: 14px;
+  }
+
+  .board {
+    --gap: 4px;
+    --card-ratio: 1;
+  }
+
+  .hud .focus-slot,
+  .hud .zoom {
+    flex: 1 0 100%;
+    margin-left: 0;
+  }
+
+  .hud .new-game {
+    flex-basis: 100%;
+    padding-block: 5px;
+  }
+
+  body.is-immersive > main > .focus-slot {
+    float: inline-end;
+    margin-block: 0 6px;
+  }
+}

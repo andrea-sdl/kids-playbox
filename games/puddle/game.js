@@ -3,7 +3,7 @@ import { inkNote, inkLantern, splash, collectLetter } from './ink-effects.js';
 import { words } from '../../play/words.js';
 import { arcade, clamp, viewport } from '../../play/studio.js';
 import { prepareOpeningArt, drawCastle, drawLedge, drawRunner, drawBat, drawBell } from './castle.js';
-import { buildTower, crossing, ledgeY, pace } from './platforms.js';
+import { buildTower, crossing, followRunner, ledgeY, pace } from './platforms.js';
 
 words('puddle', {
   noteSound: ['Ting!', 'Din!', '¡Tin!', 'Tim!', 'Kling!'],
@@ -18,6 +18,7 @@ words('puddle', {
 });
 const game = arcade('puddle');
 const frame = viewport(game.canvas, 360, 315, 4);
+const touch = matchMedia('(pointer: coarse)');
 const names = ['garden', 'gallery', 'belfry'];
 const tune = [293.66, 349.23, 392, 440, 523.25, 587.33, 698.46];
 let landing;
@@ -181,7 +182,8 @@ function step(dt) {
 function draw(frameSeconds) {
   const { ctx, width, height } = frame(frameSeconds);
   const end = tower.at(-1).x + tower.at(-1).width;
-  cameraX = clamp(kid.x - width * 0.31, 0, Math.max(0, end - width));
+  const wideTouch = touch.matches && width / height >= 1.65;
+  cameraX = followRunner(kid.x, end, width, wideTouch);
   drawCastle(ctx, width, height, cameraX, time, chapter);
   ctx.save();
   ctx.translate(0, (height - 360) * 0.53);

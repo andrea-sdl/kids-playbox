@@ -35,8 +35,9 @@ function backdrop(ctx, name, width, height, view) {
     if (view) {
       // On a phone only part of the village or room is on screen.
       const sx = picture.naturalWidth / width, sy = picture.naturalHeight / height;
-      ctx.drawImage(picture, view.x * sx, view.y * sy, view.width * sx, view.height * sy,
-        view.x, view.y, view.width, view.height);
+      const x = Math.max(0, view.x), y = Math.max(0, view.y);
+      const w = Math.min(width, view.x + view.width) - x, h = Math.min(height, view.y + view.height) - y;
+      if (w > 0 && h > 0) ctx.drawImage(picture, x * sx, y * sy, w * sx, h * sy, x, y, w, h);
     } else ctx.drawImage(picture, 0, 0, width, height);
     return;
   }
@@ -293,4 +294,22 @@ export function drawResident(ctx, x, y, houseId, time) {
   const breath = motion?.matches ? 0 : 0.36 * Math.sin(time / 640);
   figure(ctx, sheet, frame, 55 + breath);
   ctx.restore();
+}
+
+
+// Keep the clue, resident and exit in the same vertical view on wide
+// touchscreens. Center the room between the controls when it is narrower
+// than the camera instead of cropping away the top or bottom of the art.
+export function followDetective(view, hero, indoors, wideTouch) {
+  const worldWidth = indoors ? 440 : 960, worldHeight = indoors ? 320 : 640;
+  const cover = Math.max(view.width / worldWidth, view.height / worldHeight, indoors ? 0 : 1);
+  const zoom = indoors && wideTouch ? Math.min(cover, view.height / 256) : cover;
+  const width = view.width / zoom, height = view.height / zoom;
+  const pan = (offset, world, extent) => Math.round(extent >= world
+    ? (world - extent) / 2 : Math.max(0, Math.min(offset, world - extent)));
+  return { zoom, crop: {
+    x: pan(hero.x - width / 2, worldWidth, width),
+    y: pan(indoors && wideTouch ? (worldHeight - height) / 2 : hero.y - height * 0.64, worldHeight, height),
+    width, height,
+  } };
 }

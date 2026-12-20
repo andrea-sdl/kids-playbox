@@ -1,0 +1,11 @@
+/* Put instruction banners above the jump corridor, away from the thumbs. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 440px) {
+  [data-game='puddle'] .notice {
+    top: max(12px, env(safe-area-inset-top));
+    bottom: auto;
+    max-width: min(42vw, 34rem);
+  }
+  body.is-immersive[data-game='puddle'] .notice {
+    top: var(--hud-top, 70px);
+  }
+}

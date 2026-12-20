@@ -2,11 +2,12 @@ import './strings.js';
 import { drawEvidence } from './evidence.js';
 import { arcade, clamp, viewport } from '../../play/studio.js';
 import { readJSON, writeJSON } from '../../shared/store.js';
-import { prepareOpeningArt, drawVillage, drawRoom, drawDetective, drawResident } from './village.js';
+import { prepareOpeningArt, drawVillage, drawRoom, drawDetective, drawResident, followDetective } from './village.js';
 
 const game = arcade('sock'),
   frame = viewport(game.canvas, 380, 235, 4);
 const homes = ['dragon', 'owl', 'mermaid'];
+const touch = matchMedia('(pointer: coarse)');
 const doors = [206, 480, 756];
 const villageSpots = doors.map((x, i) => ({ x, y: 278, markerY: 258, r: 62, key: 'door', i }));
 const roomSpots = [
@@ -233,6 +234,7 @@ game.canvas.addEventListener('click', event => {
   const bounds = game.canvas.getBoundingClientRect();
   const x = crop.x + (event.clientX - bounds.left) * crop.width / bounds.width;
   const y = crop.y + (event.clientY - bounds.top) * crop.height / bounds.height;
+  if (room >= 0 && (x < 0 || x > 440 || y < 0 || y > 320)) return;
   const hitRadius = Math.max(24, 22 * crop.width / bounds.width);
   const spot = spots().find(s => Math.abs(x - s.x) <= hitRadius && y >= s.markerY - hitRadius && y <= s.y + hitRadius);
   const targetX = spot?.x ?? x;
@@ -318,15 +320,16 @@ function marker(ctx, x, y, symbol, bright) {
 function draw(frameSeconds) {
   const view = frame(frameSeconds),
     { ctx } = view;
-  let zoom = Math.max(view.width / 960, view.height / 640, 1);
-  if (room >= 0) zoom = Math.max(view.width / 440, view.height / 320);
-  const w = view.width / zoom,
-    h = view.height / zoom;
-  const cameraX = clamp(hero.x - w * 0.5, 0, Math.max(0, (room < 0 ? 960 : 440) - w));
-  const cameraY = clamp(hero.y - h * 0.64, 0, Math.max(0, (room < 0 ? 640 : 320) - h));
+  const wideTouch = touch.matches && view.width / view.height >= 1.65;
+  const camera = followDetective(view, hero, room >= 0, wideTouch);
+  crop = camera.crop;
+  // Paint a quiet matte behind narrow room art and clear it after resizing.
+  if (room >= 0 && crop.x < 0) {
+    ctx.fillStyle = '#312432';
+    ctx.fillRect(0, 0, view.width, view.height);
+  }
   ctx.save();
-  ctx.scale(zoom, zoom);
-  crop = { x: Math.round(cameraX), y: Math.round(cameraY), width: w, height: h };
+  ctx.scale(camera.zoom, camera.zoom);
   ctx.translate(-crop.x, -crop.y);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
@@ -337,6 +340,9 @@ function draw(frameSeconds) {
       marker(ctx, x, markerY, difficulty === 0 && recommended ? '★' : '⌂', near?.i === i);
     });
   } else {
+    ctx.beginPath();
+    ctx.rect(0, 0, 440, 320);
+    ctx.clip();
     drawRoom(ctx, homes[room], time * 1000, crop);
     if (room === shelfRoom() && !found) drawEvidence(ctx, index, 105, 145, 1.35);
     drawResident(ctx, 315, 145, homes[room], time * 1000);

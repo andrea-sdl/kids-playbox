@@ -6,6 +6,7 @@ import {
   CARD_BACKS,
   SIZES,
   THEMES,
+  boardWidths,
   buildDeck,
   formatTime,
   isBetter,
@@ -33,6 +34,8 @@ const $ = (selector) => document.querySelector(selector);
 const els = {
   setup: $('.setup'),
   play: $('.play'),
+  focus: $('.focus-slot'),
+  zoom: $('.zoom'),
   themeOptions: $('.theme-options'),
   sizeOptions: $('.size-options'),
   backOptions: $('.back-options'),
@@ -75,6 +78,7 @@ let photoRead = 0;
 // Current game.
 let game = null;
 let zoom = 1;
+let automaticZoom = true;
 
 function save() {
   writeJSON(STORE_KEY, { settings, records });
@@ -361,10 +365,12 @@ function startGame() {
   els.fact.textContent = t('memory.findPairs');
   els.setup.hidden = true;
   els.play.hidden = false;
+  els.zoom.before(els.focus);
+  automaticZoom = true;
   // The page body is what scrolls (see shared/base.css).
   document.body.scrollTo(0, 0);
   fitBoard();
-  setZoom(1);
+  els.table.scrollTo(0, 0);
   renderHud();
   requestAnimationFrame(dealAnimation);
 }
@@ -507,7 +513,7 @@ function finish() {
 
 /* ---------- Zoom (buttons, pinch, ctrl + wheel) ---------- */
 
-const CARD_RATIO = 5 / 4; // height / width
+const MIN_TOUCH_CARD = 44;
 
 // Space the table's padding and border take, which is less in focus mode.
 function tableChrome() {
@@ -525,19 +531,33 @@ function fitBoard() {
   if (els.play.hidden) {
     return;
   }
-  // Measured from the top of the page, as if scrolled to the top.
-  const top = els.table.getBoundingClientRect().top + document.body.scrollTop;
-  const available = Math.max(280, window.innerHeight - top - 16);
+  // Measure from the table's row, not the HUD or window top. In landscape
+  // the HUD is alongside the table. The body already excludes the notch.
+  const tableTop = els.table.getBoundingClientRect().top - document.body.getBoundingClientRect().top + document.body.scrollTop;
+  const bottom = parseFloat(getComputedStyle(els.table.closest('main')).paddingBottom);
+  const height = Math.min(document.body.clientHeight, window.visualViewport?.height ?? document.body.clientHeight);
+  const available = Math.max(100, height - tableTop - bottom);
   els.table.style.maxHeight = `${available}px`;
   const chrome = tableChrome();
   const tableWidth = els.table.getBoundingClientRect().width - chrome.x;
-  const widthForHeight = (available - chrome.y) / CARD_RATIO;
+  const boardStyle = getComputedStyle(els.board);
+  const gap = parseFloat(boardStyle.columnGap) || 0;
   const largeDisplay = matchMedia('(min-width: 2400px) and (min-height: 1200px)').matches;
-  const fitWidth = Math.min(tableWidth, widthForHeight, largeDisplay ? 1800 : 900);
-  els.board.style.setProperty('--fit-width', `${Math.floor(fitWidth)}px`);
+  const { fit, playable } = boardWidths({
+    width: tableWidth, height: available - chrome.y - 4, size: game.size, gap,
+    cardRatio: Number(boardStyle.getPropertyValue('--card-ratio')) || 1.25,
+    maxWidth: largeDisplay ? 1800 : 900,
+    minTouch: matchMedia('(pointer: coarse)').matches ? MIN_TOUCH_CARD : 0,
+  });
+  els.board.style.setProperty('--fit-width', `${fit}px`);
+  if (automaticZoom) {
+    // Large boards pan inside the table instead of scrolling the entire page.
+    setZoom(playable / fit);
+  }
 }
 
 window.addEventListener('resize', fitBoard);
+window.visualViewport?.addEventListener('resize', fitBoard);
 
 function setZoom(value) {
   zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value));
@@ -550,15 +570,24 @@ function zoomAround(value, clientX, clientY) {
   const x = clientX - tableRect.left + els.table.scrollLeft;
   const y = clientY - tableRect.top + els.table.scrollTop;
   const before = zoom;
+  automaticZoom = false;
   setZoom(value);
   const ratio = zoom / before;
   els.table.scrollLeft = x * ratio - (clientX - tableRect.left);
   els.table.scrollTop = y * ratio - (clientY - tableRect.top);
 }
 
-els.zoomIn.addEventListener('click', () => setZoom(zoom * 1.25));
-els.zoomOut.addEventListener('click', () => setZoom(zoom / 1.25));
-els.zoomFit.addEventListener('click', () => setZoom(1));
+function chooseZoom(value) {
+  automaticZoom = false;
+  setZoom(value);
+}
+
+els.zoomIn.addEventListener('click', () => chooseZoom(zoom * 1.25));
+els.zoomOut.addEventListener('click', () => chooseZoom(zoom / 1.25));
+els.zoomFit.addEventListener('click', () => {
+  chooseZoom(1);
+  els.table.scrollTo(0, 0);
+});
 
 els.table.addEventListener('wheel', (event) => {
   if (!event.ctrlKey) {
@@ -618,6 +647,7 @@ function backToSetup() {
   }
   els.play.hidden = true;
   els.setup.hidden = false;
+  els.setup.before(els.focus);
   renderSetup();
 }
 

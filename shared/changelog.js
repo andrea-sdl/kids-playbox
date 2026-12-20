@@ -1,41 +1,20 @@
 // Keep releases newest first. The latest version must match sw.js.
-function illustratedRelease(version, type, games) {
+function release(version, date, type, games) {
   return {
-    version,
-    date: '2026-11-30',
+    version, date,
     changes: games.map(target => ({ target, type, text: `changes.v${version}.${target}` })),
   };
 }
+const illustratedRelease = (version, type, games) => release(version, '2026-11-30', type, games);
+const updated = (version, date, ...games) => release(version, date, 'updated', games);
 
 export const RELEASES = [
-  ...[65, 64, 63, 62].map(version => ({
-    version, date: '2026-12-19',
-    changes: [{ target: 'app', type: 'updated', text: `changes.v${version}.app` }],
-  })),
-  {
-    version: 61,
-    date: '2026-12-19',
-    changes: ['drive', 'skate'].map(target => ({
-      target, type: 'updated', text: 'changes.v61.' + target,
-    })),
-  },
-  {
-    version: 60,
-    date: '2026-12-19',
-    changes: ['skate', 'drive', 'moth', 'moonboot', 'blocks', 'dice', 'app'].map(target => ({
-      target, type: 'updated', text: 'changes.v60.' + target,
-    })),
-  },
-  {
-    version: 59,
-    date: '2026-12-18',
-    changes: [{ target: 'nback', type: 'new', text: 'changes.v59.nback' }],
-  },
-  {
-    version: 58,
-    date: '2026-12-01',
-    changes: ['skate', 'drive'].map(target => ({ target, type: 'updated', text: 'changes.v58.' + target })),
-  },
+  updated(67, '2026-12-20', 'app', 'blocks', 'dice'),
+  ...[65, 64, 63, 62].map(version => updated(version, '2026-12-19', 'app')),
+  updated(61, '2026-12-19', 'drive', 'skate'),
+  updated(60, '2026-12-19', 'skate', 'drive', 'moth', 'moonboot', 'blocks', 'dice', 'app'),
+  release(59, '2026-12-18', 'new', ['nback']),
+  updated(58, '2026-12-01', 'skate', 'drive'),
   {
     version: 57,
     date: '2026-12-01',

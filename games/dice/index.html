@@ -50,11 +50,11 @@
     <button class="chunky-button icon-button star-button favorite-button" type="button"></button>
   </header>
 
-  <main data-game-content inert>
-    <fieldset class="picker">
-      <legend data-i18n="dice.chooseBuddy">Choose your buddy</legend>
-      <div class="picker-options"></div>
-    </fieldset>
+  <main class="dice-page" data-game-content inert>
+    <details class="picker" open>
+      <summary data-i18n="dice.chooseBuddy">Choose your buddy</summary>
+      <div class="picker-options" role="radiogroup" aria-label="Choose your buddy" data-i18n-attr="aria-label:dice.chooseBuddy"></div>
+    </details>
 
     <section class="stage" aria-label="Dice table" data-i18n-attr="aria-label:dice.table">
       <div class="scene" aria-hidden="true"></div>
@@ -87,21 +87,21 @@
       <button class="chunky-button roll-button" type="button" data-i18n="dice.roll">Roll!</button>
     </div>
 
-    <section class="results-panel" aria-labelledby="results-title">
-      <div class="results-head">
-        <h2 id="results-title" data-i18n="dice.yourRolls">Your rolls</h2>
+    <details class="roll-history" open>
+      <summary data-i18n="dice.yourRolls">Your rolls</summary>
+      <section class="results-panel" aria-label="Your rolls" data-i18n-attr="aria-label:dice.yourRolls">
         <button class="chunky-button clear-button" type="button" data-i18n="common.clear">Clear</button>
-      </div>
-      <dl class="stats">
-        <div><dt data-i18n="dice.rolls">Rolls</dt><dd class="stat-rolls">0</dd></div>
-        <div><dt data-i18n="dice.bestTotal">Best total</dt><dd class="stat-best">–</dd></div>
-      </dl>
-      <h3 data-i18n="dice.lastRolls">Last rolls</h3>
-      <ol class="history"></ol>
-      <p class="history-empty" data-i18n="dice.noRolls">No rolls yet.</p>
-      <h3 data-i18n="dice.howOften">How often each number came up</h3>
-      <ul class="face-bars"></ul>
-    </section>
+        <dl class="stats">
+          <div><dt data-i18n="dice.rolls">Rolls</dt><dd class="stat-rolls">0</dd></div>
+          <div><dt data-i18n="dice.bestTotal">Best total</dt><dd class="stat-best">–</dd></div>
+        </dl>
+        <h3 data-i18n="dice.lastRolls">Last rolls</h3>
+        <ol class="history"></ol>
+        <p class="history-empty" data-i18n="dice.noRolls">No rolls yet.</p>
+        <h3 data-i18n="dice.howOften">How often each number came up</h3>
+        <ul class="face-bars"></ul>
+      </section>
+    </details>
   </main>
 
   <footer data-game-content inert class="site-footer">

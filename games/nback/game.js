@@ -1,5 +1,5 @@
 import './strings.js';
-import { registerServiceWorker, setupFavoriteButton, setupFullscreen, setupLanguage } from '../../shared/chrome.js';
+import { registerServiceWorker, setupFavoriteButton, setupFullscreen, setupLanguage, STAR_SVG } from '../../shared/chrome.js';
 import { t } from '../../shared/i18n.js';
 import { getAudioContext } from '../../shared/audio.js';
 import { recordPlay } from '../../shared/progress.js';
@@ -76,7 +76,9 @@ const els = {
 };
 
 setupFullscreen($('.fullscreen-button'), { slot: $('.focus-slot') });
-setupFavoriteButton($('.favorite-button'), GAME_ID, t('game.nback.title'));
+const favorite = $('.favorite-button');
+favorite.innerHTML = STAR_SVG;
+setupFavoriteButton(favorite, GAME_ID, t('game.nback.title'));
 
 const saved = readJSON(STORE_KEY, {});
 const settings = normalizeSettings(saved.settings);

@@ -1,0 +1,19 @@
+[data-game='sock'] .book-key {
+  right: max(12px, env(safe-area-inset-right));
+}
+
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 440px) {
+  [data-game='sock'] .notice {
+    top: max(12px, env(safe-area-inset-top));
+    bottom: auto;
+    max-width: min(35vw, 30rem);
+  }
+  body.is-immersive[data-game='sock'] .notice {
+    top: var(--hud-top, 70px);
+  }
+  [data-game='sock'] .pad.middle {
+    left: calc(max(10px, env(safe-area-inset-left)) + clamp(48px, 6.6vw, 67px) * 2 + 12px);
+    bottom: max(15px, env(safe-area-inset-bottom));
+    transform: none;
+  }
+}

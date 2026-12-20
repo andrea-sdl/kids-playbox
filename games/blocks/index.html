@@ -21,7 +21,7 @@
   <script type="module" src="../../shared/game-loader.js" data-game-entry="./blocks.js" data-load-steps="renderer"
     onerror="document.documentElement.dataset.gameReady='error'; document.querySelector('.game-load-retry')?.focus()"></script>
 </head>
-<body>
+<body class="blocks-page">
   <aside id="game-load" aria-labelledby="game-load-title">
     <div class="game-load-card">
       <strong id="game-load-title">Loading game</strong>
@@ -86,23 +86,32 @@
       <p class="hint" aria-live="polite" data-i18n="blocks.hint">Tap to build · Drag to look around · Pinch to zoom</p>
     </div>
 
-    <div class="dock" data-panel="shapes">
+    <div class="dock">
       <div class="dock-row dock-main">
         <div class="tools segmented" role="radiogroup" aria-label="Tool" data-i18n-attr="aria-label:blocks.toolGroup"></div>
-        <button class="chunky-button rotate-button" type="button" title="Turn the block (R)" data-i18n="blocks.turn" data-i18n-attr="title:blocks.turnTitle">⟳ Turn</button>
+        <button class="chunky-button rotate-button" type="button" title="Turn the block (R)" data-i18n="blocks.turn" data-i18n-attr="title:blocks.turnTitle aria-label:blocks.turnTitle">⟳ Turn</button>
       </div>
-      <!-- On phones only one palette shows at a time, picked with these tabs. -->
-      <div class="dock-tabs" role="tablist">
-        <button class="dock-tab" type="button" role="tab" data-panel="shapes"><span class="tab-preview shape-preview" aria-hidden="true"></span><span data-i18n="blocks.tab.shape">Shape</span></button>
-        <button class="dock-tab" type="button" role="tab" data-panel="colors"><span class="tab-preview color-preview" aria-hidden="true"></span><span data-i18n="blocks.tab.color">Color</span></button>
-        <button class="dock-tab" type="button" role="tab" data-panel="look"><span class="tab-preview look-preview" aria-hidden="true"></span><span data-i18n="blocks.tab.look">Look</span></button>
+      <div class="shape-strip">
+        <div class="dock-row palette shapes" role="radiogroup" aria-label="Block shape" data-i18n-attr="aria-label:blocks.shapeGroup"></div>
+        <button class="more-button" type="button" aria-expanded="false" aria-controls="extra-palette" aria-label="More shapes, colors, and looks" data-i18n-attr="aria-label:blocks.moreLabel">
+          <span aria-hidden="true">···</span><small data-i18n="blocks.more">More</small>
+        </button>
       </div>
-      <div class="dock-row palette shapes" data-panel="shapes" role="radiogroup" aria-label="Block shape" data-i18n-attr="aria-label:blocks.shapeGroup"></div>
-      <div class="dock-row palette colors" data-panel="colors" role="radiogroup" aria-label="Color" data-i18n-attr="aria-label:blocks.colorGroup"></div>
-      <div class="dock-row palette look" data-panel="look">
+      <div class="dock-row palette colors" role="radiogroup" aria-label="Color" data-i18n-attr="aria-label:blocks.colorGroup"></div>
+      <div class="dock-row palette desktop-look">
         <div class="finish segmented" role="radiogroup" aria-label="Look" data-i18n-attr="aria-label:blocks.lookGroup"></div>
         <div class="textures" role="radiogroup" aria-label="Texture" data-i18n-attr="aria-label:blocks.textureGroup"></div>
       </div>
+      <section id="extra-palette" class="extra-palette" hidden aria-labelledby="extra-palette-heading">
+        <header class="extra-header">
+          <h2 id="extra-palette-heading" data-i18n="blocks.moreLabel">More shapes, colors, and looks</h2>
+          <button type="button" class="chunky-button icon-button extra-close" aria-label="Close palettes" data-i18n-attr="aria-label:blocks.closePalettes">×</button>
+        </header>
+        <div class="dock-row palette extra-shapes" role="radiogroup" aria-label="Block shape" data-i18n-attr="aria-label:blocks.shapeGroup"></div>
+        <div class="dock-row palette extra-colors" role="radiogroup" aria-label="Color" data-i18n-attr="aria-label:blocks.colorGroup"></div>
+        <div class="finish segmented" role="radiogroup" aria-label="Look" data-i18n-attr="aria-label:blocks.lookGroup"></div>
+        <div class="textures" role="radiogroup" aria-label="Texture" data-i18n-attr="aria-label:blocks.textureGroup"></div>
+      </section>
     </div>
   </main>
 

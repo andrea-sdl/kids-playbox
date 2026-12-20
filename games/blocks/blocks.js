@@ -25,11 +25,14 @@ const els = {
   loading: $('.loading'),
   hint: $('.hint'),
   tools: $('.tools'),
-  finish: $('.finish'),
   rotate: $('.rotate-button'),
   shapes: $('.shapes'),
   colors: $('.colors'),
-  textures: $('.textures'),
+  extraShapes: $('.extra-shapes'),
+  extraColors: $('.extra-colors'),
+  more: $('.more-button'),
+  extra: $('.extra-palette'),
+  extraClose: $('.extra-close'),
   undo: $('.undo-button'),
   clear: $('.clear-button'),
   zoomIn: $('.zoom-in'),
@@ -41,11 +44,6 @@ const els = {
   timeToggle: $('.time-toggle'),
   statBlocks: $('.stat-blocks'),
   statHeight: $('.stat-height'),
-  dock: $('.dock'),
-  tabs: document.querySelectorAll('.dock-tab'),
-  shapePreview: $('.shape-preview'),
-  colorPreview: $('.color-preview'),
-  lookPreview: $('.look-preview'),
   sound: $('.sound-button'),
   favorite: $('.favorite-button'),
 };
@@ -166,131 +164,126 @@ const SHAPE_ICONS = {
   dome: '<path d="M8 36a16 16 0 0 1 32 0z"/>',
 };
 
-function radioButton(className, checked, label, onSelect) {
+// A one-row working set for phones. The rest remain available in More,
+// and the desktop palette and persisted builds keep the full library.
+const QUICK_SHAPES = new Set(['brick', 'long', 'square', 'ramp']);
+const QUICK_COLORS = new Set(['#e3342f', '#ffd23f', '#38c172', '#3490dc', '#9561e2']);
+const refreshSelections = [];
+
+function choose(key, value) {
+  settings[key] = value;
+  if (key === 'shape') settings.tool = 'build';
+  scene?.setGhost(null);
+  save();
+  syncDock();
+}
+
+function option(group, key, value, label, className = '') {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = className;
   button.setAttribute('role', 'radio');
-  button.setAttribute('aria-checked', String(checked));
   button.setAttribute('aria-label', label);
   button.title = label;
-  button.addEventListener('click', onSelect);
+  button.addEventListener('click', () => choose(key, value));
+  group.append(button);
+  refreshSelections.push(() => button.setAttribute('aria-checked', String(settings[key] === value)));
   return button;
 }
 
-function renderTools() {
-  const buttons = TOOLS.map((tool) => {
-    const label = t(`blocks.tool.${tool}`);
-    const button = radioButton('', settings.tool === tool, label, () => {
-      settings.tool = tool;
-      save();
-      renderDock();
-      scene?.setGhost(null);
-    });
-    button.textContent = label;
-    return button;
+function addShapes(group, extra = false) {
+  SHAPES.forEach(({ id }) => {
+    const quick = QUICK_SHAPES.has(id);
+    if (extra && quick) return;
+    const label = t(`blocks.shape.${id}`);
+    const button = option(group, 'shape', id, label, 'shape-button');
+    if (!extra && !quick) button.dataset.secondary = '';
+    button.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true" stroke="#2b2140" stroke-width="2.5" stroke-linejoin="round">${SHAPE_ICONS[id]}</svg>`;
+    const icon = button.firstElementChild;
+    refreshSelections.push(() => icon.setAttribute('fill', settings.color));
   });
-  els.tools.replaceChildren(...buttons);
-
-  const finishes = ['plain', 'textured'].map((id) => {
-    const label = t(`blocks.finish.${id}`);
-    const button = radioButton('', settings.finish === id, label, () => {
-      settings.finish = id;
-      save();
-      renderDock();
-    });
-    button.textContent = label;
-    return button;
-  });
-  els.finish.replaceChildren(...finishes);
 }
 
-function renderShapes() {
-  const buttons = SHAPES.map((shape) => {
-    const button = radioButton('shape-button', settings.shape === shape.id, t(`blocks.shape.${shape.id}`), () => {
-      settings.shape = shape.id;
-      settings.tool = 'build';
-      save();
-      renderDock();
-    });
-    button.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true" fill="${settings.color}" stroke="#2b2140" stroke-width="2.5" stroke-linejoin="round">${SHAPE_ICONS[shape.id]}</svg>`;
-    return button;
-  });
-  els.shapes.replaceChildren(...buttons);
-}
-
-function renderColors() {
-  const buttons = COLORS.map((color) => {
-    const button = radioButton('swatch', settings.color === color, t('blocks.colorNamed', { hex: color }), () => {
-      settings.color = color;
-      save();
-      renderDock();
-    });
-    button.style.background = color;
-    return button;
+function addColors(group, extra = false) {
+  COLORS.forEach((value) => {
+    const quick = QUICK_COLORS.has(value);
+    if (extra && quick) return;
+    const button = option(group, 'color', value, t('blocks.colorNamed', { hex: value }), 'swatch');
+    if (!extra && !quick) button.dataset.secondary = '';
+    button.style.setProperty('--swatch', value);
   });
   const custom = document.createElement('label');
   custom.className = 'swatch custom-color';
+  if (!extra) custom.dataset.secondary = '';
   custom.title = t('blocks.anyColor');
-  custom.innerHTML = '<input type="color">';
-  custom.querySelector('input').setAttribute('aria-label', t('blocks.anyColor'));
-  const input = custom.querySelector('input');
-  input.value = settings.color;
-  if (!COLORS.includes(settings.color)) {
-    custom.setAttribute('aria-checked', 'true');
-    custom.style.background = settings.color;
-  }
-  input.addEventListener('input', () => {
-    settings.color = input.value;
-    save();
-    renderDock();
+  const input = document.createElement('input');
+  input.type = 'color';
+  input.setAttribute('aria-label', t('blocks.anyColor'));
+  input.addEventListener('input', () => choose('color', input.value));
+  custom.append(input);
+  group.append(custom);
+  refreshSelections.push(() => {
+    // Don't recreate the native input while iOS's color picker is open.
+    if (input.value !== settings.color) input.value = settings.color;
+    const selected = !COLORS.includes(settings.color);
+    custom.classList.toggle('is-selected', selected);
+    custom.style.setProperty('--swatch', selected ? settings.color : '');
   });
-  els.colors.replaceChildren(...buttons, custom);
 }
 
-function renderTextures() {
-  els.textures.hidden = settings.finish !== 'textured';
-  const buttons = TEXTURES.map((texture) => {
-    const button = radioButton('swatch texture-swatch', settings.texture === texture, t(`blocks.texture.${texture}`), () => {
-      settings.texture = texture;
-      save();
-      renderDock();
-    });
-    button.style.backgroundImage = `url(art/tex-${texture}.webp)`;
-    button.style.backgroundColor = settings.color;
-    return button;
+function addLooks(container) {
+  const finish = container.querySelector('.finish');
+  ['plain', 'textured'].forEach(id => {
+    const label = t(`blocks.finish.${id}`);
+    option(finish, 'finish', id, label).textContent = label;
   });
-  els.textures.replaceChildren(...buttons);
+  const textures = container.querySelector('.textures');
+  TEXTURES.forEach(id => {
+    const button = option(textures, 'texture', id, t(`blocks.texture.${id}`), 'swatch texture-swatch');
+    button.style.backgroundImage = `url(art/tex-${id}.webp)`;
+    refreshSelections.push(() => button.style.setProperty('--swatch', settings.color));
+  });
+  refreshSelections.push(() => { textures.hidden = settings.finish !== 'textured'; });
 }
 
-// Phones show one palette at a time. Each tab previews the current pick.
-function renderTabs() {
-  els.tabs.forEach((tab) => {
-    tab.setAttribute('aria-selected', String(tab.dataset.panel === els.dock.dataset.panel));
-  });
-  els.shapePreview.innerHTML = `<svg viewBox="0 0 48 48" fill="${settings.color}" stroke="#2b2140" stroke-width="3" stroke-linejoin="round">${SHAPE_ICONS[settings.shape]}</svg>`;
-  els.colorPreview.style.background = settings.color;
-  els.lookPreview.style.backgroundColor = settings.color;
-  els.lookPreview.style.backgroundImage = 'linear-gradient(135deg, rgb(255 255 255 / 0.55), transparent 55%)';
-  if (settings.finish === 'textured') {
-    els.lookPreview.style.backgroundImage = `url(art/tex-${settings.texture}.webp)`;
-  }
-}
-
-els.tabs.forEach((tab) => {
-  tab.addEventListener('click', () => {
-    els.dock.dataset.panel = tab.dataset.panel;
-    renderTabs();
-  });
-});
-
-function renderDock() {
-  renderTools();
-  renderShapes();
-  renderColors();
-  renderTextures();
-  renderTabs();
+function syncDock() {
+  refreshSelections.forEach(refresh => refresh());
   els.rotate.hidden = settings.tool !== 'build';
+  els.more.classList.toggle('has-selection',
+    !QUICK_SHAPES.has(settings.shape) || !QUICK_COLORS.has(settings.color) || settings.finish === 'textured');
+}
+
+function toggleMore(open, restoreFocus = true) {
+  els.extra.hidden = !open;
+  els.more.setAttribute('aria-expanded', String(open));
+  if (open) els.extraClose.focus({ preventScroll: true });
+  else if (restoreFocus) els.more.focus({ preventScroll: true });
+}
+
+function prepareDock() {
+  TOOLS.forEach(id => {
+    const label = t(`blocks.tool.${id}`);
+    option(els.tools, 'tool', id, label).textContent = label;
+  });
+  addShapes(els.shapes);
+  addColors(els.colors);
+  addShapes(els.extraShapes, true);
+  addColors(els.extraColors, true);
+  addLooks($('.desktop-look'));
+  addLooks(els.extra);
+  els.more.addEventListener('click', () => toggleMore(els.extra.hidden));
+  els.extraClose.addEventListener('click', () => toggleMore(false));
+  els.extra.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      toggleMore(false);
+    }
+  });
+  const compact = matchMedia('(max-width: 600px), (max-height: 500px) and (orientation: landscape)');
+  compact.addEventListener('change', () => {
+    if (!compact.matches) toggleMore(false, false);
+  });
+  syncDock();
 }
 
 /* ---------- Building ---------- */
@@ -620,7 +613,7 @@ setupFavoriteButton(els.favorite, GAME_ID, t('game.blocks.title'));
 /* ---------- Start ---------- */
 
 renderSound();
-renderDock();
+prepareDock();
 
 if (!hasWebGL()) {
   explainNoWebGL(els.loading);

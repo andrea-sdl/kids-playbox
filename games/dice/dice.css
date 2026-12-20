@@ -143,11 +143,13 @@ body[data-character="wizard"] {
   min-width: 0;
 }
 
-.picker legend {
+.picker summary {
+  width: fit-content;
   margin-bottom: 10px;
   font-weight: 800;
   font-size: 1.05rem;
   color: var(--ink-soft);
+  cursor: pointer;
 }
 
 .picker-options {
@@ -817,16 +819,20 @@ body[data-mascot="explorer"] .face {
   box-shadow: var(--shadow);
 }
 
-.results-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.roll-history > summary {
+  width: fit-content;
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 800;
+  cursor: pointer;
 }
 
-.results-panel h2 {
-  margin: 0;
-  font-size: 1.5rem;
+.roll-history > .results-panel {
+  margin-top: 8px;
 }
 
 .results-panel h3 {
@@ -968,33 +974,21 @@ body[data-mascot="explorer"] .face {
 
 @media (max-width: 480px) {
   .topbar {
-    padding-bottom: 6px;
-  }
-
-  .picker {
-    margin-bottom: 12px;
-  }
-
-  .picker legend {
-    margin-bottom: 6px;
-    font-size: 0.95rem;
-  }
-
-  .picker-options {
-    gap: 8px;
-  }
-
-  .picker-option {
-    padding: 4px 2px 6px;
-    font-size: 0.68rem;
-  }
-
-  .picker-option .mascot-svg {
-    width: 44px;
-  }
-
-  .picker-options {
+    padding: 8px 10px 6px;
     gap: 6px;
+  }
+
+  .topbar h1 {
+    min-width: 0;
+    font-size: 1.16rem;
+    overflow-wrap: anywhere;
+  }
+
+  .topbar .icon-button,
+  .stage > .focus-slot .icon-button {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
   }
 
   .look-switch {
@@ -1003,7 +997,9 @@ body[data-mascot="explorer"] .face {
   }
 
   .look-option {
-    min-height: 40px;
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
     padding-right: 3px;
   }
 
@@ -1017,7 +1013,8 @@ body[data-mascot="explorer"] .face {
   }
 
   .stage {
-    grid-template-columns: 38% 1fr;
+    --die-size: clamp(42px, 12vw, 54px);
+    grid-template-columns: 28% minmax(0, 1fr);
     min-height: 300px;
     padding: 8px;
   }
@@ -1039,9 +1036,6 @@ body[data-mascot="explorer"] .face {
 
   .controls {
     gap: 10px;
-  }
-
-  .controls {
     flex-wrap: nowrap;
   }
 
@@ -1064,7 +1058,7 @@ body[data-mascot="explorer"] .face {
 /* ---------- Focus mode: the stage takes the free space ---------- */
 
 body.is-immersive .picker,
-body.is-immersive .results-panel {
+body.is-immersive .roll-history {
   display: none;
 }
 
@@ -1082,46 +1076,192 @@ body.is-immersive .controls {
 }
 
 
-/* Short landscape/fullscreen: reserve room for the dice and controls rather
-   than requiring a portrait-height stage. Theme artwork and layout are unchanged. */
-@media (max-height: 500px) and (orientation: landscape) {
-  .stage,
-  body.is-immersive .stage {
-    min-height: max(215px, calc(100dvh - 163px));
-    grid-template-columns: minmax(100px, 30%) 1fr;
-    padding: 8px 12px;
+/* Keep the selection handy without making it part of the playing area. */
+@media (max-width: 480px), (max-height: 500px) and (orientation: landscape) {
+  .picker {
+    position: relative;
+    z-index: 6;
+    margin: 0 0 8px;
   }
 
-  .stage { --die-size: clamp(29px, 9.5dvh, 49px); }
+  .picker summary {
+    min-height: 44px;
+    margin: 0;
+    padding: 10px 12px;
+    border: 2px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 0.92rem;
+    line-height: 20px;
+  }
 
-  .buddy { max-width: min(230px, 28dvh); }
+  .picker-options {
+    position: absolute;
+    inset-block-start: calc(100% + 4px);
+    inset-inline-end: 0;
+    width: min(335px, 100%);
+    padding: 10px;
+    border: 2px solid var(--line);
+    border-radius: 16px;
+    background: var(--bg);
+    box-shadow: var(--shadow);
+    gap: 6px;
+  }
+
+  .picker-option {
+    min-height: 54px;
+    padding: 4px 1px;
+    border-width: 2px;
+    border-radius: 11px;
+    font-size: 0.66rem;
+  }
+
+  .picker-option .mascot-svg {
+    width: 26px;
+  }
+
+  .picker-option:has(input:checked) {
+    transform: none;
+    box-shadow: 0 4px 0 var(--line);
+  }
+
+  .picker-option:has(input:checked)::after {
+    inset: -4px;
+    border-width: 2px;
+    border-radius: 14px;
+  }
+}
+
+/* At short landscape heights the dice and their controls sit side by side.
+   The normal page can still scroll to history, never just to reach Roll. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .topbar {
+    min-height: 54px;
+    padding: 3px 12px;
+    gap: 7px;
+  }
+
+  .topbar h1 {
+    font-size: 1.35rem;
+  }
+
+  .topbar .icon-button,
+  .count-control .icon-button,
+  .stage > .focus-slot .icon-button {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .dice-page,
+  body.is-immersive .dice-page {
+    --dice-header: 54px;
+    --dice-safe-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(174px, 26%, 232px);
+    grid-template-areas: "stage picker" "stage result" "stage controls" "history history";
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    align-content: start;
+    flex: none;
+    gap: 8px 12px;
+    padding: 4px 12px 14px;
+  }
+
+  body.is-immersive .dice-page {
+    --dice-header: 0px;
+    grid-template-areas: "stage result" "stage controls";
+    grid-template-rows: auto minmax(0, 1fr);
+    padding-block-end: var(--dice-safe-bottom);
+  }
+
+  .picker { grid-area: picker; margin: 0; }
+  .picker summary { width: auto; }
+  .picker-options { width: min(325px, 55vw); }
+  .roll-history { grid-area: history; }
+
+  .stage,
+  body.is-immersive .stage {
+    grid-area: stage;
+    min-height: max(204px, calc(var(--app-height) - var(--dice-header) - var(--dice-safe-bottom) - 4px));
+    grid-template-columns: 25% minmax(0, 1fr);
+    padding: 8px 10px;
+    --die-size: clamp(27px, 9.5dvh, 49px);
+  }
+
+  body.is-immersive .buddy,
+  .buddy { max-width: min(120px, 32dvh); }
 
   .bubble {
-    max-width: 190px;
+    max-width: min(190px, 34vw);
     padding: 5px 8px;
     font-size: 0.9rem;
   }
 
+  .look-switch {
+    top: 6px;
+    right: 6px;
+    padding: 2px;
+  }
+
+  .look-option {
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+    padding: 2px;
+  }
+
+  .look-option span { display: none; }
+
   .result {
-    min-height: 47px;
-    margin: 8px 0;
+    grid-area: result;
+    min-width: 0;
+    min-height: 44px;
+    margin: 0;
+    gap: 8px;
   }
 
   .result-total {
-    min-width: 45px;
-    height: 45px;
-    font-size: 1.65rem;
+    min-width: 44px;
+    height: 44px;
+    font-size: 1.55rem;
     border-radius: 14px;
   }
 
+  .result-detail {
+    font-size: clamp(0.78rem, 3.3dvh, 0.96rem);
+    line-height: 1.18;
+  }
+
+  .controls {
+    grid-area: controls;
+    display: grid;
+    align-self: end;
+    gap: 6px;
+    margin: 0;
+  }
+
+  .count-control {
+    justify-content: space-between;
+    gap: 3px;
+  }
+
+  .count-value {
+    min-width: 0;
+    font-size: 0.92rem;
+  }
+
   .roll-button {
-    min-height: 48px;
+    min-width: 0;
+    min-height: 44px;
+    padding: 5px 8px;
     font-size: 1.25rem;
   }
 
   .mat {
-    min-height: 69%;
-    padding: 10px 12px;
+    min-height: 68%;
+    margin-left: 4px;
+    padding: 8px;
   }
 }
 

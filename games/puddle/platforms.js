@@ -42,3 +42,10 @@ export function crossing(player, previousY, platforms, time) {
     );
   });
 }
+
+// The first and last ledges can sit under the side buttons in a short,
+// wide view. Give the camera room beyond each end without changing physics.
+export function followRunner(x, end, width, wideTouch) {
+  const edgeRoom = wideTouch ? width * 0.26 : 0;
+  return Math.max(wideTouch ? -edgeRoom : 0, Math.min(x - width * 0.31, Math.max(0, end - width) + edgeRoom));
+}

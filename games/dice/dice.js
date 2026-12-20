@@ -63,6 +63,34 @@ let loadingMusic = false;
 // Browsers block audio until the first tap or key press.
 let audioAllowed = false;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const compactLayout = window.matchMedia('(max-width: 480px), (max-height: 500px) and (orientation: landscape)');
+const picker = $('.picker');
+const historyPanel = $('.roll-history');
+
+function syncDisclosures() {
+  picker.open = historyPanel.open = !compactLayout.matches;
+}
+
+compactLayout.addEventListener('change', syncDisclosures);
+syncDisclosures();
+
+function closePicker() {
+  picker.open = false;
+  picker.querySelector('summary').focus({ preventScroll: true });
+}
+
+picker.addEventListener('keydown', (event) => {
+  if (compactLayout.matches && picker.open && event.key === 'Escape') {
+    event.preventDefault();
+    closePicker();
+  }
+});
+
+// Keep the keyboard in the native radio group while arrow keys browse it.
+// A pointer selection dismisses the little phone chooser immediately.
+picker.addEventListener('click', (event) => {
+  if (compactLayout.matches && event.detail && event.target.matches('input[type="radio"]')) closePicker();
+});
 
 function save() {
   writeJSON(STORE_KEY, state);

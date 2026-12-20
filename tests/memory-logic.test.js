@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SIZES,
+  boardWidths,
   buildDeck,
   freeCellIndex,
   isBetter,
@@ -15,6 +16,21 @@ import { THEME_INFO } from '../games/memory/themes.js';
 import { FLAGS } from '../games/memory/flags.js';
 
 const keys = Array.from({ length: 30 }, (_, i) => `item-${i}`);
+
+test('a four-by-four touch board fits a short landscape table at usable sizes', () => {
+  const dims = boardWidths({ width: 420, height: 208, size: 4, gap: 4, cardRatio: 1, maxWidth: 900, minTouch: 44 });
+  assert.deepEqual(dims, { fit: 208, playable: 208 });
+});
+
+test('a seven-by-seven touch board pans at a readable size and fits on demand', () => {
+  const dims = boardWidths({ width: 420, height: 208, size: 7, gap: 4, cardRatio: 1, maxWidth: 900, minTouch: 44 });
+  assert.deepEqual(dims, { fit: 208, playable: 332 });
+});
+
+test('portrait fit accounts for both card proportions and fixed board gaps', () => {
+  const dims = boardWidths({ width: 340, height: 300, size: 7, gap: 4, cardRatio: 1.25, maxWidth: 900, minTouch: 44 });
+  assert.deepEqual(dims, { fit: 244, playable: 332 });
+});
 
 test('each grid size has the right number of pairs', () => {
   assert.deepEqual(SIZES.map(pairsFor), [8, 12, 18, 24]);

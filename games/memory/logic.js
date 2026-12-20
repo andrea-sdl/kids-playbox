@@ -4,6 +4,15 @@ export const SIZES = [4, 5, 6, 7];
 export const THEMES = ['animals', 'space', 'countries', 'photos'];
 export const CARD_BACKS = ['classic', 'wood', 'galaxy', 'candy'];
 
+// Board width at "Fit" and at the default readable touch size. Gaps don't
+// scale with the cards, so count them separately along each edge.
+export function boardWidths({ width, height, size, gap, cardRatio, maxWidth, minTouch }) {
+  const gaps = gap * (size - 1);
+  const fit = Math.max(1, Math.floor(Math.min(width, (height - gaps) / cardRatio + gaps, maxWidth)));
+  const targetWidth = minTouch * Math.max(1, 1 / cardRatio);
+  return { fit, playable: Math.max(fit, size * targetWidth + gaps) };
+}
+
 // Odd grids (5x5, 7x7) have one free card in the middle, so every other
 // card has a partner.
 export function pairsFor(size) {

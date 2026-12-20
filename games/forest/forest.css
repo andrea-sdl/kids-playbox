@@ -690,8 +690,8 @@ header.compact > .toolbar-items {
     width: 16px;
   }
   .location {
-    bottom: 80px;
-    left: 16px;
+    bottom: calc(max(19px, env(safe-area-inset-bottom)) + 58px);
+    left: max(16px, env(safe-area-inset-left));
     max-width: 50%;
   }
   #panel-body {
@@ -737,10 +737,11 @@ header.compact > .toolbar-items {
     bottom: 10px;
   }
   .playbar {
-    bottom: 8px;
+    bottom: max(8px, env(safe-area-inset-bottom));
   }
   .location {
-    bottom: 50px;
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 58px);
+    left: max(var(--pad), env(safe-area-inset-left));
   }
   .location h2 {
     font-size: 23px;
@@ -953,4 +954,22 @@ header.compact > .toolbar-items {
 }
 @media (min-width: 3200px) and (min-height: 1600px) {
   .title-block, .credits, .location, .playbar, header, #panel { zoom: 1.9; }
+}
+
+@media (pointer: coarse) and (max-height: 440px) and (orientation: landscape) {
+  .title-block {
+    left: max(7vw, env(safe-area-inset-left));
+    max-width: min(57vw, 45ch);
+    top: 45%;
+  }
+  .credits {
+    left: max(var(--pad), env(safe-area-inset-left));
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .intro-actions button { min-height: 44px; }
+  .text-link { border-bottom-color: transparent; text-decoration: underline; text-underline-offset: 4px; }
+  #toast {
+    top: calc(max(8px, env(safe-area-inset-top)) + 52px);
+    max-width: min(50vw, 34ch);
+  }
 }

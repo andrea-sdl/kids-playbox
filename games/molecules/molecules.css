@@ -32,7 +32,7 @@ body {
   height: calc(var(--app-height) - 76px);
   min-height: 520px;
   max-height: 940px;
-  padding-bottom: 12px;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
 }
 
 /* ---------- Level bar ---------- */
@@ -743,4 +743,111 @@ body.is-immersive main.lab {
   padding-left: 8px;
   padding-right: 8px;
   padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+
+/* Use the width of a horizontal phone for the atom tray and recipe.
+   The bench stays in place while the optional recipe can scroll. */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 600px) {
+  .topbar { padding-block: 4px 5px; }
+  .topbar h1 { font-size: 1.35rem; }
+
+  .lab,
+  body.is-immersive main.lab {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(135px, 20vw, 175px) auto;
+    grid-template-areas:
+      'level level level'
+      'bench goal tray';
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 7px;
+    height: calc(var(--app-height) - 57px);
+    min-height: 0;
+    padding: 2px 8px max(8px, env(safe-area-inset-bottom));
+  }
+
+  body.is-immersive main.lab {
+    height: var(--app-height);
+    padding-top: 8px;
+  }
+
+  .level-bar { grid-area: level; }
+  .lab-body { display: contents; }
+  .bench { grid-area: bench; }
+  .goal { grid-area: goal; }
+
+  .level-bar .chunky-button {
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .level-bar .icon-button { width: 44px; }
+  .mode label { padding-block: 6px; }
+
+  .tray {
+    grid-area: tray;
+    grid-template-columns: repeat(2, minmax(48px, 1fr));
+    grid-template-rows: repeat(3, minmax(44px, 1fr));
+    gap: 4px;
+    align-self: stretch;
+  }
+
+  .tray-atom {
+    min-height: 44px;
+    padding: 3px 4px;
+    border-radius: 12px;
+  }
+
+  .tray-atom svg {
+    width: clamp(24px, 9.5dvh, 38px);
+    height: clamp(24px, 9.5dvh, 38px);
+  }
+
+  .tray-name { display: none; }
+  .tray-hands i { width: 6px; height: 6px; }
+
+  .goal {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    order: 0;
+    gap: 3px;
+    padding: 6px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    text-align: center;
+  }
+
+  .goal > * { flex: 0 0 auto; }
+
+  .goal .goal-picture {
+    height: clamp(38px, 19dvh, 78px);
+    margin: 0;
+  }
+
+  .goal-label { display: none; }
+  .goal-name,
+  .goal.is-hard .goal-name { font-size: 1.02rem; }
+  .goal-formula { font-size: 1rem; }
+  .goal-mystery { margin: 3px 0; font-size: 0.83rem; }
+  .goal-atoms { gap: 3px; justify-content: center; }
+  .chip { font-size: 0.82rem; padding: 1px 5px 1px 1px; }
+  .chip svg { width: 17px; height: 17px; }
+  .hint-button { min-height: 44px; padding: 3px 10px; }
+
+  .bench-tools {
+    top: 3px;
+    left: 3px;
+    right: 3px;
+    gap: 4px;
+  }
+
+  .status {
+    bottom: 3px;
+    left: 3px;
+    right: 3px;
+    min-height: calc(2.4em + 6px);
+    padding: 3px 6px;
+    font-size: 0.78rem;
+    line-height: 1.18;
+  }
 }

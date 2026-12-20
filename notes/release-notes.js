@@ -7,6 +7,9 @@ import { addStrings } from '../shared/i18n.js';
 
 addStrings({
   en: {
+    'changes.v67.app': "Game controls stay within reach on short landscape phone screens.",
+    'changes.v67.blocks': "Common brick shapes and colors sit beside the build area. Tap a swatch to change the color.",
+    'changes.v67.dice': "Roll stays within reach on short screens, with less space taken up by setup.",
     'changes.v65.app': "Rapid taps in games no longer trigger page zoom on touchscreens.",
     'changes.v64.app': "The joystick is 30% bigger again. Fullscreen play in Skate Star, Turbo Drive, Moth to the Moon, and Moonboot Rescue now fills the available space on phones.",
     'changes.v63.app': "The touch joystick is 30% bigger in Skate Star, Turbo Drive, and Moth to the Moon.",
@@ -117,6 +120,9 @@ addStrings({
     'changes.v1.dice': 'The very first game, with four buddies to throw the dice.',
   },
   it: {
+    'changes.v67.app': "I comandi di gioco restano a portata di mano anche sui telefoni in orizzontale.",
+    'changes.v67.blocks': "Le forme e i colori più usati sono accanto all’area di costruzione. Tocca un campione per cambiare colore.",
+    'changes.v67.dice': "Il pulsante Lancia rimane a portata di mano. Le impostazioni occupano meno spazio.",
     'changes.v65.app': "I tocchi rapidi nei giochi non attivano più lo zoom della pagina.",
     'changes.v64.app': "Il joystick è ancora più grande del 30%. Su telefono, Skate Star, Turbo Drive, Moth to the Moon e Moonboot Rescue ora riempiono lo spazio disponibile a schermo intero.",
     'changes.v63.app': "Il joystick touch è più grande del 30% in Skate Star, Turbo Drive e Moth to the Moon.",
@@ -227,6 +233,9 @@ addStrings({
     'changes.v1.dice': 'Il primissimo gioco, con quattro amici che lanciano i dadi.',
   },
   es: {
+    'changes.v67.app': "Los controles quedan al alcance incluso en pantallas bajas en horizontal.",
+    'changes.v67.blocks': "Las formas y los colores más usados quedan junto a la zona de construcción. Toca una muestra para cambiar de color.",
+    'changes.v67.dice': "El botón Tirar queda al alcance y los ajustes ocupan menos espacio.",
     'changes.v65.app': "Los toques rápidos en los juegos ya no amplían la página.",
     'changes.v64.app': "El joystick crece otro 30 %. Skate Star, Turbo Drive, Moth to the Moon y Moonboot Rescue ahora ocupan todo el espacio disponible en el móvil al jugar a pantalla completa.",
     'changes.v63.app': "El joystick táctil es un 30 % más grande en Skate Star, Turbo Drive y Moth to the Moon.",
@@ -337,6 +346,9 @@ addStrings({
     'changes.v1.dice': 'El primer juego, con cuatro amigos que lanzan los dados.',
   },
   'pt-BR': {
+    'changes.v67.app': "Os controles ficam ao alcance mesmo em telas baixas na horizontal.",
+    'changes.v67.blocks': "As formas e cores mais usadas ficam ao lado da área de construção. Toque numa amostra para mudar de cor.",
+    'changes.v67.dice': "O botão Jogar fica ao alcance e as opções ocupam menos espaço.",
     'changes.v65.app': "Toques rápidos nos jogos não ampliam mais a página.",
     'changes.v64.app': "O joystick ficou mais 30% maior. No celular, Skate Star, Turbo Drive, Moth to the Moon e Moonboot Rescue agora ocupam todo o espaço disponível em tela cheia.",
     'changes.v63.app': "O joystick na tela ficou 30% maior em Skate Star, Turbo Drive e Moth to the Moon.",
@@ -447,6 +459,9 @@ addStrings({
     'changes.v1.dice': 'O primeiro jogo, com quatro amigos que jogam os dados.',
   },
   de: {
+    'changes.v67.app': "Die Steuerung bleibt auch im Querformat auf niedrigen Handybildschirmen erreichbar.",
+    'changes.v67.blocks': "Häufige Formen und Farben stehen neben der Baufläche. Tippe auf ein Farbfeld, um die Farbe zu wechseln.",
+    'changes.v67.dice': "Würfeln bleibt gut erreichbar, während die Einstellungen weniger Platz brauchen.",
     'changes.v65.app': "Schnelles Tippen in Spielen löst keinen Seitenzoom mehr aus.",
     'changes.v64.app': "Der Joystick ist nochmals 30 % größer. Skate Star, Turbo Drive, Moth to the Moon und Moonboot Rescue nutzen im Vollbild jetzt den gesamten verfügbaren Platz auf dem Handy.",
     'changes.v63.app': "Der Touch-Joystick ist in Skate Star, Turbo Drive und Moth to the Moon um 30 % größer.",

@@ -303,10 +303,13 @@ function measure() {
   if (box.width === 0 || box.height === 0) {
     return;
   }
-  // Atoms shrink a little on narrow screens.
-  const scale = Math.min(1, Math.max(0.72, box.width / 560));
+  // Keep the manipulative area usable when a short landscape viewport
+  // has rendered controls above and below it. Fit dimensions without
+  // changing bond distances in the task's drawing coordinates.
   const tools = els.undo.getBoundingClientRect().bottom - box.top;
   const status = box.bottom - els.status.getBoundingClientRect().top;
+  const usableHeight = box.height - tools - status;
+  const scale = Math.min(1, Math.max(0.72, box.width / 560), Math.max(0.55, usableHeight / 170));
   area = {
     width: box.width / scale,
     height: box.height / scale,
@@ -351,6 +354,7 @@ function renderWorkspace() {
     });
     return `
       <g class="${classes}" data-id="${atom.id}" transform="translate(${atom.x} ${atom.y})" tabindex="0" role="button" aria-pressed="${atom.id === selected}" aria-label="${label}">
+        <circle aria-hidden="true" fill="transparent" r="${Math.max(radius, 22 / area.scale)}"/>
         <g class="atom-body">
           <circle class="pick-ring" r="${radius + 7}"/>
           <g class="free-hands">${handMarkup(atom, radius)}</g>

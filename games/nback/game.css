@@ -310,3 +310,126 @@ kbd {
     transition: background-color 0.08s ease;
   }
 }
+
+/* A phone held horizontally has spare width, not spare height. Keep the
+   stimulus and responses side by side instead of above one another. */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 600px) {
+  .topbar {
+    padding-block: 4px 5px;
+  }
+
+  .topbar h1 {
+    font-size: 1.35rem;
+  }
+
+  main {
+    position: relative;
+    max-width: 50rem;
+    padding: 5px 12px max(8px, env(safe-area-inset-bottom));
+  }
+
+  body.is-immersive main {
+    padding-inline: 12px;
+  }
+
+  main > .focus-slot {
+    position: absolute;
+    top: 8px;
+    inset-inline-end: 12px;
+  }
+
+  body.is-immersive main {
+    /* Keep the exit-fullscreen button visible across all game screens. */
+    padding-inline-end: 68px;
+  }
+
+  .setup {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(102px, 0.48fr);
+    grid-template-areas:
+      'help help help'
+      'mode level level'
+      'speed hint start'
+      'best best best';
+    gap: 7px 12px;
+    align-items: end;
+    padding-top: 2px;
+  }
+
+  .setup .help {
+    grid-area: help;
+    font-size: 0.88rem;
+    line-height: 1.3;
+  }
+
+  .choice-mode { grid-area: mode; }
+  .choice-level { grid-area: level; }
+  .choice-speed { grid-area: speed; }
+  .hint-toggle { grid-area: hint; }
+  .start-button { grid-area: start; }
+  .best-line { grid-area: best; align-self: center; }
+  .best-line:empty { display: none; }
+
+  .choice legend {
+    margin-bottom: 4px;
+    font-size: 0.95rem;
+  }
+
+  .options { gap: 6px; }
+
+  .option {
+    min-height: 44px;
+    padding-block: 3px;
+  }
+
+  .play {
+    grid-template-columns: minmax(0, 1fr) minmax(180px, 1fr);
+    grid-template-areas:
+      'turn turn'
+      'stimulus inputs'
+      'stimulus stop';
+    align-items: center;
+    gap: 4px 16px;
+  }
+
+  .turn-line { grid-area: turn; min-height: 1.2em; }
+  .board,
+  .number-display { grid-area: stimulus; }
+  .answers,
+  .keypad { grid-area: inputs; }
+  .stop-button {
+    grid-area: stop;
+    min-height: 44px;
+    padding-block: 4px;
+  }
+
+  .board {
+    width: min(100%, 45dvh);
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .number-display {
+    width: min(100%, 44dvh);
+    font-size: min(6rem, 27dvh);
+  }
+
+  .keypad {
+    gap: 5px;
+    width: min(100%, 16rem);
+  }
+
+  .keypad .answer,
+  .answers .answer {
+    min-height: 44px;
+    padding: 4px 8px;
+    font-size: 1rem;
+  }
+
+  .keypad .answer {
+    font-size: 1.2rem;
+  }
+
+  .result {
+    gap: 8px;
+  }
+}
