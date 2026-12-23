@@ -1,3 +1,6 @@
+import { standsStill } from '../../gfx/shading.js';
+import { matchTiling, normalMapFrom } from '../../gfx/surface.js';
+
 // The model origin follows each gameplay anchor. The pod's local forward axis is +X.
 const TAU = Math.PI * 2;
 
@@ -54,8 +57,8 @@ function paintMaps(T, m, textures) {
   panels.map = coating;
   // The burned tile edges and recessed tooling now respond to grazing
   // light as relief rather than remaining a fixed photographic shade.
-  panels.bumpMap = coating;
-  panels.bumpScale = 0.027;
+  panels.normalMap = matchTiling(normalMapFrom(coating.image, { strength: 1.4 }), coating);
+  textures.push(panels.normalMap);
   panels.roughnessMap = coating;
   panels.roughness = 0.62;
   m.panels = panels;
@@ -73,7 +76,7 @@ function paintMaps(T, m, textures) {
     }
     c.fillRect(8, 134, 465, 3);
   });
-  m.livery = new T.MeshStandardMaterial({
+  m.livery = standsStill(new T.MeshStandardMaterial({
     map: plate,
     side: T.DoubleSide,
     transparent: true,
@@ -83,7 +86,7 @@ function paintMaps(T, m, textures) {
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
-  });
+  }));
   const hatch = surface(360, 128, (c) => {
     c.strokeStyle = '#c77732';
     c.lineWidth = 6;

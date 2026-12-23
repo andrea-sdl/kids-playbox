@@ -69,10 +69,10 @@ function pickQuality() {
     const constrained = (limitedMemory && navigator.deviceMemory <= 2) || (limitedCores && navigator.hardwareConcurrency <= 2);
     return {
       name: 'low', ...phoneRenderProfile(window.devicePixelRatio, constrained),
-      shadowSize: constrained ? 512 : 1024, msaa: 0, laps: 3, plants: 0.5,
+      shadowSize: constrained ? 512 : 1024, laps: 3, plants: 0.5,
     };
   }
-  return { name: 'high', initial: 0, bestLevel: 0, maxRatio: Math.min(window.devicePixelRatio, 2), pixels: 5600000, shadowSize: 2048, msaa: 4, laps: 4, plants: 1 };
+  return { name: 'high', initial: 0, bestLevel: 0, maxRatio: Math.min(window.devicePixelRatio, 2), pixels: 5600000, shadowSize: 2048, laps: 4, plants: 1 };
 }
 
 // Level zero keeps the full art direction. Lower levels bring in the
@@ -97,6 +97,7 @@ const LOOKS = {
     hemiSky: '#c9e6f4', hemiGround: '#776c56', hemiPower: 0.77, clouds: 0.54, exposure: 0.96,
     bloom: 0.12, threshold: 1, radius: 0.55, rays: 0.12, rayFloor: 2.4, flare: 0.3,
     vignette: 0.14, grain: 0.003, aberration: 0, saturation: 1.01, contrast: 1.10, tint: '#fffdf5', shadowTint: '#000612',
+    haze: 0.3, hazeHeight: 420,
   },
   mountain: {
     top: '#2059a1', horizon: '#dbe9f5', bottom: '#c0d0e6', fog: '#c5d6e8', fogDensity: 0.00099,
@@ -104,6 +105,7 @@ const LOOKS = {
     hemiSky: '#cee3ff', hemiGround: '#768bb6', hemiPower: 0.84, clouds: 0.42, exposure: 0.86,
     bloom: 0.11, threshold: 1.3, radius: 0.55, rays: 0.12, rayFloor: 2.6, flare: 0.3,
     vignette: 0.18, grain: 0.0035, aberration: 0, saturation: 0.99, contrast: 1.10, tint: '#fff8f0', shadowTint: '#000814',
+    haze: 0.28, hazeHeight: 480,
   },
   // Late sunlight over the canyon reservoir.
   desert: {
@@ -112,6 +114,7 @@ const LOOKS = {
     hemiSky: '#d8e2fb', hemiGround: '#9b705c', hemiPower: 0.86, clouds: 0.35, exposure: 0.98,
     bloom: 0.11, threshold: 1.15, radius: 0.6, rays: 0.12, rayFloor: 2.8, flare: 0.3,
     vignette: 0.19, grain: 0.0035, aberration: 0, saturation: 0.97, contrast: 1.10, tint: '#fff6e8', shadowTint: '#05050b',
+    haze: 0.34, hazeHeight: 420,
   },
 };
 
@@ -318,21 +321,14 @@ export function createScene(container) {
     scene.environmentIntensity = 0.65;
   }
 
-  // The scene is drawn with smooth edges (multisampling) into a bright
-  // picture, then finished: glow, sun shafts, flares and the color grade.
-  const pipeline = createPipeline(renderer, scene, camera, {
-    full: quality.name === 'high',
-    contactAO: quality.name === 'high',
-    halfBloom: true,
-    compactHDR: quality.name === 'low',
-    msaa: quality.msaa,
-    phoneGlow: quality.retina,
-  });
+  // The scene is drawn into a bright picture, then finished: shading,
+  // reflections, smooth edges, streaks, glow and the color grade.
+  const pipeline = createPipeline(renderer, scene, camera, { full: quality.name === 'high' });
 
   const dot = softDotTexture();
   const effects = createEffects(scene, dot);
   const contact = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
-    map: contactShadowTexture(), color: '#222630', transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
+    map: contactShadowTexture(), color: '#222630', transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
   }));
   contact.geometry.rotateX(-Math.PI / 2);
   contact.renderOrder = 1;
@@ -470,6 +466,9 @@ export function createScene(container) {
       return;
     }
     scene.remove(world);
+    letters.forEach(({ medal }) => pipeline.forget(medal));
+    train?.cars.forEach(pipeline.forget);
+    lakeRail?.cars.forEach(pipeline.forget);
     const resources = new Set(owned);
     world.traverse((object) => {
       if (object.geometry && !object.userData.sharedGeometry && !SHARED.has(object.geometry)) {
@@ -845,7 +844,9 @@ export function createScene(container) {
     const material = new THREE.MeshStandardMaterial({
       map, normalMap: normals, normalScale: new THREE.Vector2(finish.normal, finish.normal),
       roughness: style.trackRoughness, envMapIntensity: finish.bounce,
-      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      // The factor grows as the picture gets smaller. Any more than this and
+      // the snow covers the board on phones.
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
     });
     // Sample the aggregate at its physical scale. The large map still
     // controls where the road, paint, wheel tracks and shoulders appear.
@@ -1283,7 +1284,9 @@ export function createScene(container) {
     const car = carriage.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.17 }));
     const cars = [car, car.clone(), car.clone()];
     world.add(...cars);
+    cars.forEach(pipeline.track);
     train = {
+      cars,
       update(time, riderZ) {
         const phase = 123 + time * 8;
         const lap = Math.round((riderZ - phase + LAP * 0.32) / LAP);
@@ -1459,6 +1462,7 @@ export function createScene(container) {
     });
     const grass = new THREE.MeshStandardMaterial({ map: art.ground && picture(art.ground), color: '#d3dfbc', roughness: 0.97 });
     lakeRail = lakesideRailway(lakeLine, terrainSurface, hill, HALF_WIDTH, props, masonry, hardware, far, grass);
+    lakeRail.cars.forEach(pipeline.track);
     world.add(lakeRail.group);
     streetEntrances.push(...japanCrossings);
     far.add(coastalPavement(hill, HALF_WIDTH, LAP, style.seaSide, art.pavement && picture(art.pavement), japanCrossings));
@@ -2191,7 +2195,7 @@ export function createScene(container) {
       medal.scale.setScalar(1.4);
       medal.castShadow = true;
       medal.receiveShadow = true;
-      world.add(medal);
+      world.add(pipeline.track(medal));
       return { medal, spot, base: spot.y, collected: false, pop: 0, color: LETTER_COLORS[i % LETTER_COLORS.length] };
     });
   }
@@ -2289,9 +2293,7 @@ export function createScene(container) {
     const settings = FRAME_LEVELS[level];
     fitResolution();
     effects.resize(height * pixelRatio);
-    pipeline.setSamples(level > 1 ? 0 : Math.min(quality.msaa, level === 0 ? 4 : 2));
-    pipeline.setBloomEnabled(level < 2 || (quality.retina && frames.level === 0));
-    pipeline.setLensDetail(level < 2);
+    pipeline.setDetail(frames.level);
     // At downhill speed a cached rider shadow slips visibly behind the
     // board. Keep it in step and spend the phone's savings on scenery.
     sun.castShadow = quality.retina || settings.shadows;
@@ -2309,6 +2311,11 @@ export function createScene(container) {
     scene,
     effects,
     shopFill,
+
+    // The rider moves by itself, so it needs to say where it was last frame.
+    track: pipeline.track,
+    forget: pipeline.forget,
+
     startRide() {
       lakeRail?.restart();
     },
@@ -2348,7 +2355,7 @@ export function createScene(container) {
         const previous = renderer.getRenderTarget();
         let compiling;
         try {
-          renderer.setRenderTarget(pipeline.composer.readBuffer);
+          renderer.setRenderTarget(pipeline.target);
           compiling = renderer.compileAsync(scene, camera);
         } finally {
           renderer.setRenderTarget(previous);
@@ -2362,6 +2369,7 @@ export function createScene(container) {
     // Shows the letters again, with new faces if the word changed.
     resetLetters(word) {
       letters.forEach(({ medal }) => {
+        pipeline.forget(medal);
         world.remove(medal);
         medal.material.map.dispose();
         owned.delete(medal.material.map);

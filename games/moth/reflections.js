@@ -52,7 +52,14 @@ function streetSurface(material, uniforms, wetness) {
         float fresnel = .035 + .88 * pow(1. - clamp(dot(eye,n),0.,1.), 4.);
         vec3 image = reflected(streetWorld, eye, n, mix(3.6,.65,pool));
         float coat = mix(.11*fresnel, .19+.78*fresnel, pool);
-        outgoingLight = mix(outgoingLight * mix(.77,.37,pool), image, coat);
+        float dry = mix(.77,.37,pool);
+        outgoingLight = mix(outgoingLight * dry, image, coat);
+        #ifdef SCREEN_NOTES
+          // The street has its own mirror, so it needs no other reflections.
+          litSun *= dry * (1. - coat);
+          litAmbient *= dry * (1. - coat);
+          litReflectance = 0.;
+        #endif
         #include <opaque_fragment>`,
       );
   };
@@ -106,8 +113,6 @@ function canalSurface(THREE, uniforms) {
         float glints = gasGlint(vec2(3.97,5.),eye,normal) + gasGlint(vec2(-4.02,-8.3),eye,normal);
         color += vec3(.90,.43,.12)*glints * (.48+.52*abs(c));
         gl_FragColor = vec4(color,1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
       }`,
   });
 }
@@ -126,7 +131,6 @@ export function createReflections(THREE, wetness) {
   const mirror = new THREE.PerspectiveCamera();
   const direction = new THREE.Vector3();
   const look = new THREE.Vector3();
-  const viewSize = new THREE.Vector2();
   const lastEye = new THREE.Vector3(Infinity, Infinity, Infinity);
   const lastDirection = new THREE.Vector3();
   const uniforms = {
@@ -138,13 +142,12 @@ export function createReflections(THREE, wetness) {
   let target,
     capturedAt = -Infinity;
 
-  function capture(renderer, scene, camera, time, level = 0, mobile = false) {
+  function capture(renderer, scene, camera, view, time, level = 0, mobile = false) {
     uniforms.wetTime.value = time;
     camera.getWorldDirection(direction);
-    renderer.getDrawingBufferSize(viewSize);
     const moving =
       lastEye.distanceToSquared(camera.position) > 0.0025 || lastDirection.dot(direction) < 0.9998;
-    const { width: w, height: h, interval } = reflectionBudget(viewSize.x, viewSize.y, level, moving, mobile);
+    const { width: w, height: h, interval } = reflectionBudget(view.width, view.height, level, moving, mobile);
     const resized = !target || target.width !== w || target.height !== h;
     const sinceCapture = time - capturedAt;
     if (!resized && sinceCapture >= 0 && sinceCapture < interval) return;

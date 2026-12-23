@@ -22,6 +22,16 @@ export function retinaPixelRatio(profile, level, width, height) {
   return native * RETINA_SCALE[level];
 }
 
+// The 3D scene can be drawn smaller than the screen: past frames fill in
+// the rest (see `temporal.js`). Dense phone screens gain the most, because
+// drawing the scene costs far more than enlarging it.
+const PHONE_SHADING = 0.6;
+const COMPUTER_PIXELS = 3_400_000;
+export function shadingScale(phone, ratio, pixels) {
+  if (phone) return Math.min(0.9, Math.max(PHONE_SHADING, 1.15 / ratio));
+  return Math.min(1, Math.max(0.67, Math.sqrt(COMPUTER_PIXELS / pixels)));
+}
+
 export function frameQuality(maxLevel, initialLevel = 0, bestLevel = 0) {
   let level = initialLevel;
   let frames = 0, elapsed = 0, slowWindows = 0, fastWindows = 0;

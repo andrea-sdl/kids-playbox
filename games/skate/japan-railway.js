@@ -254,5 +254,5 @@ export function lakesideRailway(alignment, terrain, hill, halfWidth, structure, 
     });
   }
   update(0, 0);
-  return { group, update, restart() { elapsed = 0; } };
+  return { group, cars, update, restart() { elapsed = 0; } };
 }

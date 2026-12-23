@@ -6,9 +6,6 @@ export const DRIVE_LEVELS = [
   {
     name: 'full',
     scale: 1,
-    samples: 4,
-    detailedLens: true,
-    bloom: true,
     shadowInterval: 1,
     lod: 1,
     distance: Infinity,
@@ -17,9 +14,6 @@ export const DRIVE_LEVELS = [
   {
     name: 'balanced',
     scale: 0.86,
-    samples: 2,
-    detailedLens: true,
-    bloom: true,
     shadowInterval: 2,
     lod: 0.83,
     distance: 620,
@@ -28,9 +22,6 @@ export const DRIVE_LEVELS = [
   {
     name: 'reduced',
     scale: 0.72,
-    samples: 0,
-    detailedLens: false,
-    bloom: false,
     shadowInterval: 2,
     lod: 0.64,
     distance: 460,
@@ -39,9 +30,6 @@ export const DRIVE_LEVELS = [
   {
     name: 'minimum',
     scale: 0.6,
-    samples: 0,
-    detailedLens: false,
-    bloom: false,
     shadowInterval: 0,
     lod: 0.45,
     distance: 325,
@@ -60,7 +48,6 @@ export function driveDevice({ dpr, shortSide, coarse, cores, memory }) {
       pixels: 5_000_000,
       initial: 0,
       bestLevel: 0,
-      msaa: 4,
       shadowSize: 2048,
       sceneryShadows: true,
     };
@@ -68,7 +55,6 @@ export function driveDevice({ dpr, shortSide, coarse, cores, memory }) {
   return {
     name: 'low',
     ...phoneRenderProfile(dpr, constrained),
-    msaa: 0,
     shadowSize: constrained ? 512 : 1024,
     sceneryShadows: false,
   };

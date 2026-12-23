@@ -7,12 +7,40 @@ import { createPollen } from './pollen.js';
 import { createLantern } from './lantern-view.js';
 
 import { localLighting } from '../../gfx/local-lighting.js';
+import { createPipeline } from '../../gfx/post.js';
 import { surfaceBudget } from '../../gfx/surface-budget.js';
+import { surroundings } from '../../gfx/surroundings.js';
+
+const LOOK = {
+  bloom: 0.5,
+  threshold: 0.9,
+  radius: 0.5,
+  vignette: 0.26,
+  grain: 0.02,
+  aberration: 0.004,
+  saturation: 1.05,
+  contrast: 1.03,
+  haze: 0.05,
+  sunColor: '#5f7fc0',
+  shadowTint: '#02040c',
+};
+
+// The city lights itself: a picture taken over one crossroads, with its
+// lamps, windows and moon. An evening blue stands in until every texture is
+// here.
+function lightFromCity(renderer, scene, city, moth) {
+  const take = surroundings(renderer, scene, 0x26374c);
+  THREE.DefaultLoadingManager.onLoad = () => {
+    take(new THREE.Vector3(0, 3, 0), 220, [moth]);
+    scene.environmentIntensity = 1.7;
+    city.ambient.intensity = 0.42;
+  };
+}
 
 function renderer3d(canvas, budget) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: true,
+    antialias: false,
     alpha: false,
     powerPreference: budget.mobile ? 'default' : 'high-performance',
   });
@@ -25,12 +53,17 @@ function renderer3d(canvas, budget) {
   renderer.toneMappingExposure = 1.07;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(59, 1, 0.08, 220);
+  const pipeline = createPipeline(renderer, scene, camera, { full: !budget.mobile });
+  pipeline.look(LOOK);
   const city = createCity(THREE, scene),
     moth = createMoth(THREE);
+  pipeline.setSun(city.moonDirection);
   scene.add(moth.group);
+  pipeline.track(moth.group);
   const lantern = createLantern(THREE, scene);
   const pollen = createPollen(THREE, scene);
   localLighting(THREE)(scene);
+  lightFromCity(renderer, scene, city, moth.group);
   let width = 0,
     height = 0,
     boomDistance = 2.65,
@@ -42,10 +75,13 @@ function renderer3d(canvas, budget) {
       if (!w || !h) { budget.reset(); return; }
       budget.update(w, h);
       if (renderer.getPixelRatio() !== budget.ratio) renderer.setPixelRatio(budget.ratio);
+      pipeline.setPixelRatio(budget.ratio);
+      pipeline.setDetail(budget.level);
       if (width !== w || height !== h) {
         width = w;
         height = h;
         renderer.setSize(w, h, false);
+        pipeline.setSize(w, h);
         camera.aspect = w / h;
         camera.fov = camera.aspect < 0.85 ? 66 : 59;
         camera.updateProjectionMatrix();
@@ -67,10 +103,10 @@ function renderer3d(canvas, budget) {
       moth.group.scale.setScalar(1.48);
       moth.update(lightTime(s.time), s.bank, s.glide);
       city.update(s.time, moth.group.position);
-      lantern(s, canvas.height, camera);
-      pollen(s, canvas.height);
-      city.reflect(renderer, camera, s.time, budget.level, budget.mobile);
-      renderer.render(scene, camera);
+      lantern(s, pipeline.target.height, camera);
+      pollen(s, pipeline.target.height);
+      city.reflect(renderer, camera, pipeline.target, s.time, budget.level, budget.mobile);
+      pipeline.render(s.time);
     },
   };
 }

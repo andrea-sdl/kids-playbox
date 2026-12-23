@@ -11,7 +11,6 @@ export function flightEffects(T, scene) {
       transparent: true,
       opacity,
       depthWrite: false,
-      toneMapped: false,
     });
     const mesh = dashed ? new T.LineSegments(geometry, material) : new T.Line(geometry, material);
     mesh.frustumCulled = false;
@@ -36,7 +35,7 @@ export function flightEffects(T, scene) {
     last = line(0xf6b885, 0.5, true);
   const lightDots = new T.InstancedMesh(
     new T.SphereGeometry(0.072, 8, 6),
-    new T.MeshBasicMaterial({ color: 0xffe6a4, toneMapped: false }),
+    new T.MeshBasicMaterial({ color: new T.Color(0xffe6a4).multiplyScalar(1.8) }),
     100,
   );
   const dot = new T.Matrix4();
@@ -44,7 +43,7 @@ export function flightEffects(T, scene) {
   scene.add(lightDots);
   const ring = new T.Mesh(
     new T.TorusGeometry(1.58, 0.045, 10, 64),
-    new T.MeshBasicMaterial({ color: 0xffe19b, toneMapped: false }),
+    new T.MeshBasicMaterial({ color: new T.Color(0xffe19b).multiplyScalar(1.8) }),
   );
   scene.add(ring);
   const sweepBand = new T.Mesh(

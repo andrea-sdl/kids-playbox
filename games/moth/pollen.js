@@ -37,7 +37,6 @@ export function createPollen(THREE, scene) {
         float radius=length(gl_PointCoord-.5)*2.;
         float dust=exp(-radius*radius*4.)*(1.-smoothstep(.66,1.,radius));
         gl_FragColor=vec4(mix(vec3(.32,.89,.82),vec3(1.,.79,.42),tint),glint*dust*.85);
-        #include <colorspace_fragment>
       }`,
     transparent: true,
     depthWrite: false,

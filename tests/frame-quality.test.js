@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { frameQuality } from '../gfx/frame-quality.js';
+import { frameQuality, shadingScale } from '../gfx/frame-quality.js';
 
 function runFrames(control, count, ms) {
   let changes = 0;
@@ -51,4 +51,13 @@ test('a phone recovers from slow frames within its rendering budget', () => {
   assert.equal(control.level, 2);
   runFrames(control, 2500, 1000 / 120);
   assert.equal(control.level, 2);
+});
+
+test('the scene is drawn smaller only where past frames can fill in the detail', () => {
+  assert.equal(shadingScale(true, 3, 3_000_000), 0.6);
+  assert.equal(shadingScale(true, 1, 400_000), 0.9);
+  assert.equal(shadingScale(false, 1, 1920 * 1080), 1);
+  assert.equal(shadingScale(false, 2, 3840 * 2160), 0.67);
+  const between = shadingScale(false, 2, 4_500_000);
+  assert(between > 0.67 && between < 1);
 });

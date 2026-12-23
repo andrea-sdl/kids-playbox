@@ -9,6 +9,7 @@ import * as THREE from '../../vendor/three/three.min.js';
 import { GRID, footprint, sunForHour } from './world.js';
 import { CELL_HEIGHT, geometryFor } from './shapes.js';
 import { createPipeline } from '../../gfx/post.js';
+import { standsStill } from '../../gfx/shading.js';
 import { normalMapFrom } from '../../gfx/surface.js';
 import { surfaceBudget } from '../../gfx/surface-budget.js';
 
@@ -83,6 +84,114 @@ function shadePicture() {
   return canvas;
 }
 
+// The light left in the sky when the sun is down: deep blue overhead, paler
+// near the ground, and an orange band where the sun went.
+function twilightDome() {
+  const material = standsStill(new THREE.ShaderMaterial({
+    uniforms: {
+      zenith: { value: new THREE.Color('#0a1330') },
+      horizon: { value: new THREE.Color('#2c3d70') },
+      ember: { value: new THREE.Color('#ff7a3c') },
+      toSun: { value: new THREE.Vector3(0, 0, 1) },
+      night: { value: 0 },
+      afterglow: { value: 0 },
+    },
+    vertexShader: `
+      varying vec3 vDirection;
+      void main() {
+        vDirection = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_Position.z = gl_Position.w;
+      }`,
+    fragmentShader: `
+      uniform vec3 zenith;
+      uniform vec3 horizon;
+      uniform vec3 ember;
+      uniform vec3 toSun;
+      uniform float night;
+      uniform float afterglow;
+      varying vec3 vDirection;
+      void main() {
+        vec3 direction = normalize(vDirection);
+        float up = max(direction.y, 0.0);
+        vec3 color = mix(horizon, zenith, 1.0 - exp(-up * 5.0)) * night;
+        float near = 0.5 + 0.5 * dot(normalize(direction.xz + 1e-5), normalize(toSun.xz + 1e-5));
+        color += ember * afterglow * exp(-up * 9.0) * near * near;
+        color += ember.brg * afterglow * 0.35 * exp(-up * 3.0) * near;
+        gl_FragColor = vec4(color, 1.0);
+      }`,
+    side: THREE.BackSide,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+  }));
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), material);
+  dome.frustumCulled = false;
+  return dome;
+}
+
+// Tufts of grass around the baseplate, thinning out with distance.
+function grassTufts(count) {
+  const blades = [];
+  const colors = [];
+  const normals = [];
+  const root = new THREE.Color('#57a038');
+  const tip = new THREE.Color('#a3dc6a');
+  for (let blade = 0; blade < 5; blade += 1) {
+    const turn = blade * 2.4;
+    const lean = 0.05 + (blade % 3) * 0.05;
+    const tall = 0.2 + ((blade * 7) % 5) * 0.035;
+    const at = [Math.cos(turn) * 0.05, Math.sin(turn) * 0.05];
+    const side = [-Math.sin(turn) * 0.016, Math.cos(turn) * 0.016];
+    const bent = (up) => [at[0] + Math.cos(turn) * lean * up * up, tall * up, at[1] + Math.sin(turn) * lean * up * up];
+    const [x, y, z] = bent(0.55);
+    const low = [[at[0] - side[0], 0, at[1] - side[1]], [at[0] + side[0], 0, at[1] + side[1]]];
+    const middle = [[x - side[0] * 0.75, y, z - side[1] * 0.75], [x + side[0] * 0.75, y, z + side[1] * 0.75]];
+    for (const corner of [low[0], low[1], middle[0], middle[0], low[1], middle[1], middle[0], middle[1], bent(1)]) {
+      blades.push(...corner);
+      const shade = root.clone().lerp(tip, corner[1] / tall);
+      colors.push(shade.r, shade.g, shade.b);
+      // Lit like the lawn they stand on, so they blend into it.
+      normals.push(Math.cos(turn) * 0.25, 1, Math.sin(turn) * 0.25);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(blades, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide, envMapIntensity: 0.4 });
+  // Thin blades catch the same light on both sides.
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;');
+  };
+  const tufts = new THREE.InstancedMesh(geometry, material, count);
+  const matrix = new THREE.Matrix4();
+  const up = new THREE.Vector3(0, 1, 0);
+  const spot = new THREE.Vector3();
+  const turn = new THREE.Quaternion();
+  const size = new THREE.Vector3();
+  let seed = 11;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  for (let i = 0; i < count; i += 1) {
+    do {
+      const reach = HALF + 0.12 + rand() ** 2 * 26;
+      const along = (rand() * 2 - 1) * reach;
+      const side = rand() < 0.5 ? -reach : reach;
+      if (rand() < 0.5) spot.set(side, -0.21, along);
+      else spot.set(along, -0.21, side);
+    } while (Math.max(Math.abs(spot.x), Math.abs(spot.z)) < HALF + 0.1);
+    turn.setFromAxisAngle(up, rand() * Math.PI * 2);
+    const grown = 0.6 + rand() * 0.9;
+    size.set(grown * 1.2, grown, grown * 1.2);
+    tufts.setMatrixAt(i, matrix.compose(spot, turn, size));
+  }
+  tufts.receiveShadow = true;
+  return tufts;
+}
+
 function mix(a, b, t) {
   return a + (b - a) * t;
 }
@@ -115,7 +224,8 @@ export function createScene(container, { onReady } = {}) {
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
   camera.position.set(15, 9, 21);
 
-  const pipeline = createPipeline(renderer, scene, camera, { full: !phone, msaa: phone ? 2 : 4, halfBloom: phone });
+  // Building needs a steady eye, so nothing leaves streaks here.
+  const pipeline = createPipeline(renderer, scene, camera, { full: !phone, streaks: false });
 
   const controls = new THREE.OrbitControls(camera, renderer.domElement);
   controls.target.set(0, 1, 0);
@@ -135,7 +245,13 @@ export function createScene(container, { onReady } = {}) {
   skyUniforms.rayleigh.value = 2.65;
   skyUniforms.mieCoefficient.value = 0.005;
   skyUniforms.mieDirectionalG.value = 0.8;
+  skyUniforms.cloudCoverage.value = 0.42;
+  skyUniforms.cloudDensity.value = 0.45;
+  skyUniforms.cloudElevation.value = 0.55;
   scene.add(sky);
+  const twilight = twilightDome();
+  twilight.scale.setScalar(3900);
+  scene.add(twilight);
 
   const sun = new THREE.DirectionalLight(0xffffff, 3);
   sun.castShadow = true;
@@ -176,13 +292,20 @@ export function createScene(container, { onReady } = {}) {
   );
   scene.add(moonDisc);
 
-  // The sky also lights the blocks and shows in their shine. It is redrawn
-  // into a small all-around picture a moment after the time changes.
+  // The sky and the lawn also light the blocks and show in their shine.
+  // They are redrawn into a small all-around picture a moment after the
+  // time changes.
   let pmrem;
   const skyScene = new THREE.Scene();
   const skyCopy = new THREE.Mesh(sky.geometry, sky.material);
   skyCopy.scale.setScalar(100);
-  skyScene.add(skyCopy);
+  const twilightCopy = new THREE.Mesh(twilight.geometry, twilight.material);
+  twilightCopy.scale.setScalar(99);
+  const lawnGlow = new THREE.MeshBasicMaterial({ color: '#69a94a' });
+  const lawnCopy = new THREE.Mesh(new THREE.CircleGeometry(90, 32), lawnGlow);
+  lawnCopy.rotation.x = -Math.PI / 2;
+  lawnCopy.position.y = -2;
+  skyScene.add(skyCopy, twilightCopy, lawnCopy);
   let environment = null;
   let environmentTimer = null;
 
@@ -210,7 +333,7 @@ export function createScene(container, { onReady } = {}) {
   }
   const starGeometry = new THREE.BufferGeometry();
   starGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
-  const starMaterial = new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
+  const starMaterial = standsStill(new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
   const stars = new THREE.Points(starGeometry, starMaterial);
   scene.add(stars);
 
@@ -231,13 +354,27 @@ export function createScene(container, { onReady } = {}) {
     lawnMaterial.color.set('#ffffff');
     lawnMaterial.map = grass;
     lawnMaterial.normalMap = bumps;
+    // Repeated this often the picture would show a pattern. Broad patches
+    // of lighter and darker grass hide it.
+    lawnMaterial.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        vec3 broad = texture(map, vMapUv * 0.071).rgb + texture(map, vMapUv.yx * 0.019 + 0.3).rgb;
+        diffuseColor.rgb *= mix(vec3(1.0), broad / vec3(0.27, 0.80, 0.14), 0.62);`);
+    };
     lawnMaterial.needsUpdate = true;
+    hillMaterial.map = grass.clone();
+    hillMaterial.map.repeat.set(14, 7);
+    hillMaterial.normalMap = bumps.clone();
+    hillMaterial.normalMap.repeat.set(14, 7);
+    hillMaterial.color.set('#dcead2');
+    hillMaterial.needsUpdate = true;
     requestRender();
   }
   lawn.rotation.x = -Math.PI / 2;
   lawn.position.y = -0.21;
   lawn.receiveShadow = true;
   scene.add(lawn);
+  scene.add(grassTufts(phone ? 2600 : 7000));
 
   // The grass is darker right around the plate.
   const shade = new THREE.Mesh(
@@ -248,11 +385,9 @@ export function createScene(container, { onReady } = {}) {
   shade.position.y = -0.2;
   scene.add(shade);
 
-  // Far away: rolling hills in the haze, and a few clouds that take the
-  // color of the sun.
+  // Far away: rolling hills in the haze.
   const hillMaterial = new THREE.MeshStandardMaterial({ color: 0x5c9a48, roughness: 1, envMapIntensity: 0.3 });
-  const cloudMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, fog: false, envMapIntensity: 0.6 });
-  const blob = new THREE.SphereGeometry(1, 20, 12);
+  const blob = new THREE.SphereGeometry(1, 48, 24);
   for (let i = 0; i < 16; i += 1) {
     const angle = (i / 16) * Math.PI * 2 + Math.sin(i * 7.3) * 0.2;
     const far = 96 + ((i * 37) % 50);
@@ -260,17 +395,6 @@ export function createScene(container, { onReady } = {}) {
     hill.position.set(Math.cos(angle) * far, -3, Math.sin(angle) * far);
     hill.scale.set(26 + ((i * 13) % 22), 9 + ((i * 5) % 9), 22 + ((i * 11) % 18));
     scene.add(hill);
-  }
-  for (let i = 0; i < 9; i += 1) {
-    const angle = (i / 9) * Math.PI * 2 + 0.4;
-    const far = 230 + ((i * 53) % 120);
-    for (let k = 0; k < 5; k += 1) {
-      const puff = new THREE.Mesh(blob, cloudMaterial);
-      const size = 16 + ((i * 7 + k * 5) % 14);
-      puff.position.set(Math.cos(angle) * far + (k - 2) * 15, 80 + ((i * 17) % 40) + (k % 2) * 5, Math.sin(angle) * far + ((k * 9) % 12));
-      puff.scale.set(size, size * 0.55, size * 0.8);
-      scene.add(puff);
-    }
   }
 
   const plateMaterial = new THREE.MeshPhysicalMaterial({ color: 0x3fa34d, roughness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.25 });
@@ -526,9 +650,11 @@ export function createScene(container, { onReady } = {}) {
   const warm = new THREE.Color(0xffa25c);
   const white = new THREE.Color(0xfff4e0);
   const daySky = new THREE.Color(0xcfe8ff);
-  const nightSky = new THREE.Color(0x3a4a8a);
+  const nightSky = new THREE.Color(0x7484b8);
+  const nightHaze = new THREE.Color(0x1c2a52);
+  const lawnColor = new THREE.Color(0x69a94a);
   const dayGround = new THREE.Color(0x4a6b3a);
-  const nightGround = new THREE.Color(0x1c2a3a);
+  const nightGround = new THREE.Color(0x3c4a50);
   const sunsetGlow = new THREE.Color(0xffa27a);
 
   function setTime(hour) {
@@ -546,26 +672,35 @@ export function createScene(container, { onReady } = {}) {
     renderer.shadowMap.needsUpdate = true;
 
     moon.position.copy(sunDirection).multiplyScalar(-60);
-    moon.intensity = 1.4 * (1 - daylight);
+    moon.intensity = 2.1 * (1 - daylight);
     moonDisc.position.copy(sunDirection).multiplyScalar(-1400);
     moonDisc.visible = daylight < 0.6;
 
     // Nights are moonlit, not black, so building still works. (The sky's
     // own light comes on top of these, see updateEnvironment.)
-    hemisphere.intensity = mix(1.35, 1.05, daylight);
-    fill.intensity = mix(0.45, 0.65, daylight);
+    hemisphere.intensity = mix(1.6, 1.05, daylight);
+    fill.intensity = mix(0.6, 0.65, daylight);
     // The day sky is very bright, so a little of it goes a long way.
     scene.environmentIntensity = mix(0.35, 0.07, Math.min(1, daylight / 0.3));
     scheduleEnvironment();
+    // The sky stays lit for a while after the sun has set.
+    const down = Math.min(1, Math.max(0, (6 - elevation) / 12));
+    const afterglow = Math.min(1, Math.max(0, (elevation + 24) / 18)) * down;
     hemisphere.color.copy(nightSky).lerp(daySky, daylight);
     hemisphere.groundColor.copy(nightGround).lerp(dayGround, daylight);
     // Around sunrise and sunset, everything gets a warm glow.
     const glow = Math.max(0, 1 - Math.abs(elevation - 2) / 14);
-    hemisphere.color.lerp(sunsetGlow, glow * 0.6);
+    hemisphere.color.lerp(sunsetGlow, Math.max(glow * 0.6, afterglow * 0.35));
 
-    scene.fog.color.copy(nightSky).lerp(daySky, daylight);
+    Object.assign(twilight.material.uniforms.toSun.value, sunDirection);
+    twilight.material.uniforms.night.value = down;
+    twilight.material.uniforms.afterglow.value = afterglow * 0.9;
+    lawnGlow.color.copy(lawnColor).multiplyScalar(mix(0.12, 5, daylight));
+
+    scene.fog.color.copy(nightHaze).lerp(daySky, Math.max(daylight, afterglow * 0.2));
+    scene.fog.color.lerp(sunsetGlow, afterglow * 0.3);
     starMaterial.opacity = Math.max(0, 1 - daylight / 0.35);
-    renderer.toneMappingExposure = mix(0.7, 0.85, daylight);
+    renderer.toneMappingExposure = mix(0.95, 0.85, daylight);
     // The lens: more glow at night and at sunset, shafts while the sun is up.
     pipeline.setSun(sunDirection);
     pipeline.look({
@@ -607,6 +742,8 @@ export function createScene(container, { onReady } = {}) {
   let resolveFirst, rejectFirst;
   const firstFrame = new Promise((resolve, reject) => { resolveFirst = resolve; rejectFirst = reject; });
   let activeLevel = -1;
+  // A still picture keeps improving for a few frames, then drawing stops.
+  let settling = 0;
 
   function scheduleFrame() {
     if (renderFrame === null && !document.hidden) renderFrame = requestAnimationFrame(loop);
@@ -648,14 +785,15 @@ export function createScene(container, { onReady } = {}) {
       runAnimations(now);
       needsRender = true;
     }
-    if (!needsRender && !moved) {
+    if (needsRender || moved) settling = pipeline.settleFrames;
+    if (settling === 0) {
       budget.skip();
       return;
     }
+    settling -= 1;
     needsRender = false;
-    // Continue only while damping or placement animation is still active.
-    // The extra frame detects the moment things stop and resets adaptation timing.
-    if (animations.length > 0 || moved || !resolveFirst) scheduleFrame();
+    // The extra frame at the end resets adaptation timing.
+    scheduleFrame();
     // The same film grain every time: the picture only changes when the
     // scene does.
     budget.update(container.clientWidth, container.clientHeight, now);
@@ -665,12 +803,7 @@ export function createScene(container, { onReady } = {}) {
     }
     if (budget.level !== activeLevel) {
       activeLevel = budget.level;
-      let samples = 4;
-      if (phone || activeLevel === 1) samples = 2;
-      if (activeLevel >= 2) samples = 0;
-      pipeline.setSamples(Math.min(samples, renderer.capabilities.maxSamples));
-      pipeline.setLensDetail(activeLevel < 2);
-      pipeline.setBloomEnabled(activeLevel < 2);
+      pipeline.setDetail(activeLevel);
     }
     if (!resolveFirst) { pipeline.render(0); return; }
     try {

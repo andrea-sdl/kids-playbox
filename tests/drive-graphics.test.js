@@ -13,9 +13,7 @@ test('Drive starts within the display and hardware budget before it has frame sa
   const constrained = driveDevice({ ...desktop, cores: 2, memory: 2 });
   assert.equal(high.initial, 0);
   assert.equal(phone.initial, 0);
-  assert.equal(phone.msaa, 0);
   assert.equal(constrained.initial, 3);
-  assert.equal(constrained.msaa, 0);
   assert.equal(driveDevice({ ...desktop, cores: undefined, memory: undefined }).name, 'high');
   assert.equal(drivePixelRatio(phone, phone.initial, 393, 852), 3);
   assert.equal(drivePixelRatio(phone, 1, 393, 852), 3);

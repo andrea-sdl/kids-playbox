@@ -7,6 +7,11 @@ import { addStrings } from '../shared/i18n.js';
 
 addStrings({
   en: {
+    'changes.v66.drive': "Wet roads mirror the city, haze glows around the sun, and fast scenery blurs past. Edges stay smooth at speed.",
+    'changes.v66.skate': "Softer shadows under trees and rails, hazy hills in the distance, and smoother edges on every course.",
+    'changes.v66.moth': "Lamps and windows glow in the mist, walls show their bricks and cracks, and the whole town lights the moth.",
+    'changes.v66.moonboot': "The crater now lights the capsule. Rocks and panels have finer detail, and shadows sit snugly under every stone.",
+    'changes.v66.blocks': "Build on real tufts of grass, under a cloudy sky. Evenings have a sunset glow and nights are easier to see in.",
     'changes.v65.app': "Rapid taps in games no longer trigger page zoom on touchscreens.",
     'changes.v64.app': "The joystick is 30% bigger again. Fullscreen play in Skate Star, Turbo Drive, Moth to the Moon, and Moonboot Rescue now fills the available space on phones.",
     'changes.v63.app': "The touch joystick is 30% bigger in Skate Star, Turbo Drive, and Moth to the Moon.",
@@ -117,6 +122,11 @@ addStrings({
     'changes.v1.dice': 'The very first game, with four buddies to throw the dice.',
   },
   it: {
+    'changes.v66.drive': "L'asfalto bagnato riflette la città, la foschia si illumina attorno al sole e il paesaggio sfreccia sfocato. I contorni restano morbidi anche in velocità.",
+    'changes.v66.skate': "Ombre più morbide sotto alberi e ringhiere, colline velate in lontananza e contorni più puliti in ogni percorso.",
+    'changes.v66.moth': "Lampioni e finestre brillano nella nebbia, i muri mostrano mattoni e crepe e tutta la città illumina la falena.",
+    'changes.v66.moonboot': "Ora il cratere illumina la capsula. Rocce e pannelli sono più dettagliati e ogni sasso ha la sua ombra ben appoggiata a terra.",
+    'changes.v66.blocks': "Costruisci tra veri ciuffi d'erba, sotto le nuvole. La sera c'è la luce del tramonto e di notte si vede meglio.",
     'changes.v65.app': "I tocchi rapidi nei giochi non attivano più lo zoom della pagina.",
     'changes.v64.app': "Il joystick è ancora più grande del 30%. Su telefono, Skate Star, Turbo Drive, Moth to the Moon e Moonboot Rescue ora riempiono lo spazio disponibile a schermo intero.",
     'changes.v63.app': "Il joystick touch è più grande del 30% in Skate Star, Turbo Drive e Moth to the Moon.",
@@ -227,6 +237,11 @@ addStrings({
     'changes.v1.dice': 'Il primissimo gioco, con quattro amici che lanciano i dadi.',
   },
   es: {
+    'changes.v66.drive': "El asfalto mojado refleja la ciudad, la bruma brilla alrededor del sol y el paisaje pasa desenfocado a toda velocidad. Los bordes se ven suaves incluso al correr.",
+    'changes.v66.skate': "Sombras más suaves bajo árboles y barandillas, colinas con bruma a lo lejos y bordes más limpios en todos los recorridos.",
+    'changes.v66.moth': "Las farolas y las ventanas brillan en la niebla, los muros muestran ladrillos y grietas y toda la ciudad ilumina a la polilla.",
+    'changes.v66.moonboot': "Ahora el cráter ilumina la cápsula. Las rocas y los paneles tienen más detalle y cada piedra proyecta una sombra bien pegada al suelo.",
+    'changes.v66.blocks': "Construye entre matas de hierba de verdad, bajo las nubes. Al atardecer el cielo brilla y de noche se ve mejor.",
     'changes.v65.app': "Los toques rápidos en los juegos ya no amplían la página.",
     'changes.v64.app': "El joystick crece otro 30 %. Skate Star, Turbo Drive, Moth to the Moon y Moonboot Rescue ahora ocupan todo el espacio disponible en el móvil al jugar a pantalla completa.",
     'changes.v63.app': "El joystick táctil es un 30 % más grande en Skate Star, Turbo Drive y Moth to the Moon.",
@@ -337,6 +352,11 @@ addStrings({
     'changes.v1.dice': 'El primer juego, con cuatro amigos que lanzan los dados.',
   },
   'pt-BR': {
+    'changes.v66.drive': "O asfalto molhado reflete a cidade, a névoa brilha em volta do sol e a paisagem passa borrada em alta velocidade. Os contornos ficam suaves mesmo correndo.",
+    'changes.v66.skate': "Sombras mais suaves sob árvores e corrimãos, colinas com névoa ao longe e contornos mais limpos em todos os percursos.",
+    'changes.v66.moth': "Postes e janelas brilham na névoa, as paredes mostram tijolos e rachaduras e a cidade inteira ilumina a mariposa.",
+    'changes.v66.moonboot': "Agora a cratera ilumina a cápsula. Rochas e painéis têm mais detalhes e cada pedra tem uma sombra bem rente ao chão.",
+    'changes.v66.blocks': "Construa entre tufos de grama de verdade, sob as nuvens. O entardecer tem brilho de pôr do sol e à noite dá para ver melhor.",
     'changes.v65.app': "Toques rápidos nos jogos não ampliam mais a página.",
     'changes.v64.app': "O joystick ficou mais 30% maior. No celular, Skate Star, Turbo Drive, Moth to the Moon e Moonboot Rescue agora ocupam todo o espaço disponível em tela cheia.",
     'changes.v63.app': "O joystick na tela ficou 30% maior em Skate Star, Turbo Drive e Moth to the Moon.",
@@ -447,6 +467,11 @@ addStrings({
     'changes.v1.dice': 'O primeiro jogo, com quatro amigos que jogam os dados.',
   },
   de: {
+    'changes.v66.drive': "Nasse Straßen spiegeln die Stadt, Dunst leuchtet um die Sonne und die Landschaft rauscht unscharf vorbei. Kanten bleiben auch bei hohem Tempo glatt.",
+    'changes.v66.skate': "Weichere Schatten unter Bäumen und Geländern, dunstige Hügel in der Ferne und glattere Kanten auf jeder Strecke.",
+    'changes.v66.moth': "Laternen und Fenster leuchten im Nebel, Mauern zeigen Ziegel und Risse, und die ganze Stadt beleuchtet den Falter.",
+    'changes.v66.moonboot': "Jetzt beleuchtet der Krater die Kapsel. Felsen und Platten sind feiner gezeichnet, und jeder Stein wirft einen Schatten, der dicht am Boden liegt.",
+    'changes.v66.blocks': "Baue zwischen echten Grasbüscheln unter Wolken. Abends leuchtet der Himmel, und nachts siehst du besser.",
     'changes.v65.app': "Schnelles Tippen in Spielen löst keinen Seitenzoom mehr aus.",
     'changes.v64.app': "Der Joystick ist nochmals 30 % größer. Skate Star, Turbo Drive, Moth to the Moon und Moonboot Rescue nutzen im Vollbild jetzt den gesamten verfügbaren Platz auf dem Handy.",
     'changes.v63.app': "Der Touch-Joystick ist in Skate Star, Turbo Drive und Moth to the Moon um 30 % größer.",

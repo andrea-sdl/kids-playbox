@@ -1,26 +1,43 @@
 import * as T from '../../vendor/three/three.min.js';
 import { localLighting } from '../../gfx/local-lighting.js';
+import { createPipeline } from '../../gfx/post.js';
 import { surfaceBudget } from '../../gfx/surface-budget.js';
+import { surroundings } from '../../gfx/surroundings.js';
 import { createLunarWorld } from './lunar-world.js';
 import { createRescueModels } from './rescue-models.js';
 import { adjustOverview, followCapsule, frameTrajectory, moonX, moonY } from './flight-camera.js';
-import { lunarReflections, plume } from './capsule-light.js';
+import { plume } from './capsule-light.js';
 import { rangeShadows } from './range-shadows.js';
 import { flightEffects } from './flight-effects.js';
 import { trajectoryGuide } from './trajectory-guide.js';
 import { opticalView } from './optical-view.js';
 
+// Without air there is no haze, and the shadows stay deep.
+const LOOK = {
+  bloom: 0.45,
+  threshold: 1.1,
+  radius: 0.45,
+  vignette: 0.24,
+  grain: 0.02,
+  aberration: 0.002,
+  saturation: 1.05,
+  contrast: 1.03,
+  shadowTint: '#010208',
+};
+
 function orbitRenderer(canvas, camera, budget) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: budget.mobile ? 'default' : 'high-performance' });
+  const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: budget.mobile ? 'default' : 'high-performance' });
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.24;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene();
   scene.fog = new T.Fog(0x6a7281, 95, 300);
-  lunarReflections(T, scene);
+  const pipeline = createPipeline(renderer, scene, camera, { full: !budget.mobile });
+  pipeline.look(LOOK);
+  const takeSurroundings = surroundings(renderer, scene, 0x3a3634);
   const prepareLighting = localLighting(T);
   const shadows = rangeShadows(T);
   scene.add(shadows.scenery);
@@ -28,7 +45,11 @@ function orbitRenderer(canvas, camera, budget) {
   const models = createRescueModels(T);
   shadows.scenery.add(models.habitat);
   scene.add(models.pod, models.launcher, models.explorer);
-  for (const part of [models.pod, models.launcher, models.explorer]) shadows.track(part);
+  const actors = [models.pod, models.launcher, models.explorer];
+  for (const part of actors) {
+    shadows.track(part);
+    pipeline.track(part);
+  }
   const ice = [];
   const effects = flightEffects(T, scene);
   let environment,
@@ -36,21 +57,33 @@ function orbitRenderer(canvas, camera, budget) {
     width = 0,
     height = 0,
     previousTime = 0;
+  // The crater lights the capsule: its picture is taken again whenever a new
+  // range and its textures have arrived.
+  T.DefaultLoadingManager.onLoad = () => {
+    if (!environment) return;
+    takeSurroundings(new T.Vector3(moonX(site.gate.x) * 0.4, 3, 2), 400, [...actors, ...ice]);
+  };
   let lastPitch, lastCharge, lastMode, shadowFrame = 0;
   function resize(w, h) {
     budget.update(w, h);
+    pipeline.setDetail(budget.level);
     if (w === width && h === height && renderer.getPixelRatio() === budget.ratio) return;
     width = w;
     height = h;
     if (renderer.getPixelRatio() !== budget.ratio) renderer.setPixelRatio(budget.ratio);
     renderer.setSize(w, h, false);
+    pipeline.setPixelRatio(budget.ratio);
+    pipeline.setSize(w, h);
   }
   function changeRange(s) {
     environment?.dispose();
     site = s.site;
     lastMode = null;
     environment = createLunarWorld(T, shadows.scenery, s.chapter, moonX(site.gate.x) + 17, { mobile: budget.mobile });
-    shadows.setSun(environment.sunlight);
+    const { sunlight } = environment;
+    shadows.setSun(sunlight);
+    pipeline.setSun(sunlight.position.clone().sub(sunlight.target.position));
+    pipeline.cut();
     models.setPayload?.(s.chapter);
     models.habitat.position.set(moonX(site.gate.x), 0, 0);
     models.launcher.position.set(11.6, 0, 0);
@@ -58,6 +91,7 @@ function orbitRenderer(canvas, camera, budget) {
       const block = models.makeIce();
       scene.add(block);
       shadows.track(block);
+      pipeline.track(block);
       ice.push(block);
     }
     prepareLighting(scene);
@@ -96,7 +130,7 @@ function orbitRenderer(canvas, camera, budget) {
     lastCharge = s.charge;
     lastMode = s.mode;
     shadowFrame++;
-    renderer.render(scene, camera);
+    pipeline.render(s.time);
   };
 }
 

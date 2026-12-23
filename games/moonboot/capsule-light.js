@@ -1,40 +1,3 @@
-// An HDR sky and sun/card reflections keep metal panels readable against the dark sky.
-export function lunarReflections(T, scene) {
-  const w = 256,
-    h = 128,
-    data = new Float32Array(w * h * 4);
-  // Match the key light on the range: one tight white solar reflection,
-  // with diffuse gray ground bounce rather than a bright painted horizon.
-  const sun = new T.Vector3(-45, 37, -28).normalize(),
-    direction = new T.Vector3();
-  for (let y = 0; y < h; y++) {
-    const latitude = (y / (h - 1) - 0.5) * Math.PI;
-    for (let x = 0; x < w; x++) {
-      const phi = (x / w - 0.5) * Math.PI * 2;
-      direction.set(
-        Math.cos(phi) * Math.cos(latitude),
-        Math.sin(latitude),
-        Math.sin(phi) * Math.cos(latitude),
-      );
-      const mu = Math.max(0, direction.dot(sun)),
-        sky = direction.y > 0;
-      const horizon = Math.exp(-Math.abs(direction.y) * 8);
-      const solar = 12 * mu ** 260 + 0.16 * mu ** 12;
-      const ground = 0.105 + 0.045 * Math.sin(phi * 2.7 + 0.3) * Math.cos(latitude);
-      const k = (y * w + x) * 4;
-      data[k] = (sky ? 0.02 : ground) + 0.16 * horizon + solar;
-      data[k + 1] = (sky ? 0.027 : ground * 0.91) + 0.19 * horizon + solar * 0.93;
-      data[k + 2] = (sky ? 0.045 : ground * 0.84) + 0.24 * horizon + solar * 0.82;
-      data[k + 3] = 1;
-    }
-  }
-  const sky = new T.DataTexture(data, w, h, T.RGBAFormat, T.FloatType);
-  sky.mapping = T.EquirectangularReflectionMapping;
-  sky.needsUpdate = true;
-  scene.environment = sky;
-  scene.environmentIntensity = 0.85;
-}
-
 export function plume(T, scene) {
   // A soft ion exhaust cone, with a bright core and an independently tapering outer flame.
   const nozzle = new T.Group();
@@ -49,7 +12,7 @@ export function plume(T, scene) {
     fragmentShader: `varying vec2 vUV;uniform float clock; uniform float strength;
     void main(){float root=1.-vUV.y;float stripe=.78+.22*sin(vUV.y*24.-clock*24.);
       vec3 color=mix(vec3(.12,.51,1.),vec3(.85,.96,1.),pow(root,4.));
-      gl_FragColor=vec4(color,strength*root*root*stripe*.64);}`,
+      gl_FragColor=vec4(color*2.2,strength*root*root*stripe*.64);}`,
   });
   const cone = new T.ConeGeometry(0.29, 1, 24, 3, true);
   cone.translate(0, 0.5, 0);

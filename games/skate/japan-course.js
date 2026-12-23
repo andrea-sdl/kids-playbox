@@ -13,6 +13,7 @@ export const japanLook = {
   bloom: 0.095, threshold: 1.12, radius: 0.46, rays: 0.09, rayFloor: 2.4, flare: 0.20,
   vignette: 0.12, grain: 0.003, aberration: 0, saturation: 1.06, contrast: 1.08,
   tint: '#fffaf8', shadowTint: '#040912',
+  haze: 0.28, hazeHeight: 420,
 };
 
 export const japanStyle = {

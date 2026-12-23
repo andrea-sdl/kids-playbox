@@ -45,6 +45,7 @@ import { frameQuality } from '../../gfx/frame-quality.js';
 import { turnWarnings } from './turn-guide.js';
 import { DRIVE_LEVELS, driveDevice, driveFrameClock, drivePixelRatio, driveScenery } from './graphics.js';
 import { createSky, skyDirection } from '../../gfx/sky.js';
+import { standsStill } from '../../gfx/shading.js';
 import { matchTiling, normalMapFrom } from '../../gfx/surface.js';
 
 import { Clearance } from './road-clearance.js';
@@ -72,6 +73,7 @@ const LOOKS = {
     stars: 1, moon: 1, clouds: 0.2, bloom: 0.27, threshold: 1.06, radius: 0.6, exposure: 1.08,
     rays: 0.25, rayFloor: 1.4, flare: 0.2, vignette: 0.23, grain: 0.012, aberration: 0.001,
     saturation: 1.03, contrast: 1.02, tint: '#ffefe6', shadowTint: '#0b102b',
+    haze: 0.12, hazeHeight: 90,
   },
   // Late afternoon: low golden light through the mist.
   jungle: {
@@ -81,6 +83,7 @@ const LOOKS = {
     stars: 0, moon: 0, clouds: 0.46, bloom: 0.24, threshold: 0.95, radius: 0.5, exposure: 1,
     rays: 0.29, rayFloor: 1.8, flare: 0.52, vignette: 0.34, grain: 0.012, aberration: 0.001,
     saturation: 1.12, contrast: 1.06, tint: '#fffdf8', shadowTint: '#050a05',
+    haze: 0.32, hazeHeight: 55,
   },
   snow: {
     top: '#60758c', horizon: '#dee4ed', bottom: '#bccbda', fog: '#a6bace', fogDensity: 0.0031,
@@ -89,6 +92,7 @@ const LOOKS = {
     stars: 0, moon: 0, clouds: 1, bloom: 0.34, threshold: 1, radius: 0.5, exposure: 1,
     rays: 0.2, rayFloor: 1.6, flare: 0.3, vignette: 0.36, grain: 0.012, aberration: 0.001,
     saturation: 0.96, contrast: 1.06, tint: '#f4f8ff', shadowTint: '#02050c',
+    haze: 0.16, hazeHeight: 140,
   },
   desert: {
     top: '#3477a6', horizon: '#ffd299', bottom: '#b2764c', fog: '#dda875', fogDensity: 0.0019,
@@ -97,6 +101,7 @@ const LOOKS = {
     stars: 0, moon: 0, clouds: 0.3, bloom: 0.32, threshold: 1.05, radius: 0.55, exposure: 0.9,
     rays: 0.35, rayFloor: 2.2, flare: 0.9, vignette: 0.36, grain: 0.012, aberration: 0.001,
     saturation: 1.12, contrast: 1.08, tint: '#fff1dc', shadowTint: '#0a0402',
+    haze: 0.3, hazeHeight: 110,
   },
 };
 
@@ -1220,15 +1225,9 @@ export function createScene(container) {
     scene.environmentIntensity = 0.9;
   }
 
-  // The scene is drawn with smooth edges (multisampling) into a bright
-  // picture, then finished: glow, sun shafts, flares and the color grade.
-  const pipeline = createPipeline(renderer, scene, camera, {
-    full: quality.name === 'high',
-    contactAO: quality.name === 'high',
-    compactHDR: quality.name === 'low',
-    msaa: quality.msaa,
-    phoneGlow: quality.retina,
-  });
+  // The scene is drawn into a bright picture, then finished: shading,
+  // reflections, smooth edges, streaks, glow and the color grade.
+  const pipeline = createPipeline(renderer, scene, camera, { full: quality.name === 'high' });
 
   // Snow for the wasteland: soft flakes in a box that follows the camera.
   const dot = softDotTexture();
@@ -1320,6 +1319,8 @@ export function createScene(container) {
       return;
     }
     scene.remove(world);
+    points.forEach((point) => pipeline.forget(point.shape));
+    built?.metro?.cars.forEach(pipeline.forget);
     world.traverse((object) => {
       if (!object.isBatchedMesh && object.geometry && object.geometry !== UNIT_BOX && !object.userData.sharedGeometry) {
         object.geometry.dispose();
@@ -1348,11 +1349,11 @@ export function createScene(container) {
 
   function applyLook(look) {
     sky.apply(look);
+    lightDirection = skyDirection(look.lightElevation, look.sunAzimuth);
     pipeline.look(look);
-    pipeline.setSun(sky.sunDirection);
+    pipeline.setSun(sky.sunDirection, lightDirection);
     scene.fog.color.set(look.fog);
     scene.fog.density = look.fogDensity;
-    lightDirection = skyDirection(look.lightElevation, look.sunAzimuth);
     sun.color.set(look.sunColor);
     sun.intensity = look.sunPower;
     hemisphere.color.set(look.hemiSky);
@@ -1614,7 +1615,7 @@ export function createScene(container) {
       const side = sideMeters(point.side);
       const holder = new THREE.Group();
       holder.position.set(sample.x + sample.nx * side, sample.y + 1.5, sample.z + sample.nz * side);
-      const shape = new THREE.Mesh(geometry, material);
+      const shape = pipeline.track(new THREE.Mesh(geometry, material));
       shape.castShadow = true;
       holder.add(shape);
       // Each point fades on its own, so each needs its own glow material.
@@ -1796,9 +1797,9 @@ export function createScene(container) {
     geometry.setIndex(indices);
     const map = picture(image);
     map.wrapT = THREE.ClampToEdgeWrapping;
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+    const mesh = new THREE.Mesh(geometry, standsStill(new THREE.MeshBasicMaterial({
       map, vertexColors: true, transparent: true, forceSinglePass: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
-    }));
+    })));
     mesh.frustumCulled = false;
     mesh.renderOrder = -2;
     return mesh;
@@ -1994,9 +1995,7 @@ export function createScene(container) {
   function applyBudget() {
     detail = quality.retina ? Math.min(DRIVE_LEVELS.length - 1, 2 + adaptive.level) : adaptive.level;
     const tier = DRIVE_LEVELS[detail];
-    pipeline.setSamples(Math.min(tier.samples, quality.msaa));
-    pipeline.setLensDetail(tier.detailedLens);
-    pipeline.setBloomEnabled(tier.bloom || (quality.retina && adaptive.level === 0));
+    pipeline.setDetail(quality.name === 'low' ? adaptive.level : detail);
     // Keep a moving car aligned with its shadow between scenery updates.
     shadowInterval = quality.retina && tier.shadowInterval > 0 ? 1 : tier.shadowInterval;
     shadowFrame = 0;
@@ -2035,6 +2034,10 @@ export function createScene(container) {
     quality: quality.name,
     prepareScenario,
 
+    // The car moves by itself, so it needs to say where it was last frame.
+    track: pipeline.track,
+    forget: pipeline.forget,
+
     // Builds a scenario, on its own circuit or on a built track's points.
     // Returns the track samples and length.
     setScenario(name, points = CIRCUITS[name], sceneryAssets = prepareScenario(name)) {
@@ -2065,6 +2068,7 @@ export function createScene(container) {
       buildRoad(world, track.samples, track.length);
       if (name === 'city') {
         built = buildCity(world, track.samples, clearance, groundY, quality, dot, beamMap);
+        built.metro?.cars.forEach(pipeline.track);
       }
       if (name === 'jungle') {
         built = buildJungle(world, track.samples, clearance, groundY, quality, wind, groundSampler(groundMesh.geometry));
@@ -2114,7 +2118,10 @@ export function createScene(container) {
     },
 
     setPoints(placed) {
-      points.forEach((point) => world.remove(point.holder));
+      points.forEach((point) => {
+        pipeline.forget(point.shape);
+        world.remove(point.holder);
+      });
       buildPoints(world, placed);
     },
 
@@ -2149,7 +2156,7 @@ export function createScene(container) {
 
     // 0 to 1: how hard the edges of the picture streak (nitro).
     setRush(amount) {
-      pipeline.setSpeed(amount * 0.16);
+      pipeline.setSpeed(amount);
     },
 
     // The shadow box and sun follow the car.
@@ -2267,9 +2274,8 @@ export function createScene(container) {
         triangles: renderer.info.render.triangles,
         ratio: pixelRatio,
         tier: DRIVE_LEVELS[detail].name,
-        samples: Math.min(quality.msaa, DRIVE_LEVELS[detail].samples),
         shadowInterval,
-        bloom: pipeline.bloomOn,
+        bloom: pipeline.detail.glow,
         shadows: sun.castShadow,
       };
     },

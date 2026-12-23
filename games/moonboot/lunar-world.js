@@ -1,3 +1,6 @@
+import { standsStill } from '../../gfx/shading.js';
+import { flatNormals, normalMapFrom } from '../../gfx/surface.js';
+
 // The landing lane is exactly level. Beyond its edge the same continuous
 // height field shapes the crater bowls, ejecta, and mountain ranges.
 const palettes = [
@@ -72,8 +75,8 @@ function heightAt(x, z, seed, fields) {
   return y * off * (1 - far * 0.69);
 }
 
-function texture(THREE, file, color = true) {
-  const map = new THREE.TextureLoader().load(new URL('./art/' + file, import.meta.url).href);
+function texture(THREE, file, color = true, onLoad = undefined) {
+  const map = new THREE.TextureLoader().load(new URL('./art/' + file, import.meta.url).href, onLoad);
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
   if (color) map.colorSpace = THREE.SRGBColorSpace;
@@ -151,8 +154,7 @@ function boulderField(THREE, root, endX, seed, palette, map, sample, resolution)
   const material = new THREE.MeshStandardMaterial({
     color: palette.basalt,
     map,
-    bumpMap: map,
-    bumpScale: 0.033,
+    normalMap: flatNormals(),
     roughness: 0.92,
     flatShading: false,
   });
@@ -214,13 +216,13 @@ function boulderField(THREE, root, endX, seed, palette, map, sample, resolution)
   ctx.fillStyle = fade;
   ctx.fillRect(0, 0, 64, 64);
   const shadowMap = new THREE.CanvasTexture(canvas);
-  const shadowMat = new THREE.MeshBasicMaterial({
+  const shadowMat = standsStill(new THREE.MeshBasicMaterial({
     map: shadowMap,
     transparent: true,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -2,
-  });
+  }));
   const patches = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), shadowMat, rockPositions.length);
   for (const [i, [x, y, z, s]] of rockPositions.entries()) {
     pose.position.set(x + s * 0.43, y + 0.035, z + s * 0.24);
@@ -271,9 +273,8 @@ function distantHighlands(THREE, root, textures, chapter) {
       map,
       side: THREE.BackSide,
       alphaTest: 0.18,
-      toneMapped: false,
       fog: false,
-      color: ['#fff0d9', '#dce9ff', '#ffdbd2'][chapter],
+      color: new THREE.Color(['#fff0d9', '#dce9ff', '#ffdbd2'][chapter]).multiplyScalar(1.35),
     }),
   );
   backdrop.position.set(44, 40, 0);
@@ -294,7 +295,7 @@ function heavens(THREE, root, chapter, palette, seed, textures) {
       void main(){vec3 d=normalize(dir);vec2 uv=vec2(atan(d.z,d.x)/6.2831853+.5,asin(d.y)/3.14159265+.5);
       vec3 color=texture2D(stars,vec2(uv.x*2.7,uv.y*4.05)).rgb;
       float band = exp(-12.0 * abs(dot(d,normalize(vec3(.29,.83,-.47)))));
-      gl_FragColor=vec4(color*(.23+.14*band)+vec3(.002,.003,.009)+band*vec3(.006,.011,.024),1.);
+      gl_FragColor=vec4(color*(.36+.2*band)+vec3(.002,.003,.009)+band*vec3(.006,.011,.024),1.);
       #include <colorspace_fragment>
       }`,
   });
@@ -330,13 +331,13 @@ function heavens(THREE, root, chapter, palette, seed, textures) {
     rings.add(
       new THREE.Mesh(
         new THREE.RingGeometry(radius * inner, radius * outer, 96),
-        new THREE.MeshBasicMaterial({
+        standsStill(new THREE.MeshBasicMaterial({
           color: '#d7c3ad',
           side: THREE.DoubleSide,
           transparent: true,
           opacity: alpha,
           depthWrite: false,
-        }),
+        })),
       ),
     );
   }
@@ -428,8 +429,7 @@ function craterEscarps(T, root, palette, stone, sample, seed) {
       roughness: 0.9,
       side: T.DoubleSide,
       vertexColors: true,
-      bumpMap: stone,
-      bumpScale: 0.061,
+      normalMap: flatNormals(),
     }),
   );
   mesh.castShadow = mesh.receiveShadow = true;
@@ -576,7 +576,13 @@ export function createLunarWorld(THREE, scene, chapter, endX, { mobile = false }
   const root = new THREE.Group();
   root.name = 'Lunar range';
   const map = texture(THREE, 'lunar-basalt.webp');
-  const breccia = texture(THREE, 'lunar-breccia.webp');
+  const breccia = texture(THREE, 'lunar-breccia.webp', true, (loaded) => {
+    const relief = normalMapFrom(loaded.image, { strength: 2 });
+    textures.push(relief);
+    root.traverse(({ material }) => {
+      if (material?.map === loaded) material.normalMap = relief;
+    });
+  });
   const detail = texture(THREE, 'lunar-regolith-normal.webp', false);
   const textures = [map, breccia, detail],
     fields = craters(seed, endX);
@@ -598,7 +604,7 @@ export function createLunarWorld(THREE, scene, chapter, endX, { mobile = false }
   distantHighlands(THREE, root, textures, index);
   const globe = heavens(THREE, root, index, palette, seed, textures);
   const sunlight = rangeSun(THREE, palette, endX);
-  root.add(sunlight.target, sunlight, new THREE.HemisphereLight(palette.sky, '#675e65', 0.83));
+  root.add(sunlight.target, sunlight, new THREE.HemisphereLight(palette.sky, '#675e65', 0.6));
   scene.add(root);
   return {
     sunlight,

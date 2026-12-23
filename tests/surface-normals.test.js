@@ -12,7 +12,6 @@ test('normal maps preserve slopes at tiled and clamped edges, including one-pixe
         getContext: () => ({
           drawImage: (source) => { pixels = source.pixels.slice(); },
           getImageData: () => ({ data: pixels }),
-          putImageData() {},
         }),
       };
     },
@@ -34,12 +33,11 @@ test('normal maps preserve slopes at tiled and clamped edges, including one-pixe
           const dx = (heights[y * width + edge(x + 1, width)] - heights[y * width + edge(x - 1, width)]) * strength;
           const dy = (heights[edge(y + 1, height) * width + x] - heights[edge(y - 1, height) * width + x]) * strength;
           const length = Math.hypot(dx, dy, 1);
-          expected.set([(-dx / length + 1) * 127.5, (dy / length + 1) * 127.5, (1 / length + 1) * 127.5, 255], (y * width + x) * 4);
+          expected.set([(-dx / length + 1) * 127.5, (dy / length + 1) * 127.5, (1 / length + 1) * 127.5, 255 * (1 - 0.28 * heights[y * width + x])], (y * width + x) * 4);
         }
       }
       const texture = normalMapFrom({ pixels, width, height }, { strength, repeat });
-      const result = texture.image.getContext('2d').getImageData().data;
-      assert.deepEqual(result, expected, `${width} × ${height}, repeat ${repeat}`);
+      assert.deepEqual(texture.image.data, expected, `${width} × ${height}, repeat ${repeat}`);
       texture.dispose();
     }
   }

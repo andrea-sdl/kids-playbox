@@ -5,9 +5,10 @@ export function createLantern(THREE, scene) {
   texture.colorSpace = THREE.SRGBColorSpace;
   const material = new THREE.SpriteMaterial({
     map: texture,
+    // Brighter than white, so it glows.
+    color: new THREE.Color(1.2, 1.2, 1.2),
     transparent: true,
     depthWrite: false,
-    toneMapped: false,
   });
   const bell = new THREE.Sprite(material);
   const spill = new THREE.PointLight(0x9beee4, 18, 8, 2);
@@ -42,7 +43,6 @@ export function createLantern(THREE, scene) {
         float ray = pow(max(0., 1. - p.x - p.y), 3.);
         vec3 hue = mix(vec3(.29,.83,1.), vec3(1.,.65,.23), warm);
         gl_FragColor = vec4(mix(hue,vec3(1.,.96,.81),core*.7), opacity * (core + .7*ray));
-        #include <colorspace_fragment>
       }`,
     transparent: true,
     depthWrite: false,

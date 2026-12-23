@@ -28,19 +28,20 @@ const legacyArt = new Set([
 // Files outside games/<id>/ that a game needs.
 const arcade = ['games/dice/music.js', 'games/dice/songs.js', 'play/studio.css', 'play/studio.js', 'play/words.js', 'gfx/frame-quality.js'];
 const controls = ['shared/game-controls.css', 'shared/thumbstick.js', 'shared/tilt.js'];
-const flight = [...arcade, 'vendor/three', 'gfx/surface-budget.js', 'gfx/local-lighting.js'];
+const rendering = ['vendor/three', ...['post', 'screen-pass', 'screen-light', 'shading', 'motion', 'temporal', 'bloom', 'surface', 'frame-quality'].map(name => `gfx/${name}.js`)];
+const flight = [...arcade, ...rendering, 'gfx/surface-budget.js', 'gfx/local-lighting.js', 'gfx/surroundings.js'];
 const GAME_EXTRAS = {
   forest: ['gfx/frame-quality.js', 'gfx/surface-budget.js'],
   sock: [...arcade, 'play/comic.css'],
   moth: [...flight, ...controls],
   puddle: [...arcade, 'play/comic.css', 'play/panorama.js'],
   moonboot: [...flight, 'shared/game-controls.css'],
-  blocks: ['vendor/three', 'gfx/post.js', 'gfx/surface.js', 'gfx/frame-quality.js', 'gfx/surface-budget.js', 'shared/webgl.js'],
-  drive: [...controls, 'vendor/three', 'gfx/post.js', 'gfx/sky.js', 'gfx/surface.js', 'gfx/frame-quality.js',
+  blocks: [...rendering, 'gfx/surface-budget.js', 'shared/webgl.js'],
+  drive: [...controls, ...rendering, 'gfx/sky.js',
     'assets/scenery/packed-model.js', 'assets/scenery/models.js', 'assets/scenery/succulents.js',
     'assets/scenery/coupe.glb.pack', 'assets/scenery/boulder.glb.pack', 'shared/webgl.js'],
-  skate: [...controls, 'vendor/three', 'gfx/post.js', 'gfx/sky.js', 'gfx/sea.js', 'gfx/surface.js',
-    'gfx/frame-quality.js', 'assets/scenery/packed-model.js', 'assets/scenery/models.js', 'assets/scenery/succulents.js',
+  skate: [...controls, ...rendering, 'gfx/sky.js', 'gfx/sea.js',
+    'assets/scenery/packed-model.js', 'assets/scenery/models.js', 'assets/scenery/succulents.js',
     'assets/scenery/boulder.glb.pack', 'shared/webgl.js'],
 };
 

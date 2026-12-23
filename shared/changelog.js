@@ -7,35 +7,24 @@ function illustratedRelease(version, type, games) {
   };
 }
 
+function updates(version, date, games) {
+  return { version, date, changes: games.map(target => ({ target, type: 'updated', text: `changes.v${version}.${target}` })) };
+}
+
 export const RELEASES = [
+  updates(66, '2026-12-23', ['drive', 'skate', 'moth', 'moonboot', 'blocks']),
   ...[65, 64, 63, 62].map(version => ({
     version, date: '2026-12-19',
     changes: [{ target: 'app', type: 'updated', text: `changes.v${version}.app` }],
   })),
-  {
-    version: 61,
-    date: '2026-12-19',
-    changes: ['drive', 'skate'].map(target => ({
-      target, type: 'updated', text: 'changes.v61.' + target,
-    })),
-  },
-  {
-    version: 60,
-    date: '2026-12-19',
-    changes: ['skate', 'drive', 'moth', 'moonboot', 'blocks', 'dice', 'app'].map(target => ({
-      target, type: 'updated', text: 'changes.v60.' + target,
-    })),
-  },
+  updates(61, '2026-12-19', ['drive', 'skate']),
+  updates(60, '2026-12-19', ['skate', 'drive', 'moth', 'moonboot', 'blocks', 'dice', 'app']),
   {
     version: 59,
     date: '2026-12-18',
     changes: [{ target: 'nback', type: 'new', text: 'changes.v59.nback' }],
   },
-  {
-    version: 58,
-    date: '2026-12-01',
-    changes: ['skate', 'drive'].map(target => ({ target, type: 'updated', text: 'changes.v58.' + target })),
-  },
+  updates(58, '2026-12-01', ['skate', 'drive']),
   {
     version: 57,
     date: '2026-12-01',

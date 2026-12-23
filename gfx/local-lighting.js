@@ -31,7 +31,11 @@ export function localLighting(THREE) {
         if (!material.transparent) {
           shader.fragmentShader = shader.fragmentShader.replace('#include <alphahash_fragment>', `#include <alphahash_fragment>
             #if defined(USE_FOG) && !defined(FOG_EXP2)
-            if (vFogDepth >= fogFar) { gl_FragColor = vec4(fogColor, 1.); return; }
+            if (vFogDepth >= fogFar) {
+              gl_FragColor = vec4(fogColor, 1.);
+              #include <fog_fragment>
+              return;
+            }
             #endif`);
         }
       };

@@ -1,5 +1,7 @@
 import { lightTime, nearbyGaslights } from './night-lights.js';
 import { createReflections } from './reflections.js';
+import { standsStill } from '../../gfx/shading.js';
+import { flatNormals, matchTiling, normalMapFrom } from '../../gfx/surface.js';
 
 // A quiet quarter of terraced houses. All repeated architectural parts share
 // GPU batches; their placements and the lit windows stay fixed on each visit.
@@ -8,9 +10,9 @@ const BLOCKS = [-60, -36, -12, 12, 36, 60];
 const CANAL = 24;
 const TAU = Math.PI * 2;
 
-function load(THREE, name, color = true) {
+function load(THREE, name, color = true, onLoad = undefined) {
   const url = new URL('./art/' + name + '.webp', import.meta.url);
-  const texture = new THREE.TextureLoader().load(url.href);
+  const texture = new THREE.TextureLoader().load(url.href, onLoad);
   if (color) texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
   return texture;
@@ -20,6 +22,16 @@ function repeat(THREE, texture, x, y) {
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(x, y);
   return texture;
+}
+
+// A material whose painted picture also gives it relief and uneven polish.
+function carved(THREE, name, strength, settings) {
+  const material = new THREE.MeshStandardMaterial(settings);
+  material.normalMap = flatNormals();
+  material.map = load(THREE, name, true, (loaded) => {
+    material.normalMap = matchTiling(normalMapFrom(loaded.image, { strength }), loaded);
+  });
+  return material;
 }
 
 function randomSequence(seed) {
@@ -50,9 +62,9 @@ function batches(THREE, scene) {
     if (geometry.userData.facade) {
       // The window atlas and lamp program are shared. Each wall retains
       // its original UVs and its emissive intensity in one static mesh.
-      facade = material;
+      facade = material.material;
       const wall = geometry.clone().applyMatrix4(placement.matrix);
-      const glow = new Float32Array(wall.attributes.position.count).fill(material.emissiveIntensity);
+      const glow = new Float32Array(wall.attributes.position.count).fill(material.windowLight);
       wall.setAttribute('windowLight', new THREE.BufferAttribute(glow, 1));
       walls.push(wall);
       return;
@@ -83,7 +95,6 @@ function batches(THREE, scene) {
   function finish() {
     if (walls.length) {
       const wallMaterial = facade;
-      wallMaterial.emissiveIntensity = 1;
       const lightWall = wallMaterial.onBeforeCompile;
       wallMaterial.onBeforeCompile = (shader) => {
         lightWall(shader);
@@ -203,39 +214,25 @@ function lamplit(material) {
 }
 
 function cityPalette(THREE) {
-  const map = load(THREE, 'quarter-facades');
+  const front = carved(THREE, 'quarter-facades', 1.7, { roughness: 0.88 });
   const rooms = load(THREE, 'lamplit-rooms');
-  const masonry = [0, 1.03, 2.3].map((intensity) =>
-    lamplit(
-      new THREE.MeshStandardMaterial({
-        map,
-        color: 0xc3b7be,
-        roughness: 0.88,
-        emissive: 0xffffff,
-        emissiveMap: rooms,
-        emissiveIntensity: intensity,
-      }),
-    ),
-  );
-  const roof = new THREE.MeshStandardMaterial({
-    color: 0x9a8588,
-    map: repeat(THREE, load(THREE, 'roof-tiles'), 2, 1),
-    roughness: 0.64,
-    side: THREE.DoubleSide,
-  });
+  // One material draws every front. How brightly its windows are lit is
+  // part of each wall.
+  front.color.set(0xc3b7be);
+  front.emissive.set(0xffffff);
+  front.emissiveMap = rooms;
+  lamplit(front);
+  const masonry = [0, 1.03, 2.3].map((windowLight) => ({ material: front, windowLight }));
+  const roof = carved(THREE, 'roof-tiles', 1.3, { color: 0x9a8588, roughness: 0.64, side: THREE.DoubleSide });
+  repeat(THREE, roof.map, 2, 1);
   const forest = load(THREE, 'cypress');
-  const plaster = new THREE.MeshStandardMaterial({
-    map: load(THREE, 'weathered-plaster'),
-    color: 0xb8a9ab,
-    roughness: 0.88,
-  });
-  const quay = new THREE.MeshStandardMaterial({
-    map: repeat(THREE, load(THREE, 'quay-stone'), 2, 1),
-    color: 0xb6b0a9,
-    roughness: 0.74,
-  });
+  const plaster = carved(THREE, 'weathered-plaster', 1.8, { color: 0xb8a9ab, roughness: 0.88 });
+  const quay = carved(THREE, 'quay-stone', 2.2, { color: 0xb6b0a9, roughness: 0.74 });
+  repeat(THREE, quay.map, 2, 1);
   const pavement = new THREE.MeshStandardMaterial({
     map: repeat(THREE, load(THREE, 'rain-cobbles'), 3, 3),
+    normalMap: repeat(THREE, load(THREE, 'rain-cobbles-normal', false), 3, 3),
+    normalScale: new THREE.Vector2(0.6, 0.6),
     color: 0xb6b5ba,
     roughness: 0.61,
   });
@@ -616,8 +613,6 @@ function nightSky(THREE, scene) {
           float discMask = 1.0 - smoothstep(0.496, 0.5, length(discUv - 0.5));
           gl_FragColor.rgb = mix(gl_FragColor.rgb, moonlight, moon.a * discMask);
         }
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
       }`,
       side: THREE.BackSide,
       depthWrite: false,
@@ -663,7 +658,7 @@ function lampLight(THREE, scene, pots) {
   const unit = new THREE.PlaneGeometry(1, 1);
   const batch = batches(THREE, scene);
   const clock = { value: 0 };
-  const glow = new THREE.ShaderMaterial({
+  const glow = standsStill(new THREE.ShaderMaterial({
     uniforms: { clock },
     vertexShader: `
       varying vec2 coord;
@@ -689,14 +684,13 @@ function lampLight(THREE, scene, pots) {
         float corona=exp(-r*r*11.);
         float flare=exp(-abs(coord.y)*195.)*exp(-abs(coord.x)*16.);
         float haze=(core*.69+corona*.22+flare*.15)*(1.-smoothstep(.72,1.,r));
-        gl_FragColor=vec4(1.,.55,.18,haze*flame*(1.-smoothstep(38.,80.,range)));
-        #include <colorspace_fragment>
+        gl_FragColor=vec4(1.,.5,.15,haze*flame*(1.-smoothstep(38.,80.,range)));
       }`,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-  });
-  const mist = new THREE.ShaderMaterial({
+  }));
+  const mist = standsStill(new THREE.ShaderMaterial({
     vertexShader: `
       varying vec2 beamUv;
       varying float distanceToEye;
@@ -717,13 +711,12 @@ function lampLight(THREE, scene, pots) {
         float core=exp(-radius*radius*3.);
         float profile=exp(-fall*2.8)*smoothstep(0.,.10,fall)*smoothstep(0.,.27,beamUv.y);
         float fade=1.-smoothstep(34.,66.,distanceToEye);
-        gl_FragColor=vec4(1.,.54,.22,core*profile*fade*.19);
-        #include <colorspace_fragment>
+        gl_FragColor=vec4(1.,.46,.15,core*profile*fade*.12);
       }`,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-  });
+  }));
   for (const [x, y, z] of pots) {
     batch.put(unit, glow, x, y, z, 1, 1, 1);
     batch.put(unit, mist, x, y, z, 1, 1, 1);
@@ -741,7 +734,7 @@ function vapour(THREE, scene) {
   const geo = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1));
   geo.setAttribute('center', new THREE.InstancedBufferAttribute(new Float32Array(centers), 3));
   geo.instanceCount = centers.length / 3;
-  const material = new THREE.ShaderMaterial({
+  const material = standsStill(new THREE.ShaderMaterial({
     uniforms: { clock: { value: 0 } },
     vertexShader: `
       attribute vec3 center;
@@ -762,12 +755,11 @@ function vapour(THREE, scene) {
       void main(){
         float ribbon=st.y+.24*sin(st.x*4.+phase+clock*.12)+.07*sin(st.x*12.-clock*.16);
         float a=exp(-ribbon*ribbon*6.)*pow(max(0.,1.-st.x*st.x),3.);
-        gl_FragColor=vec4(.42,.52,.62,a*.10);
-        #include <colorspace_fragment>
+        gl_FragColor=vec4(.12,.19,.30,a*.16);
       }`,
     transparent: true,
     depthWrite: false,
-  });
+  }));
   const haze = new THREE.Mesh(geo, material);
   haze.frustumCulled = false;
   scene.add(haze);
@@ -812,8 +804,10 @@ export function createCity(THREE, scene) {
   canal(THREE, scene, mirror);
   const fogClock = vapour(THREE, scene);
   return {
-    reflect(renderer, camera, time, level, mobile) {
-      mirror.capture(renderer, scene, camera, time, level, mobile);
+    ambient,
+    moonDirection: moonlight.position,
+    reflect(renderer, camera, view, time, level, mobile) {
+      mirror.capture(renderer, scene, camera, view, time, level, mobile);
     },
     update(time, player) {
       fogClock.value = time;

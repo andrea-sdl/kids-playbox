@@ -138,11 +138,12 @@ function word() {
 
 function setRider() {
   if (model) {
+    view.forget(model.group);
     view.scene.remove(model.group);
     model.dispose();
   }
   model = buildRider(save.look, save.board);
-  view.scene.add(model.group);
+  view.scene.add(view.track(model.group));
   syncModel(0);
 }
 

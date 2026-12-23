@@ -171,11 +171,12 @@ function setCar(design = save.car) {
   const next = buildCar(design, save.paint, save.custom);
   next.setHeadlights(view.headlights, view.quality === 'high');
   if (car) {
+    view.forget(car.group);
     view.scene.remove(car.group);
     car.dispose();
   }
   car = next;
-  view.scene.add(car.group);
+  view.scene.add(view.track(car.group));
   placeCarAtStart();
 }
 
@@ -857,7 +858,7 @@ function showStats(elapsed) {
   statsBox.textContent = [
     `${fps} fps · ${ms} ms`,
     `${info.calls} draws · ${Math.round(info.triangles / 1000)}k tris`,
-    `res ×${info.ratio} · ${view.quality}/${info.tier} · MSAA ${info.samples}×`,
+    `res ×${info.ratio} · ${view.quality}/${info.tier}`,
     `glow ${onOff(info.bloom)} · shadows ${info.shadows ? `every ${info.shadowInterval}f` : 'off'}`,
   ].join('\n');
   statsFrames = 0;

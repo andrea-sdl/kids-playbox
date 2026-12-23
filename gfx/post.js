@@ -1,13 +1,24 @@
-// The camera's finishing touches, shared by the 3D games (Blocks, Turbo
-// Drive, Skate Star). The scene is drawn into a bright (HDR) picture, then:
-//   1. glow (bloom) spreads light from anything brighter than white;
-//   2. one last pass works like a lens and a film: light shafts and flares
-//      from the sun, a speed blur, color fringes at the edges, sharpening,
-//      tone mapping, color grading, a vignette and fine grain.
-// Phones get the short version of step 2, so it costs about what plain
-// tone mapping did.
+// The road from a 3D scene to the picture on the screen, shared by the 3D
+// games. Each frame:
+//   1. the scene is drawn into a bright (HDR) picture, with notes about
+//      depth, surfaces and light (see `shading.js`);
+//   2. ambient shading, contact shadows and reflections are laid over it;
+//   3. past frames smooth the edges and, on dense screens, fill in detail;
+//   4. fast things leave streaks and bright things glow;
+//   5. a last pass works like a lens and a film: light shafts and flares
+//      from the sun, color fringes at the edges, sharpening, tone mapping,
+//      color grading, a vignette and fine grain.
+// Phones draw fewer pixels in step 1 and skip reflections, streaks and most
+// of the lens, so step 3 has to do more of the work.
 
 import * as THREE from '../vendor/three/three.min.js';
+import { glow } from './bloom.js';
+import { shadingScale } from './frame-quality.js';
+import { motionPicture, motionStreaks } from './motion.js';
+import { screenLight } from './screen-light.js';
+import { screenPass } from './screen-pass.js';
+import { installShading, setAir, setShadingFrame } from './shading.js';
+import { temporalResolve } from './temporal.js';
 
 const VERTEX = `
   varying vec2 vUv;
@@ -50,13 +61,12 @@ const FRAGMENT = `
   uniform float rays;
   uniform float rayFloor;
   uniform float flare;
-  uniform float speed;
   uniform vec3 tint;
   uniform vec3 shadowTint;
   uniform vec3 sunScreen;
   uniform vec3 sunColor;
-  #ifdef PHONE_GLOW
-    uniform sampler2D highlights;
+  #ifdef USE_GLOW
+    uniform sampler2D glow;
     uniform float glowAmount;
   #endif
   varying vec2 vUv;
@@ -74,43 +84,6 @@ const FRAGMENT = `
     return texture2D(tDiffuse, uv).rgb;
   }
 
-  #if defined(USE_CONTACT_AO) && !defined(LOW_COST_LENS)
-    uniform sampler2D sceneDepth;
-    uniform mat4 inverseProjection;
-
-    vec3 viewPoint(vec2 uv) {
-      float z = texture2D(sceneDepth, uv).x * 2.0 - 1.0;
-      // The chase cameras use a perspective frustum. Its inverse has
-      // separate X/Y scales and a depth pair, including off-center views.
-      vec2 xy = (uv * 2.0 - 1.0) * vec2(inverseProjection[0][0], inverseProjection[1][1]) + inverseProjection[3].xy;
-      vec2 zw = inverseProjection[2].zw * z + inverseProjection[3].zw;
-      return vec3(xy, zw.x) / zw.y;
-    }
-
-    // A local horizon estimate from resolved scene depth. Distances are
-    // measured in metres so a far silhouette cannot darken the foreground.
-    float contactLight(vec2 uv) {
-      vec3 point = viewPoint(uv);
-      vec3 plane = cross(dFdx(point), dFdy(point));
-      float area = dot(plane, plane);
-      if (-point.z > 55.0 || area < 1e-14) return 1.0;
-      vec3 normal = plane * inversesqrt(area);
-      float radius = 0.65;
-      float pixels = clamp(radius * resolution.y / (-2.0 * point.z * inverseProjection[1][1]), 2.0, 48.0);
-      float occlusion = 0.0;
-      vec2 axis = vec2(0.92, 0.392);
-      for (int i = 0; i < 10; i++) {
-        vec2 delta = axis * pixels * sqrt((float(i) + 0.5) / 10.0) / resolution;
-        vec3 sampleDir = viewPoint(clamp(uv + delta, 0.0, 1.0)) - point;
-        float dist = max(length(sampleDir), 0.001);
-        float abovePlane = max(0.0, dot(normal, sampleDir) / dist - 0.07);
-        occlusion += abovePlane * (1.0 - smoothstep(0.025, radius, dist));
-        axis = mat2(-0.73737, 0.67549, -0.67549, -0.73737) * axis;
-      }
-      return 1.0 - min(0.38, occlusion * 0.16) * (1.0 - smoothstep(32.0, 55.0, -point.z));
-    }
-  #endif
-
   float disc(vec2 p, float radius) {
     return smoothstep(radius, radius * 0.25, length(p));
   }
@@ -126,19 +99,6 @@ const FRAGMENT = `
       vec3 color = vec3(scene(vUv + shift).r, scene(vUv).g, scene(vUv - shift).b);
     #else
       vec3 color = scene(vUv);
-    #endif
-
-    #if defined(USE_SPEED) && !defined(LOW_COST_LENS)
-      // Going very fast: the edges of the picture streak toward the middle.
-      if (speed > 0.001) {
-        float amount = speed * smoothstep(0.015, 0.28, edge);
-        float jitter = hash(gl_FragCoord.xy + time * 60.0);
-        vec3 sum = color;
-        for (int i = 1; i <= 6; i++) {
-          sum += scene(vUv - center * amount * (float(i) - jitter) / 6.0);
-        }
-        color = sum / 7.0;
-      }
     #endif
 
     #if defined(USE_SHARPEN) && !defined(LOW_COST_LENS)
@@ -190,13 +150,8 @@ const FRAGMENT = `
       }
     #endif
 
-    #if defined(USE_CONTACT_AO) && !defined(LOW_COST_LENS)
-      color *= contactLight(vUv);
-    #endif
-    #ifdef PHONE_GLOW
-      if (glowAmount > 0.0) {
-        color += texture2D(highlights, vUv).rgb * glowAmount;
-      }
+    #ifdef USE_GLOW
+      color += texture2D(glow, vUv).rgb * glowAmount;
     #endif
     gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
@@ -232,197 +187,122 @@ const DEFAULT_LOOK = {
   tint: '#ffffff',
   shadowTint: '#000000',
   sunColor: '#ffffff',
+  // Haze glows toward the sun by this much, and thins out over
+  // `hazeHeight` meters; 0 keeps it even.
+  haze: 0,
+  hazeHeight: 0,
 };
 
-// One big triangle that covers the screen.
-function screenTriangle() {
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
-  return geometry;
+// What each step down in quality gives up, dearest first.
+const COMPUTER_DETAIL = [
+  { shading: true, reflections: true, streaks: true, lens: true, glow: true },
+  { shading: true, reflections: false, streaks: true, lens: true, glow: true },
+  { shading: true, reflections: false, streaks: false, lens: false, glow: true },
+  { shading: false, reflections: false, streaks: false, lens: false, glow: false },
+];
+const PHONE_DETAIL = [
+  { shading: true, lens: true, glow: true },
+  { shading: true, lens: true, glow: true },
+  { shading: true, lens: false, glow: true },
+  { shading: false, lens: false, glow: false },
+];
+
+// A jump this long (in meters) or turn this wide (as the cosine of half the
+// angle) between two frames is a cut to another shot, not a movement.
+const CUT_DISTANCE = 15;
+const CUT_TURN = 0.93;
+
+const SHUTTER_SECONDS = 1 / 250;
+
+const LENS_SETTINGS = ['vignette', 'grain', 'aberration', 'saturation', 'contrast', 'sharpen', 'rays', 'rayFloor', 'flare'];
+
+function lensPass(full) {
+  const defines = { USE_SHARPEN: 1, USE_GLOW: 1 };
+  if (full) Object.assign(defines, { USE_ABERRATION: 1, USE_RAYS: 1, USE_FLARE: 1, RAY_STEPS: 14 });
+  const inputs = Object.fromEntries(LENS_SETTINGS.map((key) => [key, 0]));
+  return screenPass({
+    vertex: VERTEX,
+    fragment: FRAGMENT,
+    defines,
+    inputs: {
+      ...inputs,
+      tDiffuse: null,
+      glow: null,
+      glowAmount: 0,
+      resolution: new THREE.Vector2(1, 1),
+      time: 0,
+      tint: new THREE.Color(1, 1, 1),
+      shadowTint: new THREE.Color(0, 0, 0),
+      sunScreen: new THREE.Vector3(0.5, 0.5, 0),
+      sunColor: new THREE.Color(1, 1, 1),
+    },
+  });
 }
 
-// The last pass. It has the few things EffectComposer asks of a pass.
-class FinishPass {
-  constructor(full, occlusionCamera, phoneGlow, targetOptions) {
-    this.enabled = true;
-    // The lens writes directly to the screen, so the next frame can
-    // reuse the same HDR scene texture and multisample attachments.
-    this.needsSwap = false;
-    this.clear = false;
-    this.renderToScreen = false;
-    const defines = {};
-    if (full) {
-      Object.assign(defines, { USE_ABERRATION: '', USE_SPEED: '', USE_SHARPEN: '', USE_RAYS: '', USE_FLARE: '', RAY_STEPS: 14 });
-    }
-    if (occlusionCamera) defines.USE_CONTACT_AO = 1;
-    if (phoneGlow) defines.PHONE_GLOW = 1;
-    this.material = new THREE.ShaderMaterial({
-      defines,
-      uniforms: {
-        tDiffuse: { value: null },
-        highlights: { value: null },
-        glowAmount: { value: 0 },
-        sceneDepth: { value: null },
-        inverseProjection: { value: occlusionCamera?.projectionMatrixInverse },
-        resolution: { value: new THREE.Vector2(1, 1) },
-        time: { value: 0 },
-        vignette: { value: 0 },
-        grain: { value: 0 },
-        aberration: { value: 0 },
-        saturation: { value: 1 },
-        contrast: { value: 1 },
-        sharpen: { value: 0 },
-        rays: { value: 0 },
-        rayFloor: { value: 1 },
-        flare: { value: 0 },
-        speed: { value: 0 },
-        tint: { value: new THREE.Color(1, 1, 1) },
-        shadowTint: { value: new THREE.Color(0, 0, 0) },
-        sunScreen: { value: new THREE.Vector3(0.5, 0.5, 0) },
-        sunColor: { value: new THREE.Color(1, 1, 1) },
-      },
-      vertexShader: VERTEX,
-      fragmentShader: FRAGMENT,
-      depthTest: false,
-      depthWrite: false,
-    });
-    this.mesh = new THREE.Mesh(screenTriangle(), this.material);
-    this.mesh.frustumCulled = false;
-    this.scene = new THREE.Scene();
-    this.scene.add(this.mesh);
-    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    if (phoneGlow) {
-      // Keep both extraction and the five-tap blur at 1/8 width and height.
-      // The Retina finish samples the already blurred result just once.
-      const options = { ...targetOptions, depthBuffer: false, samples: 0 };
-      this.highlights = new THREE.WebGLRenderTarget(1, 1, options);
-      this.blurredGlow = new THREE.WebGLRenderTarget(1, 1, options);
-      this.material.uniforms.highlights.value = this.blurredGlow.texture;
-      this.extract = new THREE.ShaderMaterial({
-        uniforms: {
-          tDiffuse: { value: null },
-          stepUV: { value: new THREE.Vector2() },
-          threshold: { value: 1 },
-        },
-        vertexShader: VERTEX,
-        fragmentShader: `
-          uniform sampler2D tDiffuse;
-          uniform vec2 stepUV;
-          uniform float threshold;
-          varying vec2 vUv;
-          vec3 bright(vec2 uv) {
-            vec3 c = texture2D(tDiffuse, uv).rgb;
-            float peak = max(c.r, max(c.g, c.b));
-            return min(c, vec3(8.0)) * smoothstep(threshold, threshold + 0.6, peak);
-          }
-          void main() {
-            vec2 crossStep = vec2(stepUV.x, -stepUV.y);
-            gl_FragColor = vec4(0.25 * (bright(vUv + stepUV) + bright(vUv - stepUV)
-              + bright(vUv + crossStep) + bright(vUv - crossStep)), 1.0);
-          }`,
-        depthTest: false, depthWrite: false, toneMapped: false,
-      });
-      this.blur = new THREE.ShaderMaterial({
-        uniforms: {
-          source: { value: this.highlights.texture },
-          stepUV: { value: new THREE.Vector2() },
-        },
-        vertexShader: VERTEX,
-        fragmentShader: `
-          uniform sampler2D source;
-          uniform vec2 stepUV;
-          varying vec2 vUv;
-          void main() {
-            vec2 crossStep = vec2(stepUV.x, -stepUV.y);
-            vec3 c = texture2D(source, vUv).rgb * 0.5;
-            c += 0.125 * (texture2D(source, vUv + stepUV).rgb + texture2D(source, vUv - stepUV).rgb
-              + texture2D(source, vUv + crossStep).rgb + texture2D(source, vUv - crossStep).rgb);
-            gl_FragColor = vec4(c, 1.0);
-          }`,
-        depthTest: false, depthWrite: false, toneMapped: false,
-      });
-    }
+function sceneTarget(full) {
+  const target = new THREE.WebGLRenderTarget(1, 1, {
+    type: THREE.HalfFloatType, count: full ? 3 : 1, samples: 0,
+  });
+  target.depthTexture = new THREE.DepthTexture(1, 1);
+  const [, ...notes] = target.textures;
+  for (const note of notes) {
+    note.type = THREE.UnsignedByteType;
+    note.minFilter = THREE.NearestFilter;
+    note.magFilter = THREE.NearestFilter;
   }
-
-  setSize(width, height) {
-    this.material.uniforms.resolution.value.set(width, height);
-    if (this.highlights) {
-      this.highlights.setSize(Math.max(1, Math.ceil(width / 8)), Math.max(1, Math.ceil(height / 8)));
-      this.blurredGlow.setSize(this.highlights.width, this.highlights.height);
-      this.blur.uniforms.stepUV.value.set(1 / this.highlights.width, 1 / this.highlights.height);
-      this.extract.uniforms.stepUV.value.copy(this.blur.uniforms.stepUV.value).multiplyScalar(0.25);
-    }
-  }
-
-  render(renderer, writeBuffer, readBuffer) {
-    this.material.uniforms.tDiffuse.value = readBuffer.texture;
-    this.material.uniforms.sceneDepth.value = readBuffer.depthTexture;
-    if (this.highlights && this.material.uniforms.glowAmount.value > 0) {
-      this.extract.uniforms.tDiffuse.value = readBuffer.texture;
-      this.mesh.material = this.extract;
-      renderer.setRenderTarget(this.highlights);
-      renderer.render(this.scene, this.camera);
-      this.mesh.material = this.blur;
-      renderer.setRenderTarget(this.blurredGlow);
-      renderer.render(this.scene, this.camera);
-      this.mesh.material = this.material;
-    }
-    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
-    renderer.render(this.scene, this.camera);
-  }
-
-  dispose() {
-    this.material.dispose();
-    this.highlights?.dispose();
-    this.blurredGlow?.dispose();
-    this.blur?.dispose();
-    this.extract?.dispose();
-    this.mesh.geometry.dispose();
-  }
+  return target;
 }
 
-// `full` turns on everything; phones pass false. `msaa` is how many samples
-// smooth the edges. Returns the pipeline: call render() each frame.
-export function createPipeline(renderer, scene, camera, { full = true, msaa = 4, halfBloom = false, contactAO = false, compactHDR = false, phoneGlow = false } = {}) {
-  const options = { type: THREE.HalfFloatType, samples: msaa, resolveDepthBuffer: contactAO };
-  // The finish pass reads RGB. Pack highlights into four bytes per pixel
-  // on phones that support this render target, including transparent scenery.
-  if (compactHDR && !msaa && renderer.extensions.has('EXT_color_buffer_float')) {
-    options.format = THREE.RGBFormat;
-    options.type = THREE.UnsignedInt101111Type;
-  }
-  const target = new THREE.WebGLRenderTarget(1, 1, options);
-  if (contactAO) target.depthTexture = new THREE.DepthTexture(1, 1);
-  const composer = new THREE.EffectComposer(renderer, target);
-  composer.addPass(new THREE.RenderPass(scene, camera));
-  const bloom = compactHDR ? null : new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.45, 0.95);
-  if (bloom) composer.addPass(bloom);
-  const finish = new FinishPass(full, contactAO ? camera : null, phoneGlow, options);
-  composer.addPass(finish);
-  const uniforms = finish.material.uniforms;
+// `full` turns on everything; phones pass false. Call this before the first
+// material is compiled. `unit` is the size of a meter in the scene, and
+// `streaks: false` keeps moving things sharp. Returns the pipeline: call
+// render() each frame.
+export function createPipeline(renderer, scene, camera, { full = true, unit = 1, streaks = true } = {}) {
+  installShading({ notes: full });
+  const target = sceneTarget(full);
+  const motion = motionPicture(scene, camera);
+  const light = screenLight({ notes: full, radius: 0.85 * unit, reach: 0.4 * unit, mirrorReach: 45 * unit });
+  const temporal = temporalResolve({ few: !full, motion: motion.texture, shade: full ? null : light.shade });
+  const smear = full && streaks ? motionStreaks(motion.texture) : null;
+  const bloom = full ? glow({ sizes: 6, shrink: 2 }) : glow({ sizes: 5, shrink: 4 });
+  const lens = lensPass(full);
+  const { uniforms } = lens;
+  uniforms.glow.value = bloom.texture;
+  const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 
   let width = 1;
   let height = 1;
   let pixelRatio = renderer.getPixelRatio();
-  composer.setPixelRatio(pixelRatio);
+  let current = { ...DEFAULT_LOOK };
+  let detail = full ? COMPUTER_DETAIL[0] : PHONE_DETAIL[0];
+  let rush = 0;
+  let frame = 0;
+  let drawnAt = 0;
   const sunDirection = new THREE.Vector3(0, 1, 0);
+  const shadowDirection = new THREE.Vector3(0, 1, 0);
   const projected = new THREE.Vector3();
   const forward = new THREE.Vector3();
-  let current = { ...DEFAULT_LOOK };
-  let glowEnabled = true;
+  const steady = new THREE.Matrix4();
+  const shift = new THREE.Vector2();
+  const backdrop = new THREE.Color();
+  const wasAt = new THREE.Vector3();
+  const isAt = new THREE.Vector3();
+  const wasTurned = new THREE.Quaternion();
+  const isTurned = new THREE.Quaternion();
 
-  function setBloomEnabled(enabled) {
-    glowEnabled = enabled;
-    if (bloom) bloom.enabled = enabled;
-    if (phoneGlow) uniforms.glowAmount.value = enabled ? current.bloom : 0;
-  }
-
-  // Phones blur the glow at half size: it's soft anyway.
-  function sizeBloom() {
-    if (halfBloom && bloom) {
-      bloom.setSize(Math.round((width * pixelRatio) / 2), Math.round((height * pixelRatio) / 2));
-    }
+  function resize() {
+    const outWidth = Math.max(1, Math.floor(width * pixelRatio));
+    const outHeight = Math.max(1, Math.floor(height * pixelRatio));
+    const scale = shadingScale(!full, pixelRatio, outWidth * outHeight);
+    const inWidth = Math.max(1, Math.round(outWidth * scale));
+    const inHeight = Math.max(1, Math.round(outHeight * scale));
+    target.setSize(inWidth, inHeight);
+    motion.setSize(inWidth, inHeight);
+    light.setSize(inWidth, inHeight);
+    temporal.setSize(inWidth, inHeight, outWidth, outHeight);
+    smear?.setSize(outWidth, outHeight);
+    bloom.setSize(outWidth, outHeight);
+    uniforms.resolution.value.set(outWidth, outHeight);
   }
 
   function placeSun() {
@@ -432,87 +312,179 @@ export function createPipeline(renderer, scene, camera, { full = true, msaa = 4,
     uniforms.sunScreen.value.set(projected.x * 0.5 + 0.5, projected.y * 0.5 + 0.5, ahead ? 1 : 0);
   }
 
+  function placeAir() {
+    setAir({
+      sun: sunDirection,
+      glow: uniforms.sunColor.value,
+      strength: current.haze,
+      height: current.hazeHeight,
+    });
+  }
+
+  function cut() {
+    motion.cut();
+    temporal.cut();
+  }
+
+  function noticeCuts() {
+    camera.updateMatrixWorld();
+    camera.matrixWorld.decompose(isAt, isTurned, projected);
+    const jumped = isAt.distanceTo(wasAt) > CUT_DISTANCE * unit || Math.abs(isTurned.dot(wasTurned)) < CUT_TURN;
+    if (jumped) cut();
+    wasAt.copy(isAt);
+    wasTurned.copy(isTurned);
+  }
+
+  // A clear would paint the backdrop over the notes too, so each picture
+  // gets its own.
+  function clearTarget() {
+    const gl = renderer.getContext();
+    renderer.setRenderTarget(target);
+    renderer.state.buffers.depth.setMask(true);
+    renderer.clear(false, true, false);
+    const flat = scene.background?.isColor ? scene.background : null;
+    if (flat) backdrop.copy(flat).multiplyScalar(scene.backgroundIntensity);
+    else backdrop.set(0, 0, 0);
+    renderer.state.buffers.color.setMask(true);
+    gl.clearBufferfv(gl.COLOR, 0, [backdrop.r, backdrop.g, backdrop.b, full ? 1 : 0]);
+    if (!full) return;
+    gl.clearBufferfv(gl.COLOR, 1, [0.5, 0.5, 1, 0]);
+    gl.clearBufferfv(gl.COLOR, 2, [0, 0, 0, 1]);
+  }
+
+  // Draws the scene with the camera shifted by part of a pixel. The shift
+  // stays on until the steps that read depth are done.
+  function drawScene() {
+    const jitter = temporal.nextShift();
+    shift.set(jitter.x / target.width, jitter.y / target.height);
+    steady.copy(camera.projectionMatrix);
+    camera.projectionMatrix.elements[8] -= shift.x * 2;
+    camera.projectionMatrix.elements[9] -= shift.y * 2;
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    setShadingFrame(Math.log2(target.width / uniforms.resolution.value.x) - 0.35, (frame % 64) * 5.588238);
+    clearTarget();
+    const { background } = scene;
+    if (background?.isColor) scene.background = null;
+    renderer.render(scene, camera);
+    scene.background = background;
+  }
+
+  function steadyCamera() {
+    camera.projectionMatrix.copy(steady);
+    camera.projectionMatrixInverse.copy(steady).invert();
+  }
+
+  // How long the shutter is open, in frames. It stays the same length of
+  // time at any frame rate.
+  function exposure() {
+    const now = performance.now();
+    const seconds = Math.min(0.1, Math.max(1 / 240, (now - drawnAt) / 1000));
+    drawnAt = now;
+    return SHUTTER_SECONDS * (1 + rush * 5) / seconds;
+  }
+
+  function compose() {
+    motion.render(renderer, target, steady, shift);
+    light.setSun(shadowDirection, camera);
+    light.renderShade(renderer, target, camera.projectionMatrix, frame);
+    let picture = target.texture;
+    if (full) picture = light.renderCombined(renderer, target, frame);
+    steadyCamera();
+    picture = temporal.render(renderer, picture);
+    const open = exposure();
+    if (smear && detail.streaks && !calm?.matches) picture = smear.render(renderer, picture, open, frame);
+    if (detail.glow && current.bloom > 0) bloom.render(renderer, picture);
+    uniforms.tDiffuse.value = picture;
+    lens.render(renderer, null);
+  }
+
+  resize();
+
   return {
-    composer,
-    full,
+    // The scene is drawn into this one; compile materials against it.
+    target,
+
+    // How many frames a still scene needs to reach its final quality.
+    get settleFrames() { return temporal.steps * 2; },
 
     // Changes the look. Missing settings keep the neutral values above.
     look(settings = {}) {
       current = { ...DEFAULT_LOOK, ...settings };
-      if (bloom) {
-        bloom.strength = current.bloom;
-        bloom.threshold = current.threshold;
-        bloom.radius = current.radius;
-      }
-      if (phoneGlow) {
-        finish.extract.uniforms.threshold.value = current.threshold;
-        setBloomEnabled(glowEnabled);
-      }
-      ['vignette', 'grain', 'aberration', 'saturation', 'contrast', 'sharpen', 'rays', 'rayFloor', 'flare'].forEach((key) => {
+      bloom.look(current.threshold, current.radius);
+      uniforms.glowAmount.value = detail.glow ? current.bloom : 0;
+      LENS_SETTINGS.forEach((key) => {
         uniforms[key].value = current[key];
       });
       uniforms.tint.value.set(current.tint);
       uniforms.shadowTint.value.set(current.shadowTint);
       uniforms.sunColor.value.set(current.sunColor);
+      placeAir();
     },
 
-    // Where the sun is (a direction in the world), for shafts and flares.
-    setSun(direction) {
+    // Where the sun is (a direction in the world), for haze, shafts and
+    // flares. Pass `light` too when shadows fall from another direction
+    // than the sun in the picture.
+    setSun(direction, light = direction) {
       sunDirection.copy(direction).normalize();
+      shadowDirection.copy(light).normalize();
+      placeAir();
     },
 
-    // 0 to about 0.2: how much the edges streak.
+    // 0 to 1: how much longer the streaks of a fast ride get.
     setSpeed(amount) {
-      uniforms.speed.value = amount;
+      rush = amount;
     },
 
-    get bloomOn() {
-      return glowEnabled && Boolean(bloom || phoneGlow);
+    // Things that move by themselves leave their own streaks and stay
+    // sharp from frame to frame. Anything else counts as standing still.
+    track: motion.track,
+    forget: motion.forget,
+
+    // Say so when the camera jumps to another place.
+    cut,
+
+    // 0 is the best quality. The color grade stays the same at every level.
+    setDetail(level) {
+      const levels = full ? COMPUTER_DETAIL : PHONE_DETAIL;
+      detail = levels[Math.min(level, levels.length - 1)];
+      light.shading = detail.shading;
+      light.reflections = Boolean(detail.reflections);
+      temporal.setShade(detail.shading);
+      lens.define('LOW_COST_LENS', !detail.lens);
+      uniforms.glowAmount.value = detail.glow ? current.bloom : 0;
     },
 
-    setBloomEnabled,
-
-    setSamples(samples) {
-      for (const buffer of [composer.readBuffer, composer.writeBuffer]) {
-        if (buffer.samples === samples) continue;
-        buffer.samples = samples;
-        buffer.dispose();
-      }
-    },
-
-    // Keep the course color grade at every level. The short lens variant
-    // also skips all the depth taps, ray marching and speed blur.
-    setLensDetail(enabled) {
-      const defines = finish.material.defines;
-      if (Boolean(defines.LOW_COST_LENS) === !enabled) return;
-      if (enabled) delete defines.LOW_COST_LENS;
-      else defines.LOW_COST_LENS = 1;
-      finish.material.needsUpdate = true;
-    },
-
-    // For devices that struggle: no more glow.
-    dropBloom() {
-      setBloomEnabled(false);
-    },
+    get detail() { return detail; },
 
     setPixelRatio(ratio) {
+      if (ratio === pixelRatio) return;
       pixelRatio = ratio;
-      composer.setPixelRatio(ratio);
-      sizeBloom();
+      resize();
     },
 
     setSize(nextWidth, nextHeight) {
+      if (nextWidth === width && nextHeight === height) return;
       width = nextWidth;
       height = nextHeight;
-      composer.setSize(width, height);
-      sizeBloom();
+      resize();
     },
 
     // `time` moves the film grain; pass the same number to keep it still.
     render(time = 0) {
+      const { autoClear } = renderer;
+      frame += 1;
       uniforms.time.value = time;
+      noticeCuts();
       if (full) placeSun();
-      composer.render();
+      renderer.autoClear = false;
+      drawScene();
+      compose();
+      renderer.setRenderTarget(null);
+      renderer.autoClear = autoClear;
+    },
+
+    dispose() {
+      [target, motion, light, temporal, smear, bloom, lens].forEach((part) => part?.dispose());
     },
   };
 }

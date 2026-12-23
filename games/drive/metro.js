@@ -208,7 +208,7 @@ function trainService(group, service, lower, upper, Batch, box, place) {
     update(0);
   }
   reset();
-  return { update, reset };
+  return { cars, update, reset };
 }
 
 export function buildMetro({ group, samples, clearance, groundY, poles, bulbs, Batch, box, place }) {
