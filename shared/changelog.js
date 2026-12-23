@@ -12,6 +12,7 @@ function updates(version, date, games) {
 }
 
 export const RELEASES = [
+  updates(69, '2026-12-23', ['drive']),
   updates(68, '2026-12-23', ['skate', 'drive', 'app']),
   updates(67, '2026-12-23', ['moth']),
   updates(66, '2026-12-23', ['drive', 'skate', 'moth', 'moonboot', 'blocks']),

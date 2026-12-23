@@ -717,7 +717,8 @@ function buildCity(group, samples, clearance, groundY, quality, dot, beamMap) {
   roadsideSpots(samples, clearance, extra, { step: 46, from: 3.4, to: 3.4, radius: 0.6 }).forEach((spot) => {
     const y = spot.sample.y;
     poles.add(UNIT_BOX, place(spot.x, y - 0.3, spot.z, spot.yaw, 2.2, 1, 2.2), '#3b3948', { shade: true });
-    neon.add(UNIT_BOX, place(spot.x, y + 0.62, spot.z, spot.yaw, 2.3, 0.08, 2.3), glowColor(neonColors[Math.floor(extra() * 2)], 1.6));
+    // A little below the top: at the same height the two would flicker.
+    neon.add(UNIT_BOX, place(spot.x, y + 0.58, spot.z, spot.yaw, 2.3, 0.08, 2.3), glowColor(neonColors[Math.floor(extra() * 2)], 1.6));
     planters.push({ x: spot.x, y: y + 0.6, z: spot.z });
   });
 

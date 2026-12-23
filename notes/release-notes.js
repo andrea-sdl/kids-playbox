@@ -7,6 +7,7 @@ import { addStrings } from '../shared/i18n.js';
 
 addStrings({
   en: {
+    'changes.v69.drive': "The neon rims on the city's planters glow steadily instead of flickering.",
     'changes.v68.skate': "The picture stays sharp for the whole ride, even at top speed, and snow no longer covers the snowboard.",
     'changes.v68.drive': "The road stays crisp at speed, and the picture no longer gets blurrier the longer you race.",
     'changes.v68.app': "All the 3D games keep a sharp picture, however long you play.",
@@ -126,6 +127,7 @@ addStrings({
     'changes.v1.dice': 'The very first game, with four buddies to throw the dice.',
   },
   it: {
+    'changes.v69.drive': "I bordi al neon delle fioriere in città brillano senza più sfarfallare.",
     'changes.v68.skate': "L'immagine resta nitida per tutta la discesa, anche alla massima velocità, e la neve non copre più lo snowboard.",
     'changes.v68.drive': "La strada resta nitida anche in velocità e l'immagine non si sfoca più dopo tanti giri.",
     'changes.v68.app': "Tutti i giochi 3D mantengono un'immagine nitida, anche se giochi a lungo.",
@@ -245,6 +247,7 @@ addStrings({
     'changes.v1.dice': 'Il primissimo gioco, con quattro amici che lanciano i dadi.',
   },
   es: {
+    'changes.v69.drive': "Los bordes de neón de las jardineras de la ciudad brillan sin parpadear.",
     'changes.v68.skate': "La imagen se mantiene nítida durante toda la bajada, incluso a máxima velocidad, y la nieve ya no tapa la tabla.",
     'changes.v68.drive': "La carretera se ve nítida incluso a toda velocidad y la imagen ya no se desenfoca al correr mucho rato.",
     'changes.v68.app': "Todos los juegos 3D mantienen una imagen nítida, aunque juegues mucho rato.",
@@ -364,6 +367,7 @@ addStrings({
     'changes.v1.dice': 'El primer juego, con cuatro amigos que lanzan los dados.',
   },
   'pt-BR': {
+    'changes.v69.drive': "As bordas de neon dos canteiros da cidade brilham sem piscar.",
     'changes.v68.skate': "A imagem fica nítida durante toda a descida, mesmo na velocidade máxima, e a neve não cobre mais a prancha.",
     'changes.v68.drive': "A estrada fica nítida mesmo em alta velocidade e a imagem não embaça mais depois de muitas voltas.",
     'changes.v68.app': "Todos os jogos 3D mantêm a imagem nítida, mesmo que você jogue por muito tempo.",
@@ -483,6 +487,7 @@ addStrings({
     'changes.v1.dice': 'O primeiro jogo, com quatro amigos que jogam os dados.',
   },
   de: {
+    'changes.v69.drive': "Die Neonränder der Pflanzkübel in der Stadt leuchten ruhig und flackern nicht mehr.",
     'changes.v68.skate': "Das Bild bleibt die ganze Fahrt über scharf, auch bei Höchsttempo, und der Schnee verdeckt das Snowboard nicht mehr.",
     'changes.v68.drive': "Die Straße bleibt auch bei hohem Tempo scharf, und das Bild wird bei langen Rennen nicht mehr unscharf.",
     'changes.v68.app': "Alle 3D-Spiele behalten ein scharfes Bild, egal wie lange du spielst.",
