@@ -1,16 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { starts, lightsFor, street } from '../games/moth/flight.js';
+import { starts, lightsFor } from '../games/moth/flight.js';
+import { roofAt } from '../games/moth/plan.js';
 import { range, pathAt, shotVector } from '../games/moonboot/orbit.js';
 import { buildTower, pace } from '../games/puddle/platforms.js';
 
-test('each light trail stays inside connected flight corridors, including turns', () => {
+test('each light trail can be flown along open streets, including turns', () => {
   for (let chapter = 0; chapter < 3; chapter++)
     for (let d = 0; d < 3; d++) {
       let [x, z] = starts[chapter];
       for (const light of lightsFor(chapter, d)) {
         for (let i = 0; i <= 30; i++)
-          assert.ok(street(x + ((light.x - x) * i) / 30, z + ((light.z - z) * i) / 30));
+          assert.equal(roofAt(x + ((light.x - x) * i) / 30, z + ((light.z - z) * i) / 30, 3), 0);
         ({ x, z } = light);
       }
     }

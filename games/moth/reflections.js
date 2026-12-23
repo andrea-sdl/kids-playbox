@@ -65,9 +65,11 @@ function streetSurface(material, uniforms, wetness) {
   };
 }
 
-function canalSurface(THREE, uniforms) {
+// The canal, and with `shore` the open water around a city that wide.
+function waterSurface(THREE, uniforms, shore) {
   return new THREE.ShaderMaterial({
     uniforms,
+    defines: shore ? { SHORE: shore.toFixed(2) } : {},
     vertexShader: `
       varying vec3 world;
       void main() {
@@ -78,6 +80,8 @@ function canalSurface(THREE, uniforms) {
       mirrorSampling +
       `
       varying vec3 world;
+      uniform vec3 mist;
+      uniform vec2 mistRange;
 
       float gasGlint(vec2 offset, vec3 eye, vec3 normal) {
         vec2 source = clamp(floor((world.xz-offset)/24.+.5),-2.,2.)*24. + offset;
@@ -90,6 +94,9 @@ function canalSurface(THREE, uniforms) {
 
       void main() {
         vec2 p = world.xz;
+        #ifdef SHORE
+          if (max(abs(p.x), abs(p.y)) < SHORE) discard;
+        #endif
         vec3 eye = normalize(cameraPosition-world);
         // Wind pushes short crests along the canal. Slowly varying phase
         // bends them around one another without bending the entire skyline.
@@ -112,6 +119,7 @@ function canalSurface(THREE, uniforms) {
                          vec3(.022, .038, .064), distanceVeil * .32);
         float glints = gasGlint(vec2(3.97,5.),eye,normal) + gasGlint(vec2(-4.02,-8.3),eye,normal);
         color += vec3(.90,.43,.12)*glints * (.48+.52*abs(c));
+        color = mix(color, mist, smoothstep(mistRange.x, mistRange.y, length(cameraPosition - world)));
         gl_FragColor = vec4(color,1.);
       }`,
   });
@@ -137,6 +145,9 @@ export function createReflections(THREE, wetness) {
     cityMirror: { value: null },
     mirrorProject: { value: new THREE.Matrix4() },
     wetTime: { value: 0 },
+    // The color of the sky where it meets the sea.
+    mist: { value: new THREE.Color(0x4a5a79) },
+    mistRange: { value: new THREE.Vector2(10, 72) },
   };
   const reflectiveSurfaces = [];
   let target,
@@ -196,7 +207,13 @@ export function createReflections(THREE, wetness) {
       streetSurface(material, uniforms, wetness);
     },
     canal() {
-      return canalSurface(THREE, uniforms);
+      return waterSurface(THREE, uniforms);
+    },
+    bay(shore) {
+      return waterSurface(THREE, uniforms, shore);
+    },
+    air({ near, far }) {
+      uniforms.mistRange.value.set(near, far);
     },
     surfaces: reflectiveSurfaces,
     capture,

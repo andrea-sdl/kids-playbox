@@ -38,7 +38,7 @@ const fractions = Array.from({ length: 32 }, (_, i) => {
 
 export function createWalkRenderer(world, plate, canvas) {
   const ctx = canvas.getContext('2d');
-  const budget = surfaceBudget();
+  const budget = surfaceBudget({ scales: [1, 0.84, 0.7, 0.56] });
   let width = 1600,
     height = 900,
     offset = 0,

@@ -1,6 +1,7 @@
 import './strings.js';
 import { arcade, clamp } from '../../play/studio.js';
-import { flightMotion, lightsFor, starts, slide } from './flight.js';
+import { flightMotion, lightsFor, starts, slide, soar } from './flight.js';
+import { SHORE, STREETS } from './plan.js';
 import { flightView } from './night.js';
 import { catchDuration, lanternPose } from './lantern.js';
 import { createThumbstick, createTiltIndicator, controlText, touchControlsAvailable } from '../../shared/thumbstick.js';
@@ -72,22 +73,33 @@ if (touchControlsAvailable()) {
   }, { capture: true });
 }
 syncSteering();
+const heightButtons = [
+  game.control('right', 'lower', '', game.text('lower'), ['KeyQ']),
+  game.control('right', 'higher', '', game.text('higher'), ['Space', 'KeyE']),
+];
+heightButtons.forEach((button, i) => {
+  const chevron = i === 0 ? 'M5 5l7 7 7-7M5 12l7 7 7-7' : 'M5 12l7-7 7 7M5 19l7-7 7 7';
+  button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${chevron}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  button.title = button.getAttribute('aria-label');
+});
 game.control('right', 'back', '↓', game.text('back'), ['ArrowDown', 'KeyS']);
-game.control('right', 'forward', '↑', game.text('fly'), ['ArrowUp', 'KeyW', 'Space']);
+game.control('right', 'forward', '↑', game.text('fly'), ['ArrowUp', 'KeyW']);
 const glideButton = game.control('middle', 'glide', game.text('glide'), game.text('glideHelp'), ['ShiftLeft', 'ShiftRight']);
 glideButton.title = game.text('glideHelp');
 const map = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-map.setAttribute('viewBox', '-55 -55 110 110');
+map.setAttribute('viewBox', '-76 -76 152 152');
 map.setAttribute('aria-hidden', 'true');
 map.classList.add('flight-map');
 map.innerHTML =
-  '<g fill="none" stroke="#b3c2d1" stroke-opacity=".46" stroke-width="2">' +
-  [-48, -24, 0, 24, 48].map((n) => '<path d="M' + n + ' -51v102M-51 ' + n + 'h102"/>').join('') +
-  '</g><path class="light-course" fill="none" stroke="#ffe08a" stroke-dasharray="2 3" stroke-width="1.25"/><g class="chart-lights"></g><path class="compass-moth" d="M0 -5l4 8-4-1-4 1z" fill="#fafce2" stroke="#182338" stroke-width="1"/>';
+  `<path d="M${-SHORE} ${-SHORE}h${SHORE * 2}v${SHORE * 2}h${-SHORE * 2}z" fill="#b3c2d1" fill-opacity=".12"/>` +
+  '<g fill="none" stroke="#b3c2d1" stroke-opacity=".46" stroke-width="2.6">' +
+  STREETS.map((n) => `<path d="M${n} ${-SHORE}v${SHORE * 2}M${-SHORE} ${n}h${SHORE * 2}"/>`).join('') +
+  '</g><path class="light-course" fill="none" stroke="#ffe08a" stroke-dasharray="3 4" stroke-width="1.7"/><g class="chart-lights"></g><path class="light-height" fill="none" stroke="#182338" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path class="compass-moth" d="M0 -7l5.5 11-5.5-1.5-5.5 1.5z" fill="#fafce2" stroke="#182338" stroke-width="1.4"/>';
 game.stage.append(map);
 const chart = map.querySelector('.chart-lights'),
   pointer = map.querySelector('.compass-moth');
 const course = map.querySelector('.light-course');
+const lightHeight = map.querySelector('.light-height');
 function markLights() {
   chart.innerHTML = lights
     .slice(count)
@@ -99,7 +111,7 @@ function markLights() {
         '" cy="' +
         l.z +
         '" r="' +
-        (i === 0 ? 3.5 : 1.75) +
+        (i === 0 ? 5.4 : 2.4) +
         '" fill="' +
         (i === 0 ? '#ffe08a' : '#d0bb89') +
         '"/>'
@@ -124,6 +136,7 @@ function setup() {
     yaw: 0,
     bank: 0,
     glide: 0,
+    climb: 0,
     time: 0,
     target: lights[0],
     level: chapter,
@@ -132,7 +145,8 @@ function setup() {
   };
   markLights();
   game.resume();
-  game.say(game.text('guide'), 3);
+  if (chapter === 0) game.say(game.text('explore'), 5);
+  else game.say(game.text('guide'), 3);
 }
 function finishStreet() {
   game.record(count);
@@ -181,10 +195,10 @@ function step(dt) {
   s.bank = motion.bank;
   s.glide = motion.glide;
   s.yaw += motion.yawDelta;
+  const lift = Number(game.held('higher')) - Number(game.held('lower')) || (stick?.lift || 0);
   const drift = difficulty * 0.24 * Math.sin(s.time * 0.75) * Math.min(1, Math.abs(speed) / 4) * (1 - 0.75 * s.glide);
-  slide(s, (Math.sin(s.yaw) * speed + drift) * dt, -Math.cos(s.yaw) * speed * dt);
-  const altitude = clamp(s.target.y + (stick?.lift || 0) * 2.1, 2.1, 7.6);
-  s.y += (altitude - s.y) * Math.min(1, dt * 1.35);
+  const stopped = slide(s, (Math.sin(s.yaw) * speed + drift) * dt, -Math.cos(s.yaw) * speed * dt);
+  soar(s, { lift, wallAhead: stopped && forward > 0 }, dt);
   if (
     Math.hypot(s.x - s.target.x, s.z - s.target.z, (s.y - s.target.y) * 0.65) < [3.1, 2.5, 1.85][difficulty]
   )
@@ -198,14 +212,17 @@ function step(dt) {
     padTime = 5.5;
   }
 }
+// Over the bay the moth waits at the edge of the map.
+const onMap = (n) => clamp(n, -70, 70);
 function draw() {
   scene.draw(s);
-  course.setAttribute('d', 'M' + s.x + ' ' + s.z + 'L' + s.target.x + ' ' + s.target.z);
-
-  pointer.setAttribute(
-    'transform',
-    'translate(' + s.x + ' ' + s.z + ') rotate(' + (s.yaw * 180) / Math.PI + ')',
-  );
+  const { x, y, z } = s.target;
+  const mothX = onMap(s.x), mothZ = onMap(s.z);
+  course.setAttribute('d', `M${mothX} ${mothZ}L${x} ${z}`);
+  // The next light shows a small arrow when it is far above or below.
+  const up = Math.sign(Math.trunc((y - s.y) / 4));
+  lightHeight.setAttribute('d', up ? `M${x - 2.4} ${z + up * 1.2}L${x} ${z - up * 1.2}L${x + 2.4} ${z + up * 1.2}` : '');
+  pointer.setAttribute('transform', `translate(${mothX} ${mothZ}) rotate(${(s.yaw * 180) / Math.PI})`);
 }
 game.canvas.addEventListener('pointerdown', (e) => {
   if (!game.active || stick || control === 'joystick') return;
@@ -216,7 +233,9 @@ game.canvas.addEventListener('pointerdown', (e) => {
 game.canvas.addEventListener('pointermove', (e) => {
   if (stick?.id !== e.pointerId) return;
   stick.turn = clamp((e.clientX - stick.x) / 65, -1, 1);
-  stick.lift = clamp((stick.y - e.clientY) / 75, -1, 1);
+  // A thumb that steers wanders a little. Only a clear pull changes height.
+  const pull = clamp((stick.y - e.clientY) / 80, -1, 1);
+  stick.lift = Math.sign(pull) * Math.max(0, (Math.abs(pull) - 0.3) / 0.7);
 });
 function endStick(e) {
   if (stick?.id === e.pointerId) stick = null;

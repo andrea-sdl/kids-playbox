@@ -1,11 +1,10 @@
 import * as THREE from '../../vendor/three/three.min.js';
-import { phoneRenderProfile, retinaPixelRatio } from '../../gfx/frame-quality.js';
+import { phoneRenderProfile } from '../../gfx/frame-quality.js';
 
 // Device capabilities set the ceiling. Frame timing chooses a level within it.
 export const DRIVE_LEVELS = [
   {
     name: 'full',
-    scale: 1,
     shadowInterval: 1,
     lod: 1,
     distance: Infinity,
@@ -13,7 +12,6 @@ export const DRIVE_LEVELS = [
   },
   {
     name: 'balanced',
-    scale: 0.86,
     shadowInterval: 2,
     lod: 0.83,
     distance: 620,
@@ -21,7 +19,6 @@ export const DRIVE_LEVELS = [
   },
   {
     name: 'reduced',
-    scale: 0.72,
     shadowInterval: 2,
     lod: 0.64,
     distance: 460,
@@ -29,7 +26,6 @@ export const DRIVE_LEVELS = [
   },
   {
     name: 'minimum',
-    scale: 0.6,
     shadowInterval: 0,
     lod: 0.45,
     distance: 325,
@@ -58,12 +54,6 @@ export function driveDevice({ dpr, shortSide, coarse, cores, memory }) {
     shadowSize: constrained ? 512 : 1024,
     sceneryShadows: false,
   };
-}
-
-export function drivePixelRatio(device, level, width, height) {
-  if (device.retina) return retinaPixelRatio(device, level, width, height);
-  const native = Math.min(device.maxRatio, Math.sqrt(device.pixels / Math.max(1, width * height)));
-  return Math.round(native * DRIVE_LEVELS[level].scale * 1000) / 1000;
 }
 
 // The first rendered frame after a load or pause establishes a timestamp.

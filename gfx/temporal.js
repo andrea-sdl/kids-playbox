@@ -61,6 +61,13 @@ const RESOLVE = `
     return max(vec3(0.0), sum.rgb / sum.a);
   }
 
+  // How much a surface grew since the last frame, from the movement on both
+  // sides of a pixel. Across an outline that says nothing.
+  float growth(vec3 here, vec3 before, vec3 after, int axis) {
+    if (max(abs(before.z - here.z), abs(after.z - here.z)) > here.z * 0.1) return 0.0;
+    return (after[axis] - before[axis]) * inputSize[axis] * 0.5;
+  }
+
   void main() {
     vec2 at = vUv * inputSize;
     ivec2 last = ivec2(inputSize) - 1;
@@ -79,6 +86,7 @@ const RESOLVE = `
     float total = 0.0;
     float wideTotal = 0.0;
     float closest = 1e9;
+    vec3 moves[TAPS];
     float loose = 0.0;
     float best = 0.0;
     vec2 moved = vec2(0.0);
@@ -102,6 +110,7 @@ const RESOLVE = `
       square += c * c;
       loose = max(loose, light.a * broad);
       vec3 m = texelFetch(motion, texel, 0).xyz;
+      moves[i] = m;
       // Follow the nearest thing around, so its outline moves along too.
       if (m.z < closest) {
         closest = m.z;
@@ -130,7 +139,11 @@ const RESOLVE = `
     float outside = max(over.x, max(over.y, over.z));
     vec3 kept = outside > 1.0 ? mean + offset / outside : old;
 
-    float trust = mix(0.09, 0.16, clamp(pixels / 30.0, 0.0, 1.0));
+    // Ground rushing closer was smaller a moment ago, so the past holds less
+    // detail than the present. Lean on it less the faster that goes.
+    float shrunk = 1.0 - clamp(max(growth(moves[0], moves[1], moves[2], 0), growth(moves[0], moves[3], moves[4], 1)), 0.0, 0.5);
+    float news = min(0.8, 1.0 - pow(shrunk, 5.0));
+    float trust = max(mix(0.12, 0.2, clamp(pixels / 30.0, 0.0, 1.0)), news);
     float amount = trust * best / (0.35 + 0.65 * best);
     amount = max(amount, 0.012);
     // After a big correction the kept color is only a rough guess.

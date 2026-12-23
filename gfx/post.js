@@ -101,7 +101,7 @@ const FRAGMENT = `
       vec3 color = scene(vUv);
     #endif
 
-    #if defined(USE_SHARPEN) && !defined(LOW_COST_LENS)
+    #ifdef USE_SHARPEN
       vec2 px = 1.0 / resolution;
       vec3 around = scene(vUv + vec2(px.x, 0.0)) + scene(vUv - vec2(px.x, 0.0)) + scene(vUv + vec2(0.0, px.y)) + scene(vUv - vec2(0.0, px.y));
       color = max(vec3(0.0), color + clamp(color - around * 0.25, -0.2, 0.2) * sharpen);
@@ -180,7 +180,7 @@ const DEFAULT_LOOK = {
   aberration: 0.012,
   saturation: 1.08,
   contrast: 1.05,
-  sharpen: 0.35,
+  sharpen: 0.55,
   rays: 0,
   rayFloor: 1.2,
   flare: 0,
@@ -212,7 +212,8 @@ const PHONE_DETAIL = [
 const CUT_DISTANCE = 15;
 const CUT_TURN = 0.93;
 
-const SHUTTER_SECONDS = 1 / 250;
+// Short, so the ground stays readable at full speed.
+const SHUTTER_SECONDS = 1 / 500;
 
 const LENS_SETTINGS = ['vignette', 'grain', 'aberration', 'saturation', 'contrast', 'sharpen', 'rays', 'rayFloor', 'flare'];
 
@@ -274,6 +275,7 @@ export function createPipeline(renderer, scene, camera, { full = true, unit = 1,
   let height = 1;
   let pixelRatio = renderer.getPixelRatio();
   let current = { ...DEFAULT_LOOK };
+  let level = 0;
   let detail = full ? COMPUTER_DETAIL[0] : PHONE_DETAIL[0];
   let rush = 0;
   let frame = 0;
@@ -293,7 +295,7 @@ export function createPipeline(renderer, scene, camera, { full = true, unit = 1,
   function resize() {
     const outWidth = Math.max(1, Math.floor(width * pixelRatio));
     const outHeight = Math.max(1, Math.floor(height * pixelRatio));
-    const scale = shadingScale(!full, pixelRatio, outWidth * outHeight);
+    const scale = shadingScale(!full, pixelRatio, outWidth * outHeight, level);
     const inWidth = Math.max(1, Math.round(outWidth * scale));
     const inHeight = Math.max(1, Math.round(outHeight * scale));
     target.setSize(inWidth, inHeight);
@@ -380,7 +382,7 @@ export function createPipeline(renderer, scene, camera, { full = true, unit = 1,
     const now = performance.now();
     const seconds = Math.min(0.1, Math.max(1 / 240, (now - drawnAt) / 1000));
     drawnAt = now;
-    return SHUTTER_SECONDS * (1 + rush * 5) / seconds;
+    return SHUTTER_SECONDS * (1 + rush * 10) / seconds;
   }
 
   function compose() {
@@ -444,7 +446,9 @@ export function createPipeline(renderer, scene, camera, { full = true, unit = 1,
     cut,
 
     // 0 is the best quality. The color grade stays the same at every level.
-    setDetail(level) {
+    setDetail(nextLevel) {
+      if (nextLevel === level) return;
+      level = nextLevel;
       const levels = full ? COMPUTER_DETAIL : PHONE_DETAIL;
       detail = levels[Math.min(level, levels.length - 1)];
       light.shading = detail.shading;
@@ -452,6 +456,7 @@ export function createPipeline(renderer, scene, camera, { full = true, unit = 1,
       temporal.setShade(detail.shading);
       lens.define('LOW_COST_LENS', !detail.lens);
       uniforms.glowAmount.value = detail.glow ? current.bloom : 0;
+      resize();
     },
 
     get detail() { return detail; },

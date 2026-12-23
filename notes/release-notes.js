@@ -7,6 +7,10 @@ import { addStrings } from '../shared/i18n.js';
 
 addStrings({
   en: {
+    'changes.v68.skate': "The picture stays sharp for the whole ride, even at top speed, and snow no longer covers the snowboard.",
+    'changes.v68.drive': "The road stays crisp at speed, and the picture no longer gets blurrier the longer you race.",
+    'changes.v68.app': "All the 3D games keep a sharp picture, however long you play.",
+    'changes.v67.moth': "Fly anywhere: up over the rooftops, around the bell towers and out across the bay. Use the double arrows, or Space and Q.",
     'changes.v66.drive': "Wet roads mirror the city, haze glows around the sun, and fast scenery blurs past. Edges stay smooth at speed.",
     'changes.v66.skate': "Softer shadows under trees and rails, hazy hills in the distance, and smoother edges on every course.",
     'changes.v66.moth': "Lamps and windows glow in the mist, walls show their bricks and cracks, and the whole town lights the moth.",
@@ -122,6 +126,10 @@ addStrings({
     'changes.v1.dice': 'The very first game, with four buddies to throw the dice.',
   },
   it: {
+    'changes.v68.skate': "L'immagine resta nitida per tutta la discesa, anche alla massima velocità, e la neve non copre più lo snowboard.",
+    'changes.v68.drive': "La strada resta nitida anche in velocità e l'immagine non si sfoca più dopo tanti giri.",
+    'changes.v68.app': "Tutti i giochi 3D mantengono un'immagine nitida, anche se giochi a lungo.",
+    'changes.v67.moth': "Vola dove vuoi: sopra i tetti, attorno ai campanili e fin sulla baia. Usa le doppie frecce, oppure Spazio e Q.",
     'changes.v66.drive': "L'asfalto bagnato riflette la città, la foschia si illumina attorno al sole e il paesaggio sfreccia sfocato. I contorni restano morbidi anche in velocità.",
     'changes.v66.skate': "Ombre più morbide sotto alberi e ringhiere, colline velate in lontananza e contorni più puliti in ogni percorso.",
     'changes.v66.moth': "Lampioni e finestre brillano nella nebbia, i muri mostrano mattoni e crepe e tutta la città illumina la falena.",
@@ -237,6 +245,10 @@ addStrings({
     'changes.v1.dice': 'Il primissimo gioco, con quattro amici che lanciano i dadi.',
   },
   es: {
+    'changes.v68.skate': "La imagen se mantiene nítida durante toda la bajada, incluso a máxima velocidad, y la nieve ya no tapa la tabla.",
+    'changes.v68.drive': "La carretera se ve nítida incluso a toda velocidad y la imagen ya no se desenfoca al correr mucho rato.",
+    'changes.v68.app': "Todos los juegos 3D mantienen una imagen nítida, aunque juegues mucho rato.",
+    'changes.v67.moth': "Vuela por donde quieras: sobre los tejados, alrededor de los campanarios y hasta la bahía. Usa las flechas dobles, o Espacio y Q.",
     'changes.v66.drive': "El asfalto mojado refleja la ciudad, la bruma brilla alrededor del sol y el paisaje pasa desenfocado a toda velocidad. Los bordes se ven suaves incluso al correr.",
     'changes.v66.skate': "Sombras más suaves bajo árboles y barandillas, colinas con bruma a lo lejos y bordes más limpios en todos los recorridos.",
     'changes.v66.moth': "Las farolas y las ventanas brillan en la niebla, los muros muestran ladrillos y grietas y toda la ciudad ilumina a la polilla.",
@@ -352,6 +364,10 @@ addStrings({
     'changes.v1.dice': 'El primer juego, con cuatro amigos que lanzan los dados.',
   },
   'pt-BR': {
+    'changes.v68.skate': "A imagem fica nítida durante toda a descida, mesmo na velocidade máxima, e a neve não cobre mais a prancha.",
+    'changes.v68.drive': "A estrada fica nítida mesmo em alta velocidade e a imagem não embaça mais depois de muitas voltas.",
+    'changes.v68.app': "Todos os jogos 3D mantêm a imagem nítida, mesmo que você jogue por muito tempo.",
+    'changes.v67.moth': "Voe para onde quiser: sobre os telhados, em volta das torres dos sinos e até a baía. Use as setas duplas, ou Espaço e Q.",
     'changes.v66.drive': "O asfalto molhado reflete a cidade, a névoa brilha em volta do sol e a paisagem passa borrada em alta velocidade. Os contornos ficam suaves mesmo correndo.",
     'changes.v66.skate': "Sombras mais suaves sob árvores e corrimãos, colinas com névoa ao longe e contornos mais limpos em todos os percursos.",
     'changes.v66.moth': "Postes e janelas brilham na névoa, as paredes mostram tijolos e rachaduras e a cidade inteira ilumina a mariposa.",
@@ -467,6 +483,10 @@ addStrings({
     'changes.v1.dice': 'O primeiro jogo, com quatro amigos que jogam os dados.',
   },
   de: {
+    'changes.v68.skate': "Das Bild bleibt die ganze Fahrt über scharf, auch bei Höchsttempo, und der Schnee verdeckt das Snowboard nicht mehr.",
+    'changes.v68.drive': "Die Straße bleibt auch bei hohem Tempo scharf, und das Bild wird bei langen Rennen nicht mehr unscharf.",
+    'changes.v68.app': "Alle 3D-Spiele behalten ein scharfes Bild, egal wie lange du spielst.",
+    'changes.v67.moth': "Flieg, wohin du willst: über die Dächer, um die Glockentürme und hinaus auf die Bucht. Nutze die Doppelpfeile oder Leertaste und Q.",
     'changes.v66.drive': "Nasse Straßen spiegeln die Stadt, Dunst leuchtet um die Sonne und die Landschaft rauscht unscharf vorbei. Kanten bleiben auch bei hohem Tempo glatt.",
     'changes.v66.skate': "Weichere Schatten unter Bäumen und Geländern, dunstige Hügel in der Ferne und glattere Kanten auf jeder Strecke.",
     'changes.v66.moth': "Laternen und Fenster leuchten im Nebel, Mauern zeigen Ziegel und Risse, und die ganze Stadt beleuchtet den Falter.",

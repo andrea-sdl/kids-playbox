@@ -2,11 +2,11 @@ import { words } from '../../play/words.js';
 
 words('moth', {
   intro: [
-    'A sleeping city has lost its glow. Fly your moth through the old streets and gather the floating lights. Hold a direction or drag a thumb across the night sky.',
-    'Le luci della città si sono spente nel sonno. Guida la falena tra le vecchie strade e raccogli le luci che fluttuano nell’aria. Tieni premuto un comando di direzione o fai scorrere il pollice sul cielo notturno.',
-    'Las luces de la ciudad se han apagado mientras todos dormían. Guía a tu polilla por las calles antiguas y recoge las luces que flotan en el aire. Mantén pulsada una dirección o desliza el pulgar por el cielo nocturno.',
-    'As luzes da cidade se apagaram enquanto todos dormiam. Guie sua mariposa pelas ruas antigas e recolha as luzes que flutuam no ar. Segure um botão de direção ou deslize o polegar pelo céu da noite.',
-    'Die Stadt schläft, und ihre Lichter sind erloschen. Fliege mit deiner Motte durch die alten Straßen und sammle die schwebenden Lichter ein. Halte eine Richtungstaste gedrückt oder ziehe den Daumen über den Nachthimmel.',
+    'A sleeping city has lost its glow. Fly your moth over the rooftops and through the old streets and gather the floating lights. Hold a direction or drag a thumb across the night sky.',
+    'Le luci della città si sono spente nel sonno. Guida la falena sopra i tetti e tra le vecchie strade e raccogli le luci che fluttuano nell’aria. Tieni premuto un comando di direzione o fai scorrere il pollice sul cielo notturno.',
+    'Las luces de la ciudad se han apagado mientras todos dormían. Guía a tu polilla sobre los tejados y por las calles antiguas y recoge las luces que flotan en el aire. Mantén pulsada una dirección o desliza el pulgar por el cielo nocturno.',
+    'As luzes da cidade se apagaram enquanto todos dormiam. Guie sua mariposa sobre os telhados e pelas ruas antigas e recolha as luzes que flutuam no ar. Segure um botão de direção ou deslize o polegar pelo céu da noite.',
+    'Die Stadt schläft, und ihre Lichter sind erloschen. Fliege mit deiner Motte über die Dächer und durch die alten Straßen und sammle die schwebenden Lichter ein. Halte eine Richtungstaste gedrückt oder ziehe den Daumen über den Nachthimmel.',
   ],
   quay: ['Lantern Quay', 'Molo delle lanterne', 'Muelle de los Faroles', 'Cais das Lanternas', 'Laternenkai'],
   market: [
@@ -98,6 +98,15 @@ words('moth', {
     'Siga a bússola dourada. Segure Planeie ou Shift para desacelerar e virar mais fechado.',
     'Folge dem goldenen Kompass. Halte Gleiten oder die Umschalttaste für engere Kurven.',
   ],
+  explore: [
+    'Follow the gold compass, or fly anywhere you like. The double arrows, or Space and Q, take you over the rooftops.',
+    'Segui la bussola dorata o vola dove vuoi. Con le doppie frecce, o Spazio e Q, passi sopra i tetti.',
+    'Sigue la brújula dorada o vuela por donde quieras. Con las flechas dobles, o Espacio y Q, pasas sobre los tejados.',
+    'Siga a bússola dourada ou voe para onde quiser. Com as setas duplas, ou Espaço e Q, você passa sobre os telhados.',
+    'Folge dem goldenen Kompass oder flieg, wohin du willst. Mit den Doppelpfeilen oder Leertaste und Q geht es über die Dächer.',
+  ],
+  higher: ['Fly higher (Space)', 'Vola più in alto (Spazio)', 'Volar más alto (Espacio)', 'Voar mais alto (Espaço)', 'Höher fliegen (Leertaste)'],
+  lower: ['Fly lower (Q)', 'Vola più in basso (Q)', 'Volar más bajo (Q)', 'Voar mais baixo (Q)', 'Tiefer fliegen (Q)'],
   noWebgl: [
     'Moonlit flight',
     'Volo al chiaro di luna',

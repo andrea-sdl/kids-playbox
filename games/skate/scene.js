@@ -55,7 +55,7 @@ import { agaves, cacti } from '../../assets/scenery/succulents.js';
 import { grassPatch, grove } from './vegetation.js';
 import { createEffects } from './effects.js';
 import { createPipeline } from '../../gfx/post.js';
-import { frameQuality, phoneRenderProfile, retinaPixelRatio } from '../../gfx/frame-quality.js';
+import { frameQuality, phoneRenderProfile, pictureRatio } from '../../gfx/frame-quality.js';
 import { createSky, skyDirection } from '../../gfx/sky.js';
 import { createSea } from '../../gfx/sea.js';
 import { matchTiling, normalMapFrom } from '../../gfx/surface.js';
@@ -78,11 +78,11 @@ function pickQuality() {
 // Level zero keeps the full art direction. Lower levels bring in the
 // existing distant models sooner. Collision and trick geometry stay fixed.
 const FRAME_LEVELS = [
-  { resolution: 1,    scenery: 1,    shadows: true },
-  { resolution: .88,  scenery: .86,  shadows: true },
-  { resolution: .75,  scenery: .70,  shadows: true },
-  { resolution: .62,  scenery: .53,  shadows: true },
-  { resolution: .50,  scenery: .38,  shadows: false },
+  { scenery: 1, shadows: true },
+  { scenery: .86, shadows: true },
+  { scenery: .70, shadows: true },
+  { scenery: .53, shadows: true },
+  { scenery: .38, shadows: false },
 ];
 
 // Sky, light and air for each hill, then the lens and the film: glow
@@ -328,7 +328,7 @@ export function createScene(container) {
   const dot = softDotTexture();
   const effects = createEffects(scene, dot);
   const contact = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
-    map: contactShadowTexture(), color: '#222630', transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+    map: contactShadowTexture(), color: '#222630', transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetUnits: -4,
   }));
   contact.geometry.rotateX(-Math.PI / 2);
   contact.renderOrder = 1;
@@ -844,9 +844,9 @@ export function createScene(container) {
     const material = new THREE.MeshStandardMaterial({
       map, normalMap: normals, normalScale: new THREE.Vector2(finish.normal, finish.normal),
       roughness: style.trackRoughness, envMapIntensity: finish.bounce,
-      // The factor grows as the picture gets smaller. Any more than this and
-      // the snow covers the board on phones.
-      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+      // No factor: it grows as the picture gets smaller, until the snow
+      // covers the board.
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetUnits: -4,
     });
     // Sample the aggregate at its physical scale. The large map still
     // controls where the road, paint, wheel tracks and shoulders appear.
@@ -2279,9 +2279,7 @@ export function createScene(container) {
   }
 
   function fitResolution() {
-    const cap = Math.min(quality.maxRatio, Math.sqrt(quality.pixels / (width * height)));
-    const ratio = quality.retina ? retinaPixelRatio(quality, frames.level, width, height)
-      : Math.min(cap, Math.max(.60, cap * FRAME_LEVELS[frames.level].resolution));
+    const ratio = pictureRatio(quality, frames.level, width, height);
     if (pixelRatio === ratio) return;
     pixelRatio = ratio;
     renderer.setPixelRatio(pixelRatio);
@@ -2296,8 +2294,11 @@ export function createScene(container) {
     pipeline.setDetail(frames.level);
     // At downhill speed a cached rider shadow slips visibly behind the
     // board. Keep it in step and spend the phone's savings on scenery.
-    sun.castShadow = quality.retina || settings.shadows;
-    sun.shadow.autoUpdate = true;
+    // Turning shadows all the way down keeps the materials as they are.
+    // Switching them off would build every one again in the middle of a ride.
+    const shadows = quality.retina || settings.shadows;
+    sun.shadow.intensity = shadows ? 1 : 0;
+    sun.shadow.autoUpdate = shadows;
     sun.shadow.needsUpdate = true;
     for (const { level: lod, distance } of detailDistances) lod.distance = distance * settings.scenery;
     weatherGeometry.setDrawRange(0, Math.round(weatherCount * settings.scenery));

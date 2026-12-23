@@ -41,9 +41,9 @@ import {
 import { tireRoadHeight } from './suspension.js';
 import { createEffects } from './effects.js';
 import { createPipeline } from '../../gfx/post.js';
-import { frameQuality } from '../../gfx/frame-quality.js';
+import { frameQuality, pictureRatio } from '../../gfx/frame-quality.js';
 import { turnWarnings } from './turn-guide.js';
-import { DRIVE_LEVELS, driveDevice, driveFrameClock, drivePixelRatio, driveScenery } from './graphics.js';
+import { DRIVE_LEVELS, driveDevice, driveFrameClock, driveScenery } from './graphics.js';
 import { createSky, skyDirection } from '../../gfx/sky.js';
 import { standsStill } from '../../gfx/shading.js';
 import { matchTiling, normalMapFrom } from '../../gfx/surface.js';
@@ -1134,7 +1134,7 @@ export function createScene(container) {
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   quality.multiDraw = renderer.extensions.has('WEBGL_multi_draw');
   const adaptive = frameQuality(quality.retina ? 4 : DRIVE_LEVELS.length - 1, quality.initial, quality.bestLevel);
-  let pixelRatio = drivePixelRatio(quality, adaptive.level, container.clientWidth, container.clientHeight);
+  let pixelRatio = pictureRatio(quality, adaptive.level, container.clientWidth, container.clientHeight);
   renderer.setPixelRatio(pixelRatio);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1984,7 +1984,7 @@ export function createScene(container) {
   let activeFlakes = flakeCount;
 
   function setRatio() {
-    const ratio = drivePixelRatio(quality, adaptive.level, width, height);
+    const ratio = pictureRatio(quality, adaptive.level, width, height);
     if (ratio === pixelRatio) return;
     pixelRatio = ratio;
     renderer.setPixelRatio(ratio);
@@ -1999,9 +1999,11 @@ export function createScene(container) {
     // Keep a moving car aligned with its shadow between scenery updates.
     shadowInterval = quality.retina && tier.shadowInterval > 0 ? 1 : tier.shadowInterval;
     shadowFrame = 0;
-    sun.castShadow = shadowInterval > 0;
+    // Turning shadows all the way down keeps the materials as they are.
+    // Switching them off would build every one again in the middle of a race.
+    sun.shadow.intensity = shadowInterval > 0 ? 1 : 0;
     sun.shadow.autoUpdate = shadowInterval === 1;
-    sun.shadow.needsUpdate = sun.castShadow;
+    sun.shadow.needsUpdate = true;
     activeFlakes = tier.flakes;
     flakeGeometry.setDrawRange(0, activeFlakes);
     scenery?.use(detail);
@@ -2276,7 +2278,7 @@ export function createScene(container) {
         tier: DRIVE_LEVELS[detail].name,
         shadowInterval,
         bloom: pipeline.detail.glow,
-        shadows: sun.castShadow,
+        shadows: shadowInterval > 0,
       };
     },
   };

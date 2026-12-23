@@ -88,8 +88,16 @@ export const VIEW_POSITION = `
     return vec3(slope * dist, -dist);
   }
 
+  // A depth belongs to the middle of its pixel. On ground seen at a flat
+  // angle, even half a pixel off is a long way.
+  vec2 pixelMiddle(vec2 uv) {
+    vec2 size = vec2(textureSize(sceneDepth, 0));
+    return (floor(uv * size) + 0.5) / size;
+  }
+
   vec3 viewAt(vec2 uv) {
-    return viewFrom(uv, distanceOf(textureLod(sceneDepth, uv, 0.0).r));
+    vec2 middle = pixelMiddle(uv);
+    return viewFrom(middle, distanceOf(textureLod(sceneDepth, middle, 0.0).r));
   }
 `;
 

@@ -161,10 +161,33 @@
 [data-game="moth"] .stage:has(.play-thumbstick:not([hidden])) .pad.middle {
   left: auto;
   right: max(10px, env(safe-area-inset-right));
-  bottom: calc(max(15px, env(safe-area-inset-bottom)) + 54px);
+  bottom: calc(max(15px, env(safe-area-inset-bottom)) + 2 * clamp(46px, 6.6vw, 67px) + 14px);
   transform: none;
 }
-
+/* Higher and lower sit above forward and back, under the same thumb. */
+[data-game="moth"] .pad.right {
+  display: grid;
+  grid-template-columns: auto auto;
+}
+[data-game="moth"] .pad.right button {
+  display: grid;
+  place-items: center;
+  width: clamp(46px, 6.6vw, 67px);
+  height: clamp(46px, 6.6vw, 67px);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+[data-game="moth"] .pad.right svg {
+  width: 26px;
+  height: 26px;
+}
+/* On a narrow screen the thumbs fill the bottom. Keep hints above them. */
+@media (max-width: 640px) {
+  [data-game="moth"] .notice {
+    bottom: calc(max(15px, env(safe-area-inset-bottom)) + 170px);
+  }
+}
 
 @media (pointer: coarse) and (max-width: 640px) and (orientation: portrait) {
   /* Put readouts clear of the steering thumb rather than under its pad. */

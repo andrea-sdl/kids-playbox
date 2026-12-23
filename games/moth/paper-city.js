@@ -1,11 +1,11 @@
 import { gasFlame, lightTime } from './night-lights.js';
 import { lanternArt, lanternPose, lanternSparks } from './lantern.js';
+import { BLOCKS, city as plan, roofAt, SHORE, STREETS } from './plan.js';
 
 // A small painter's renderer for the flight view on devices without WebGL.
 // World geometry stays fixed. Each frame only the camera and fireflies move.
 const near = 0.65;
-const streets = [-48, -24, 0, 24, 48];
-const blocks = [-36, -12, 12, 36];
+const lampBlocks = [-36, -12, 12, 36];
 const walls = [
   ['#56667e', '#3d4d69', '#9b829d'],
   ['#79697f', '#504661', '#aa8494'],
@@ -20,29 +20,28 @@ function random(n) {
 }
 
 function geometry() {
-  const houses = [];
-  const lamps = [];
-  for (const x of blocks) {
-    for (const z of blocks) {
-      for (const dx of [-4.6, 4.6]) {
-        for (const dz of [-4.6, 4.6]) {
-          const id = houses.length;
-          houses.push({
-            x: x + dx,
-            z: z + dz,
-            w: 3.1 + random(id) * 0.6,
-            d: 3.3 + random(id + 42) * 0.5,
-            h: 5.1 + random(id + 291) * 6.8,
-            peak: 1.9 + random(id + 9) * 2,
-            color: walls[id % 4],
-            roof: roofs[(id * 3) % 4],
-            seed: id,
-          });
-        }
-      }
-      lamps.push([x - 9.2, z - 9.2], [x + 9.2, z + 9.2]);
-    }
+  const houses = plan.houses.map(({ x, z, yaw, width, depth, eaves, pitch }, id) => {
+    const turned = Math.abs(Math.sin(yaw)) > 0.5;
+    return {
+      x,
+      z,
+      w: (turned ? depth : width) / 2,
+      d: (turned ? width : depth) / 2,
+      h: eaves,
+      peak: pitch,
+      turned,
+      color: walls[id % 4],
+      roof: roofs[(id * 3) % 4],
+      seed: id,
+    };
+  });
+  for (const { x, z, height } of plan.towers) {
+    const seed = houses.length;
+    houses.push({ x, z, w: 2, d: 2, h: height + 3.3, peak: 4.8, pointed: true, color: walls[0], roof: roofs[2], seed });
   }
+  const lamps = [];
+  for (const x of lampBlocks)
+    for (const z of lampBlocks) lamps.push([x - 9.2, z - 9.2], [x + 9.2, z + 9.2]);
   return { houses, lamps };
 }
 
@@ -53,7 +52,7 @@ function cameraFor(state, width, height) {
   const cos = Math.cos(state.yaw);
   const x = state.x - sin * 4.7;
   const z = state.z + cos * 4.7;
-  const y = state.y + 1.65;
+  const y = Math.max(state.y + 1.65, roofAt(x, z, 0.3) + 0.5);
   const focal = Math.min(height * 0.98, width * 1.18);
   const centerY = height * 0.46;
   function view(point) {
@@ -159,16 +158,17 @@ function glow(ctx, x, y, r, color) {
 }
 
 function ground(ctx, cam, width, height) {
-  ctx.fillStyle = '#30384c';
+  ctx.fillStyle = '#203247';
   ctx.fillRect(0, height * 0.46, width, height * 0.54 + 1);
-  for (const x of blocks) {
-    for (const z of blocks) {
+  floorRect(ctx, cam, 0, 0, SHORE, SHORE, 0, '#30384c');
+  for (const x of BLOCKS) {
+    for (const z of BLOCKS) {
       floorRect(ctx, cam, x, z, 9.85, 9.85, 0.02, '#53556b');
       floorRect(ctx, cam, x, z, 9.65, 9.65, 0.04, '#737184');
     }
   }
-  for (const road of streets) {
-    for (const cross of blocks) {
+  for (const road of STREETS) {
+    for (const cross of BLOCKS) {
       const x = road + 1.65;
       polygon(
         ctx,
@@ -206,13 +206,13 @@ function waterMask(cam) {
     path.closePath();
   }
   patch([
-    [20, -59],
-    [28, -59],
-    [28, 59],
-    [20, 59],
+    [20, -SHORE],
+    [28, -SHORE],
+    [28, SHORE],
+    [20, SHORE],
   ]);
-  for (const x of streets)
-    for (const z of blocks) {
+  for (const x of STREETS)
+    for (const z of BLOCKS) {
       patch([
         [x - 1.6, z - 3.1],
         [x - 0.4, z - 4.1],
@@ -292,7 +292,7 @@ function paintedReflections(ctx, cam, state, width, height, city, moon, lantern,
   faces.sort((a, b) => b.depth - a.depth);
   for (const face of faces) face.paint(buffer);
 
-  floorRect(ctx, cam, 24, 0, 4, 59, 0.015, '#132b35');
+  floorRect(ctx, cam, 24, 0, 4, SHORE, 0.015, '#132b35');
   ctx.save();
   ctx.clip(waterMask(cam));
   const horizon = height * 0.46;
@@ -307,7 +307,7 @@ function paintedReflections(ctx, cam, state, width, height, city, moon, lantern,
     ctx.drawImage(buffer.canvas, 0, (y * h) / height, w, (band * h) / height, shift, y, width, band + 0.15);
   }
   ctx.restore();
-  for (const z of streets) floorRect(ctx, cam, 24, z, 4.2, 2.15, 0.12, '#586073');
+  for (const z of STREETS) floorRect(ctx, cam, 24, z, 4.2, 2.15, 0.12, '#586073');
 }
 
 function facade(ctx, cam, house, a, b, ink, index, depth) {
@@ -368,18 +368,23 @@ function houseFaces(cam, house, queue, width) {
       paint: (ctx) => facade(ctx, cam, house, a, b, color[i % 2], i, faceDepth),
     });
   }
+  // The ridge runs along the street side of the house. Towers end in a point.
+  const [endX, endZ] = house.pointed ? [0, 0] : house.turned ? [0, d] : [w, 0];
   const ridge = [
-    [x, h + peak, z - d],
-    [x, h + peak, z + d],
+    [x - endX, h + peak, z - endZ],
+    [x + endX, h + peak, z + endZ],
   ];
   const eaves = corners.map(([xx, zz]) => [xx, h, zz]);
+  // Start at the corner that puts the two gable walls first.
+  const [a, b, c, e] = house.turned || house.pointed ? eaves : [eaves[3], eaves[0], eaves[1], eaves[2]];
+  const gable = house.pointed ? roof : color[0];
   const faces = [
-    [[eaves[0], eaves[1], ridge[0]], color[0]],
-    [[eaves[2], eaves[3], ridge[1]], color[0]],
-    [[eaves[1], eaves[2], ridge[1], ridge[0]], roof],
-    [[eaves[0], eaves[3], ridge[1], ridge[0]], '#71627b'],
+    [[a, b, ridge[0]], gable],
+    [[c, e, ridge[1]], gable],
+    [[b, c, ridge[1], ridge[0]], roof],
+    [[a, e, ridge[1], ridge[0]], '#71627b'],
   ];
-  if (house.seed % 3 === 1) {
+  if (house.seed % 3 === 1 && !house.pointed) {
     const xx = x - 0.8,
       zz = z + d * 0.42,
       top = h + peak + 1;

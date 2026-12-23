@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three/three.min.js';
 import { displayBehindWall, nearbyBuildings } from '../games/drive/storefront-culling.js';
-import { DRIVE_LEVELS, driveDevice, driveFrameClock, drivePixelRatio, driveScenery } from '../games/drive/graphics.js';
+import { DRIVE_LEVELS, driveDevice, driveFrameClock, driveScenery } from '../games/drive/graphics.js';
+import { pictureRatio, shadingScale } from '../gfx/frame-quality.js';
 
 const desktop = { dpr: 2, shortSide: 1080, coarse: false, cores: 8, memory: 8 };
 
@@ -15,14 +16,17 @@ test('Drive starts within the display and hardware budget before it has frame sa
   assert.equal(phone.initial, 0);
   assert.equal(constrained.initial, 3);
   assert.equal(driveDevice({ ...desktop, cores: undefined, memory: undefined }).name, 'high');
-  assert.equal(drivePixelRatio(phone, phone.initial, 393, 852), 3);
-  assert.equal(drivePixelRatio(phone, 1, 393, 852), 3);
-  assert.ok(drivePixelRatio(phone, 2, 393, 852) < 3);
-  assert.ok(drivePixelRatio(constrained, 3, 393, 852) <= 1.15);
-  assert.equal(drivePixelRatio(high, 0, 1000, 700), 2);
-  const ratio = drivePixelRatio(high, 0, 3840, 2160);
-  assert(3840 * 2160 * ratio ** 2 <= high.pixels * 1.002);
-  assert(drivePixelRatio(high, 3, 3840, 2160) < ratio * 0.61);
+  assert.equal(pictureRatio(phone, phone.initial, 393, 852), 3);
+  assert.equal(pictureRatio(phone, 1, 393, 852), 3);
+  assert.ok(pictureRatio(phone, 2, 393, 852) < 3);
+  assert.ok(pictureRatio(constrained, 3, 393, 852) <= 1.15);
+  assert.equal(pictureRatio(high, 0, 1000, 700), 2);
+  const drawn = (level) => {
+    const ratio = pictureRatio(high, level, 3840, 2160);
+    return ratio * shadingScale(false, ratio, 3840 * 2160 * ratio ** 2, level);
+  };
+  assert(3840 * 2160 * pictureRatio(high, 0, 3840, 2160) ** 2 <= high.pixels * 1.002);
+  assert(drawn(3) < drawn(0) * 0.65);
 });
 
 test('scenery levels recover original ranges after pictures arrive and preserve road objects', () => {

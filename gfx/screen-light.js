@@ -53,12 +53,15 @@ const SHADE = `
   #endif
 
   // For a few directions, find how high the surroundings rise on both sides.
-  // What stays open between the two horizons lets ambient light in.
+  // What stays open between the two horizons lets ambient light in. Each
+  // direction is compared with what it would see in the open: at a flat angle
+  // that differs a lot, and bare ground must not shade itself.
   float openSky(vec3 point, vec3 normal, float grain) {
     vec3 toEye = normalize(-point);
     float pixels = min(radius * projection[1][1] * 0.5 * size.y / -point.z, size.y * 0.16);
     if (pixels < 1.5) return 1.0;
     float open = 0.0;
+    float most = 0.0;
     float start = fract(grain * 7.13 + 0.37);
     for (int slice = 0; slice < SLICES; slice++) {
       float angle = (float(slice) + grain) * PI / float(SLICES);
@@ -71,6 +74,7 @@ const SHADE = `
       float cosLean = clamp(dot(lean, toEye) / leanLength, 0.0, 1.0);
       float tilt = sign(dot(flat_, lean)) * acos(cosLean);
       float sinTilt = sin(tilt);
+      most += leanLength * (cosLean + tilt * sinTilt);
       for (int side = 0; side < 2; side++) {
         float way = side == 0 ? -1.0 : 1.0;
         float lowest = cos(tilt + way * PI * 0.5);
@@ -90,7 +94,7 @@ const SHADE = `
         open += leanLength * (cosLean + 2.0 * edge * sinTilt - cos(2.0 * edge - tilt)) * 0.25;
       }
     }
-    return clamp(open / float(SLICES), 0.0, 1.0);
+    return clamp(open / max(most, 1e-4), 0.0, 1.0);
   }
 
   float contactShadow(vec3 point, vec3 normal, float grain) {
@@ -99,7 +103,9 @@ const SHADE = `
     float dist = -point.z;
     // Farther away a pixel covers more ground, so walk farther.
     float far = reach * clamp(dist * 0.12, 0.6, 3.0);
-    vec3 from = point + normal * (0.004 + dist * 0.0016);
+    // Clear the ground by more than the height one pixel covers.
+    float pixel = 2.0 * dist / (projection[1][1] * float(textureSize(sceneDepth, 0).y));
+    vec3 from = point + normal * (0.004 + max(dist * 0.0016, pixel));
     for (int i = 0; i < SHADOW_STEPS; i++) {
       float along = (float(i) + grain) / float(SHADOW_STEPS);
       vec3 at = from + sun * far * along * along;
@@ -116,14 +122,15 @@ const SHADE = `
   }
 
   void main() {
-    float depth = textureLod(sceneDepth, vUv, 0.0).r;
+    vec2 middle = pixelMiddle(vUv);
+    float depth = textureLod(sceneDepth, middle, 0.0).r;
     float dist = distanceOf(depth);
     float fade = 1.0 - smoothstep(radius * 60.0, radius * 110.0, dist);
     if (depth >= 1.0 || fade <= 0.0) {
       gl_FragColor = vec4(1.0, 0.0, min(dist, 60000.0), 1.0);
       return;
     }
-    vec3 point = viewFrom(vUv, dist);
+    vec3 point = viewFrom(middle, dist);
     vec3 normal = normalAt(point);
     float grain = noise(gl_FragCoord.xy);
     float open = openSky(point + normal * dist * 0.001, normal, grain);

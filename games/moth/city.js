@@ -1,14 +1,15 @@
 import { lightTime, nearbyGaslights } from './night-lights.js';
+import { CANAL, city as plan, BLOCKS, frame, SHORE, STREETS } from './plan.js';
 import { createReflections } from './reflections.js';
 import { standsStill } from '../../gfx/shading.js';
 import { flatNormals, matchTiling, normalMapFrom } from '../../gfx/surface.js';
 
 // A quiet quarter of terraced houses. All repeated architectural parts share
 // GPU batches; their placements and the lit windows stay fixed on each visit.
-const STREETS = [-48, -24, 0, 24, 48];
-const BLOCKS = [-60, -36, -12, 12, 36, 60];
-const CANAL = 24;
 const TAU = Math.PI * 2;
+// Where the night mist starts and hides everything. It lies in the streets,
+// so the view opens up above the roofs.
+const MIST = { street: [10, 72], above: [30, 210] };
 
 function load(THREE, name, color = true, onLoad = undefined) {
   const url = new URL('./art/' + name + '.webp', import.meta.url);
@@ -32,13 +33,6 @@ function carved(THREE, name, strength, settings) {
     material.normalMap = matchTiling(normalMapFrom(loaded.image, { strength }), loaded);
   });
   return material;
-}
-
-function randomSequence(seed) {
-  return () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
 }
 
 function solid(THREE, color, roughness = 0.81) {
@@ -266,14 +260,6 @@ function cityPalette(THREE) {
   };
 }
 
-// A local facade coordinate system keeps cornices, gutters and shutters
-// attached to the wall when a house turns around a corner.
-function frame(x, z, yaw) {
-  const c = Math.cos(yaw),
-    s = Math.sin(yaw);
-  return (along, out) => [x + c * along + s * out, z - s * along + c * out];
-}
-
 function balcony(batch, p, x, y, z, yaw, width) {
   const at = frame(x, z, yaw);
   const [bx, bz] = at(0, 0.35);
@@ -286,8 +272,8 @@ function balcony(batch, p, x, y, z, yaw, width) {
   }
 }
 
-function elevation(batch, p, home, angle, width, depth, style, intensity, extra) {
-  const { x, z, height, base } = home;
+function elevation(batch, p, home, angle, width, depth, style, intensity) {
+  const { x, z, height, base, extra } = home;
   const at = frame(x, z, angle);
   const [fx, fz] = at(0, depth / 2 + 0.011);
   batch.put(p.front[style], p.masonry[intensity], fx, base + height / 2, fz, width, height, 1, angle);
@@ -305,7 +291,9 @@ function elevation(batch, p, home, angle, width, depth, style, intensity, extra)
     );
   // The two walls facing the narrow service alley keep their painted
   // openings. Railings and drainpipes belong on the public street fronts.
-  if (Math.sin(angle) * home.outX + Math.cos(angle) * home.outZ < 0) return;
+  const outX = x - (Math.floor(x / 24) * 24 + 12),
+    outZ = z - (Math.floor(z / 24) * 24 + 12);
+  if (Math.sin(angle) * outX + Math.cos(angle) * outZ < 0) return;
   const [cx, cz] = at(0, depth / 2 + 0.075);
   batch.block(p.edge, cx, base + height * 0.48, cz, width, 0.1, 0.15, angle);
   batch.block(p.stone, cx, base + 0.14, cz, width, 0.28, 0.16, angle);
@@ -317,18 +305,8 @@ function elevation(batch, p, home, angle, width, depth, style, intensity, extra)
   }
 }
 
-function house(batch, p, x, z, yaw, random) {
-  const w = 6.6 + random() * 0.7,
-    d = 6.5 + random() * 0.8;
-  const height = 5.2 + random() * 1.5,
-    base = 0.24;
-  const extra = random() > 0.53 ? 2.45 + random() * 0.9 : 0;
-  const eaves = base + height + extra,
-    pitch = 1.7 + random() * 1.3;
-  const style = Math.floor(random() * 4);
-  const outX = x - (Math.floor(x / 24) * 24 + 12);
-  const outZ = z - (Math.floor(z / 24) * 24 + 12);
-  const home = { x, z, height, base, outX, outZ };
+function house(batch, p, home) {
+  const { x, z, yaw, width: w, depth: d, height, base, extra, eaves, pitch, style, windows } = home;
   const at = frame(x, z, yaw);
   batch.block(p.side, x, base + (height + extra) / 2, z, w - 0.025, height + extra, d - 0.025, yaw);
   for (let wall = 0; wall < 4; wall++) {
@@ -341,8 +319,7 @@ function house(batch, p, x, z, yaw, random) {
       side ? d : w,
       side ? w : d,
       (style + wall) % 4,
-      Math.floor(random() * 3),
-      extra,
+      windows[wall],
     );
   }
   batch.block(p.stone, x, eaves - 0.07, z, w + 0.2, 0.17, d + 0.2, yaw);
@@ -366,15 +343,13 @@ function house(batch, p, x, z, yaw, random) {
     );
   }
   batch.block(p.edge, x, eaves + pitch, z, w + 0.48, 0.16, 0.18, yaw);
-  const [cx, cz] = at((random() - 0.5) * w * 0.73, -d * 0.2);
+  const { chimneyX: cx, chimneyZ: cz } = home;
   batch.block(p.brick, cx, eaves + pitch * 0.76, cz, 0.51, 1.66, 0.47, yaw);
   batch.block(p.stone, cx, eaves + pitch * 0.76 + 0.83, cz, 0.64, 0.14, 0.56, yaw);
 }
 
-function square(batch, p, x, z, yaw) {
+function square(batch, p, { x, z, yaw }) {
   const at = frame(x, z, yaw);
-  const [tx, tz] = at(0.9, -1.7);
-  cypress(batch, p, tx, tz, 6.2);
   const [bx, bz] = at(-1.3, 1.3);
   const bench = frame(bx, bz, yaw);
   for (const zSeat of [-0.21, 0, 0.21]) {
@@ -393,21 +368,6 @@ function square(batch, p, x, z, yaw) {
   batch.put(p.post, p.copper, x, 0.6, z, 1.27, 0.12, 1.27);
   batch.put(p.post, p.stone, x, 0.88, z, 0.29, 0.57, 0.29);
   batch.put(p.post, p.stone, x, 1.15, z, 0.83, 0.15, 0.83);
-}
-
-function terrace(batch, p, x, z, random) {
-  batch.block(p.pavement, x, 0.095, z, 16.0, 0.19, 16.0);
-  for (const sx of [-1, 1])
-    for (const sz of [-1, 1]) {
-      const facing = sz < 0 ? Math.PI : 0;
-      const turn = sx < 0 ? -Math.PI / 2 : Math.PI / 2;
-      const yaw = random() < 0.5 ? facing : turn;
-      const hx = x + sx * 3.86,
-        hz = z + sz * 3.86;
-      const courtyard = sx === 1 && sz === -1 && Math.abs(x) < 40 && (x + 2 * z + 108) % 72 === 0;
-      if (courtyard) square(batch, p, hx, hz, yaw);
-      else house(batch, p, hx, hz, yaw, random);
-    }
 }
 
 function streetFurniture(batch, p, x, z, yaw, pots) {
@@ -430,7 +390,7 @@ function streetFurniture(batch, p, x, z, yaw, pots) {
   pots.push([lx, 3.69, lz, yaw]);
 }
 
-function cypress(batch, p, x, z, h) {
+function cypress(batch, p, { x, z, height: h }) {
   for (let i = 0; i < 3; i++)
     batch.put(p.plane, p.tree, x, h / 2 + 0.18, z, h * 0.39, h, 1, (i * Math.PI) / 3);
   batch.put(p.post, p.stone, x, 0.27, z, 1.02, 0.52, 1.02);
@@ -438,17 +398,19 @@ function cypress(batch, p, x, z, h) {
 
 function quarter(THREE, scene, p) {
   const batch = batches(THREE, scene),
-    pots = [],
-    random = randomSequence(52735);
-  for (const x of BLOCKS) for (const z of BLOCKS) terrace(batch, p, x, z, random);
+    pots = [];
+  for (const x of BLOCKS) for (const z of BLOCKS) batch.block(p.pavement, x, 0.095, z, 16.0, 0.19, 16.0);
+  for (const home of plan.houses) house(batch, p, home);
+  for (const courtyard of plan.courtyards) square(batch, p, courtyard);
+  for (const tree of plan.trees) cypress(batch, p, tree);
   for (const x of STREETS)
     for (const z of STREETS) {
       streetFurniture(batch, p, x + 4.4, z + 5.0, Math.PI / 2, pots);
       streetFurniture(batch, p, x - 4.45, z - 8.3, -Math.PI / 2, pots);
-      if (x !== CANAL) cypress(batch, p, x + 5.28, z - 5.0, 4.1 + random() * 2);
     }
   canalBridges(batch, p);
   landmarks(batch, p);
+  quayside(batch, p);
   batch.finish();
   return pots;
 }
@@ -466,15 +428,11 @@ function canalBridges(batch, p) {
       batch.block(p.iron, CANAL, 0.9, railZ, 8.2, 0.068, 0.07);
     }
   }
-  for (const x of [CANAL - 4.08, CANAL + 4.08]) batch.block(p.stone, x, 0.1, 0, 0.24, 0.3, 133);
+  for (const x of [CANAL - 4.08, CANAL + 4.08]) batch.block(p.stone, x, 0.1, 0, 0.24, 0.3, SHORE * 2);
 }
 
 function landmarks(batch, p) {
-  for (const [x, z, height] of [
-    [-12, -62, 21],
-    [59, -35, 19],
-    [-61, 34, 16],
-  ]) {
+  for (const { x, z, height } of plan.towers) {
     batch.block(p.side, x, height * 0.5, z, 3.9, height, 4);
     batch.block(p.stone, x, height + 0.17, z, 4.24, 0.34, 4.28);
     batch.block(p.dark, x, height + 1.6, z, 3.5, 2.55, 3.5);
@@ -483,6 +441,24 @@ function landmarks(batch, p) {
     batch.block(p.edge, x, height + 3.16, z, 4.18, 0.24, 4.18);
     batch.put(p.crown, p.copper, x, height + 5.26, z, 4.75, 4.3, 4.75, Math.PI / 4);
     batch.put(p.post, p.iron, x, height + 7.61, z, 0.08, 1.25, 0.08);
+  }
+}
+
+// A low wall and mooring posts where the paving meets the bay, open where
+// the canal flows out.
+function quayside(batch, p) {
+  const step = (SHORE * 2) / 24;
+  for (let i = 0; i < 24; i++) {
+    const along = -SHORE + step * (i + 0.5);
+    for (const side of [-SHORE, SHORE]) {
+      batch.block(p.stone, side, 0.2, along, 0.9, 0.56, step);
+      if (Math.abs(along - CANAL) < 4.1) continue;
+      batch.block(p.stone, along, 0.2, side, step, 0.56, 0.9);
+      if (i % 3 === 0) {
+        batch.put(p.post, p.iron, along, 0.68, side, 0.34, 0.42, 0.34);
+        batch.put(p.post, p.iron, side, 0.68, along, 0.34, 0.42, 0.34);
+      }
+    }
   }
 }
 
@@ -565,6 +541,11 @@ function boats(THREE, scene, p) {
     [CANAL - 2.85, 12, 0.1],
     [CANAL + 2.9, -8, -0.08],
     [CANAL + 2.95, 39, 0.06],
+    [CANAL - 7, SHORE + 1.7, Math.PI / 2 + 0.05],
+    [-9, SHORE + 1.8, Math.PI / 2 - 0.08],
+    [SHORE + 1.8, 7, 0.07],
+    [-SHORE - 1.8, -31, -0.06],
+    [4, -SHORE - 1.8, Math.PI / 2 + 0.06],
   ]) {
     fleet.put(geometry, hull, x, 0.1, z, 1, 1, 1, yaw);
     const at = frame(x, z, yaw);
@@ -626,8 +607,9 @@ function nightSky(THREE, scene) {
 }
 
 function road(THREE, scene, mirror) {
-  const stone = repeat(THREE, load(THREE, 'rain-cobbles'), 36, 36);
-  const relief = repeat(THREE, load(THREE, 'rain-cobbles-normal', false), 36, 36);
+  // A whole number of tiles, so the cobbles line up at the crossroads.
+  const stone = repeat(THREE, load(THREE, 'rain-cobbles'), 30, 30);
+  const relief = repeat(THREE, load(THREE, 'rain-cobbles-normal', false), 30, 30);
   const material = new THREE.MeshStandardMaterial({
     map: stone,
     normalMap: relief,
@@ -638,7 +620,7 @@ function road(THREE, scene, mirror) {
   });
   lamplit(material);
   mirror.street(material);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(176, 176), material);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(SHORE * 2, SHORE * 2), material);
   ground.receiveShadow = true;
   mirror.surfaces.push(ground);
   ground.renderOrder = 1;
@@ -647,9 +629,17 @@ function road(THREE, scene, mirror) {
 }
 
 function canal(THREE, scene, mirror) {
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(8, 139), mirror.canal());
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(8, SHORE * 2), mirror.canal());
   water.rotation.x = -Math.PI / 2;
   water.position.set(CANAL, 0.042, 0);
+  mirror.surfaces.push(water);
+  scene.add(water);
+}
+
+function bay(THREE, scene, mirror) {
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), mirror.bay(SHORE));
+  water.rotation.x = -Math.PI / 2;
+  water.position.y = 0.042;
   mirror.surfaces.push(water);
   scene.add(water);
 }
@@ -657,9 +647,9 @@ function canal(THREE, scene, mirror) {
 function lampLight(THREE, scene, pots) {
   const unit = new THREE.PlaneGeometry(1, 1);
   const batch = batches(THREE, scene);
-  const clock = { value: 0 };
+  const uniforms = { clock: { value: 0 }, clearness: { value: 1 } };
   const glow = standsStill(new THREE.ShaderMaterial({
-    uniforms: { clock },
+    uniforms,
     vertexShader: `
       varying vec2 coord;
       varying float range;
@@ -677,6 +667,7 @@ function lampLight(THREE, scene, pots) {
       varying float range;
       varying float phase;
       uniform float clock;
+      uniform float clearness;
       void main(){
         float flame = 1.+.055*sin(clock*2.3+phase)+.032*sin(clock*4.1-phase);
         float r=length(coord)*2.;
@@ -684,7 +675,7 @@ function lampLight(THREE, scene, pots) {
         float corona=exp(-r*r*11.);
         float flare=exp(-abs(coord.y)*195.)*exp(-abs(coord.x)*16.);
         float haze=(core*.69+corona*.22+flare*.15)*(1.-smoothstep(.72,1.,r));
-        gl_FragColor=vec4(1.,.5,.15,haze*flame*(1.-smoothstep(38.,80.,range)));
+        gl_FragColor=vec4(1.,.5,.15,haze*flame*(1.-smoothstep(38.,80.,range/clearness)));
       }`,
     transparent: true,
     depthWrite: false,
@@ -722,7 +713,7 @@ function lampLight(THREE, scene, pots) {
     batch.put(unit, mist, x, y, z, 1, 1, 1);
   }
   batch.finish();
-  return clock;
+  return uniforms;
 }
 
 function vapour(THREE, scene) {
@@ -768,7 +759,7 @@ function vapour(THREE, scene) {
 
 export function createCity(THREE, scene) {
   scene.background = new THREE.Color(0x26374c);
-  scene.fog = new THREE.Fog(0x425478, 10, 72);
+  scene.fog = new THREE.Fog(0x425478, ...MIST.street);
   const ambient = new THREE.HemisphereLight(0x96bad9, 0x303049, 0.71);
   const moonlight = new THREE.DirectionalLight(0xb9d7ff, 2.05);
   // Match the disc in the sky panorama to its direction in the world.
@@ -797,11 +788,12 @@ export function createCity(THREE, scene) {
   road(THREE, scene, mirror);
   const p = cityPalette(THREE);
   const fixtures = quarter(THREE, scene, p);
-  const flameClock = lampLight(THREE, scene, fixtures);
+  const flames = lampLight(THREE, scene, fixtures);
   const lightStreet = nearbyGaslights(THREE, scene, fixtures);
   cables(THREE, scene);
   boats(THREE, scene, p);
   canal(THREE, scene, mirror);
+  bay(THREE, scene, mirror);
   const fogClock = vapour(THREE, scene);
   return {
     ambient,
@@ -809,10 +801,15 @@ export function createCity(THREE, scene) {
     reflect(renderer, camera, view, time, level, mobile) {
       mirror.capture(renderer, scene, camera, view, time, level, mobile);
     },
-    update(time, player) {
+    update(time, player, overview) {
+      const { fog } = scene;
+      fog.near = THREE.MathUtils.lerp(MIST.street[0], MIST.above[0], overview);
+      fog.far = THREE.MathUtils.lerp(MIST.street[1], MIST.above[1], overview);
+      flames.clearness.value = fog.far / MIST.street[1];
+      mirror.air(fog);
       fogClock.value = time;
       const t = lightTime(time);
-      flameClock.value = t;
+      flames.clock.value = t;
       lightStreet(t, player);
       moonVeil.value = 0.92 + 0.065 * Math.cos(t * 0.14) + 0.028 * Math.cos(t * 0.27);
       moonlight.intensity = 1.42 * moonVeil.value;
@@ -935,14 +932,14 @@ export function createMoth(THREE) {
   });
   return {
     group,
-    update(time, bank = 0, glide = 0) {
+    update(time, bank = 0, glide = 0, climb = 0) {
       const beat = time * (TAU * 4.4);
       const flap = THREE.MathUtils.lerp(0.16 + 0.55 * Math.sin(beat) + 0.14 * Math.sin(beat * 2 + 0.45),
                                       .09 + .055 * Math.sin(beat * .56), glide);
       wings[0].rotation.z = -flap;
       wings[1].rotation.z = flap;
       body.rotation.z = bank;
-      body.rotation.x = 0.27 + 0.055 * Math.sin(beat - 0.5) * (1 - glide) - glide * .12;
+      body.rotation.x = 0.27 + 0.055 * Math.sin(beat - 0.5) * (1 - glide) - glide * .12 + climb * 0.07;
       body.position.y = 0.018 * Math.sin(beat) * (1 - glide);
     },
   };
