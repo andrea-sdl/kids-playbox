@@ -9,7 +9,7 @@ for (const board of ['skate', 'snow', 'bike']) {
   test(`${board}: a sustained directional grab earns style once, and lands cleanly`, () => {
     const tricks = createTricks(board);
     tricks.takeOff();
-    assert.equal(tricks.styleGrab(1, .2), false, 'a spin alone is not a tweak');
+    assert.equal(tricks.styleGrab(1, .2), false, 'steering alone is not a tweak');
     assert.ok(tricks.setGrab(true));
     assert.equal(tricks.styleGrab(.35, .2), false, 'tilt noise does not trigger a move');
     assert.equal(tricks.styleGrab(1, .07), false);
@@ -24,7 +24,7 @@ for (const board of ['skate', 'snow', 'bike']) {
     assert.equal(tricks.tweak, 0);
     assert.ok(tricks.setGrab(true));
     assert.equal(tricks.styleGrab(-1, TWEAK_SECONDS), false, 'starting a new grab is not another flight');
-    assert.deepEqual(tricks.land({ airTime: .85, spin: 0, from: 'ollie' }), { bail: false });
+    assert.deepEqual(tricks.land({ airTime: .85, from: 'ollie' }), { bail: false });
     assert.equal(tricks.tweak, 0);
     assert.ok(tricks.update(.61, 'ground') > 0);
     tricks.takeOff();
@@ -40,7 +40,7 @@ test('a late flip and crash clear the style pose and lose the combo', () => {
   tricks.styleGrab(-1, TWEAK_SECONDS);
   tricks.setGrab(false);
   tricks.pressFlip();
-  assert.deepEqual(tricks.land({ airTime: .7, spin: 0, from: 'ollie' }), { bail: true });
+  assert.deepEqual(tricks.land({ airTime: .7, from: 'ollie' }), { bail: true });
   assert.equal(tricks.combo.length, 0);
   assert.equal(tricks.tweak, 0);
   tricks.takeOff();

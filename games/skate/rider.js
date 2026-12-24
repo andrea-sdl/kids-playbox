@@ -2338,7 +2338,7 @@ export function buildRider(look, board) {
   const arms = [-1, 1].map((side) => ({ side, shoulder: new THREE.Vector3(), elbow: new THREE.Vector3(), wrist: new THREE.Vector3(), normal: new THREE.Vector3(0, 0, 1), curl: 0.25, grip: null }));
 
   // Smoothed pose values.
-  const now = { hipY: bike ? 0.98 : 0.86, hipX: -0.2, lean: bike ? 0.75 : 0.15, roll: 0, twist: 0, lift: 0, spin: 0, bail: 0, side: 0, crouch: 0, table: 0, tweak: 0 };
+  const now = { hipY: bike ? 0.98 : 0.86, hipX: -0.2, lean: bike ? 0.75 : 0.15, roll: 0, twist: 0, lift: 0, bail: 0, side: 0, crouch: 0, table: 0, tweak: 0 };
   const hands = [new THREE.Vector3(0.1, 0.95, -0.5), new THREE.Vector3(0.1, 0.95, 0.5)];
   const handGoal = [new THREE.Vector3(), new THREE.Vector3()];
   const feetNow = [new THREE.Vector3(-BIKE.pedal, 0.39, -FEET.bike), new THREE.Vector3(BIKE.pedal, 0.39, FEET.bike)];
@@ -2415,7 +2415,7 @@ export function buildRider(look, board) {
     spring(life.hairSide, (bike ? 0 : 0.24 * wind) + life.quick * 0.42 + (life.quick - life.slow) * 0.5, dt, 40, 6, 0.8);
   }
 
-  // Applies the spin and flip (and the tip-over of a fall) to the body,
+  // Applies the slide's turn and the flip (and the tip-over of a fall) to the body,
   // turning it around a point near the hips.
   function turnBody() {
     if (now.bail > 0.001) {
@@ -2531,7 +2531,6 @@ export function buildRider(look, board) {
     approach('tweak', grab ? pose.tweak || 0 : 0, grab ? 15 : 22, dt);
     approach('bail', pose.bail, 10, dt);
 
-    spinQ.setFromAxisAngle(UP, pose.spin);
     flipQ.identity();
     if (move === 'backflip' || move === 'frontflip') {
       axis.set(move === 'backflip' ? -1 : 1, 0, 0);
@@ -2640,7 +2639,7 @@ export function buildRider(look, board) {
     driveBones(dt);
   }
 
-  // pose: { state: ride | air | grind | bail, steer, spin, flip, grab,
+  // pose: { state: ride | air | grind | bail, steer, flip, grab,
   // side, land (0–1 squash), bail (0–1), speed, time }
   // The rear foot starts beside the deck. On release the heel comes
   // through behind the rider and the foot turns back across the tail.
@@ -2796,8 +2795,8 @@ export function buildRider(look, board) {
     approach('side', pose.side ? 1 : 0, 12, dt);
     approach('bail', pose.bail, 10, dt);
 
-    // Spins, and the whole-body flips of a snowboard.
-    spinQ.setFromAxisAngle(UP, pose.spin + now.side * (Math.PI / 2));
+    // The quarter turn of a boardslide, and the whole-body flips of a snowboard.
+    spinQ.setFromAxisAngle(UP, now.side * (Math.PI / 2));
     flipQ.identity();
     if (flip && snow) {
       const turn = Math.PI * 2 * flip.progress;
@@ -3014,13 +3013,13 @@ export function buildRider(look, board) {
     return boardPoint.applyMatrix4(boardSpin.matrixWorld);
   }
 
-  update(0, { state: 'ride', steer: 0, spin: 0, flip: null, grab: null, side: false, land: 0, bail: 0, time: 0 });
+  update(0, { state: 'ride', steer: 0, flip: null, grab: null, side: false, land: 0, bail: 0, time: 0 });
   // Start with the pose already settled, not easing in from the rest pose.
   arms.forEach((arm, i) => {
     hands[i].copy(handGoal[i]);
     arm.curl = arm.close;
   });
-  update(0, { state: 'ride', steer: 0, spin: 0, flip: null, grab: null, side: false, land: 0, bail: 0, time: 0 });
+  update(0, { state: 'ride', steer: 0, flip: null, grab: null, side: false, land: 0, bail: 0, time: 0 });
 
   return {
     group,

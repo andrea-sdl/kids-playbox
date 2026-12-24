@@ -6,7 +6,8 @@
 // (0 is straight down the hill, toward +z). The hill does the pushing: the
 // steeper it is, the faster it goes, until the wind holds it back. Carving
 // left and right slows down. When the ground drops away faster than the
-// rider falls, or the rider jumps, they fly until they land again.
+// rider falls, or the rider jumps, they fly until they land again. There is
+// nothing to push against up there, so they can't turn in the air.
 
 export const GRAVITY = 16;
 // The speed the rider sets off at, and never drops far below.
@@ -21,14 +22,18 @@ const CARVE = 0.22;
 export const OLLIE = 6.8;
 // Ledges taller than this are walls.
 export const STEP = 0.35;
-const TURN = 2.5;
+// How fast a full turn swings the nose (radians per second) from a slow
+// roll, and the speed at which it has halved: fast boards turn wider.
+const TURN = 1.9;
+const HALF_TURN_SPEED = 25;
+// How quickly the rider leans into a turn and back out of it.
+const LEAN_RATE = 7;
 // How strongly the slope pulls the nose back downhill, and how strongly
 // the rider follows the bends of the strip without steering.
 const FALL_LINE = 0.5;
 const FOLLOW = 2.2;
 // The rider can't turn back up the hill.
 export const MAX_HEADING = 1.05;
-const AIR_SPIN = 7;
 // After rolling off an edge there's still a moment to jump.
 const COYOTE = 0.18;
 // How close to a rail counts as landing on it: generous, for small hands.
@@ -40,7 +45,7 @@ function clamp(value, low, high) {
 
 export function createRider(hill) {
   const rider = {
-    x: 0, y: 0, z: 0, heading: 0, speed: 0,
+    x: 0, y: 0, z: 0, heading: 0, speed: 0, steer: 0,
     vx: 0, vy: 0, vz: 0,
     mode: 'ground',
     air: null,
@@ -60,6 +65,7 @@ export function placeAtStart(rider, hill) {
     y: hill.height(hill.start.x, hill.start.z),
     heading: hill.start.heading,
     speed: 0,
+    steer: 0,
     vx: 0, vy: 0, vz: 0,
     mode: 'ground',
     air: null,
@@ -79,7 +85,8 @@ function takeOff(rider, events, kind, vy) {
   rider.vz = f.z * horizontal;
   rider.vy = vy;
   rider.mode = 'air';
-  rider.air = { time: 0, spin: 0, jumped: kind === 'ollie', coyote: kind === 'launch' ? COYOTE : 0, from: kind };
+  rider.steer = 0;
+  rider.air = { time: 0, jumped: kind === 'ollie', coyote: kind === 'launch' ? COYOTE : 0, from: kind };
   events.push({ type: kind });
 }
 
@@ -116,7 +123,10 @@ function rideGround(rider, input, dt, hill, events) {
   const rightZ = f.x;
   const downhillRight = -(gx * rightX + gz * rightZ);
   const grip = Math.min(1, rider.speed / 3);
-  rider.heading -= (input.steer * TURN * grip + downhillRight * FALL_LINE) * dt;
+  // Ease into turns, so a tap nudges and only a held turn carves.
+  rider.steer += (input.steer - rider.steer) * Math.min(1, LEAN_RATE * dt);
+  const turn = (TURN * grip) / (1 + rider.speed / HALF_TURN_SPEED);
+  rider.heading -= (rider.steer * turn + downhillRight * FALL_LINE) * dt;
   if (input.steer === 0) {
     rider.heading += (hill.direction(rider.z) - rider.heading) * Math.min(1, FOLLOW * dt);
   }
@@ -128,7 +138,7 @@ function rideGround(rider, input, dt, hill, events) {
   const cos = 1 / Math.sqrt(1 + m * m);
   const sin = m * cos;
   rider.speed -= GRAVITY * sin * dt;
-  rider.speed -= (DRAG * rider.speed + CARVE * Math.abs(input.steer)) * rider.speed * dt;
+  rider.speed -= (DRAG * rider.speed + CARVE * Math.abs(rider.steer)) * rider.speed * dt;
   if (rider.speed < START_SPEED) {
     rider.speed = Math.min(START_SPEED, rider.speed + PUSH * dt);
   }
@@ -221,7 +231,6 @@ function fly(rider, input, dt, hill, events) {
     air.from = 'ollie';
     events.push({ type: 'ollie' });
   }
-  air.spin -= input.steer * AIR_SPIN * dt;
   rider.vy -= GRAVITY * dt;
   const nx = rider.x + rider.vx * dt;
   const ny = rider.y + rider.vy * dt;
@@ -238,7 +247,7 @@ function fly(rider, input, dt, hill, events) {
     rider.y = rail.ay + (rail.by - rail.ay) * t;
     rider.z = rail.az + (rail.bz - rail.az) * t;
     rider.heading = Math.atan2(rail.dx * direction, rail.dz * direction);
-    events.push({ type: 'grind', side: rider.grind.side, kind: rail.kind, airTime: air.time, spin: air.spin, from: air.from });
+    events.push({ type: 'grind', side: rider.grind.side, kind: rail.kind, airTime: air.time, from: air.from });
     rider.air = null;
     return;
   }
@@ -276,7 +285,7 @@ function fly(rider, input, dt, hill, events) {
   const extra = m < 0 ? -rider.vy * (-m / Math.sqrt(1 + m * m)) : 0;
   rider.speed = Math.min(MAX_SPEED, horizontal + extra);
   rider.mode = 'ground';
-  events.push({ type: 'land', airTime: air.time, spin: air.spin, from: air.from, fall: -rider.vy });
+  events.push({ type: 'land', airTime: air.time, from: air.from, fall: -rider.vy });
   rider.vy = 0;
   rider.air = null;
 }
@@ -289,7 +298,7 @@ function leaveRail(rider, events, extraUp) {
   rider.vz = rail.dz * direction * rider.speed;
   rider.vy = rail.dy * direction * rider.speed + extraUp;
   rider.mode = 'air';
-  rider.air = { time: 0, spin: 0, jumped: extraUp > 2, coyote: extraUp > 2 ? 0 : COYOTE, from: 'grind' };
+  rider.air = { time: 0, jumped: extraUp > 2, coyote: extraUp > 2 ? 0 : COYOTE, from: 'grind' };
   rider.grind = null;
   events.push({ type: 'grindEnd' });
 }
@@ -320,6 +329,7 @@ export const BAIL_SECONDS = 1.5;
 export function startBail(rider) {
   rider.mode = 'bail';
   rider.bail = BAIL_SECONDS;
+  rider.steer = 0;
   rider.air = null;
   rider.grind = null;
 }

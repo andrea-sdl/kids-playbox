@@ -17,7 +17,7 @@ import {
   starsFor,
 } from '../games/skate/world.js';
 import { MAX_HEADING, MAX_SPEED, START_SPEED, createRider, startBail, stepRider } from '../games/skate/physics.js';
-import { FLIPS, GRABS, createTricks, grindName, praise, spinHalfTurns, spinPoints } from '../games/skate/tricks.js';
+import { FLIPS, GRABS, createTricks, grindName, praise } from '../games/skate/tricks.js';
 import { SONGS, chordNote } from '../games/skate/music.js';
 
 const DT = 1 / 60;
@@ -140,11 +140,36 @@ test('the hill does the pushing, the wind holds the speed back, and it never end
 test('steering turns the rider, but never back up the hill', () => {
   const hill = buildHill('meadow');
   const rider = riderAt(hill, hill.center(30), 30);
-  ride(hill, rider, 0.6, () => ({ steer: -1 }));
+  ride(hill, rider, 1, () => ({ steer: -1 }));
   assert.ok(rider.heading > 0.5 && rider.heading <= MAX_HEADING, `heading ${rider.heading}`);
   ride(hill, rider, 3, () => ({ steer: -1 }));
   assert.ok(Math.abs(rider.heading) <= MAX_HEADING);
   assert.ok(rider.z > 40, 'still going down');
+});
+
+test('a tap only nudges the rider, and fast boards turn wider than slow ones', () => {
+  const hill = buildHill('meadow');
+  const headingAfter = (seconds, speed) => {
+    const rider = riderAt(hill, hill.center(30), 30, speed);
+    const before = rider.heading;
+    ride(hill, rider, seconds, () => ({ steer: -1 }));
+    return rider.heading - before;
+  };
+  const tap = headingAfter(0.1, 20);
+  assert.ok(tap > 0 && tap < 0.06, `a tap turned ${tap}`);
+  assert.ok(headingAfter(0.5, 12) > headingAfter(0.5, 28));
+});
+
+test('steering does nothing in the air', () => {
+  const hill = buildHill('meadow');
+  const fly = (steer) => {
+    const rider = riderAt(hill, hill.center(30), 30, 14);
+    const log = ride(hill, rider, 1.6, (r, frame) => ({ jump: frame === 5, steer: r.mode === 'air' ? steer : 0 }));
+    return log.find((event) => event.type === 'land');
+  };
+  const [left, straight] = [fly(-1), fly(0)];
+  assert.ok(straight);
+  assert.deepEqual([left.x, left.z, left.airTime], [straight.x, straight.z, straight.airTime]);
 });
 
 test('a jump lifts off and lands again further down', () => {
@@ -206,12 +231,14 @@ test('a combo adds its tricks and multiplies by how many there were', () => {
   assert.equal(tricks.pressFlip(), null, 'one flip at a time');
   tricks.update(1, 'air');
   assert.equal(tricks.flip, null, 'the flip is done');
-  const result = tricks.land({ airTime: 1, spin: Math.PI * 2, from: 'ollie' });
+  assert.equal(tricks.pressFlip().name, 'Heelflip');
+  tricks.update(1, 'air');
+  const result = tricks.land({ airTime: 1, from: 'ollie' });
   assert.equal(result.bail, false);
-  assert.deepEqual(tricks.combo.map((trick) => trick.name), ['Kickflip', '360']);
-  assert.equal(tricks.total, (100 + 200) * 2);
+  assert.deepEqual(tricks.combo.map((trick) => trick.name), ['Kickflip', 'Heelflip']);
+  assert.equal(tricks.total, (100 + 100) * 2);
   assert.equal(tricks.update(0.3, 'ground'), 0, 'not banked yet');
-  assert.equal(tricks.update(0.4, 'ground'), 600, 'banked after a moment on the ground');
+  assert.equal(tricks.update(0.4, 'ground'), 400, 'banked after a moment on the ground');
   assert.equal(tricks.combo.length, 0);
 });
 
@@ -220,7 +247,7 @@ test('landing in the middle of a flip is a fall and loses the combo', () => {
   tricks.takeOff();
   tricks.pressFlip();
   tricks.update(0.1, 'air');
-  assert.equal(tricks.land({ airTime: 0.4, spin: 0, from: 'ollie' }).bail, true);
+  assert.equal(tricks.land({ airTime: 0.4, from: 'ollie' }).bail, true);
   assert.equal(tricks.combo.length, 0);
 });
 
@@ -230,10 +257,10 @@ test('grabs and grinds earn more the longer they last', () => {
   assert.equal(tricks.setGrab(true).name, 'Indy');
   tricks.update(1, 'air');
   tricks.setGrab(false);
-  tricks.startGrind(false, 0);
+  tricks.startGrind(false);
   tricks.update(2, 'grind');
   tricks.endGrind();
-  tricks.land({ airTime: 0.3, spin: 0, from: 'grind' });
+  tricks.land({ airTime: 0.3, from: 'grind' });
   const [grab, grind] = tricks.combo;
   assert.equal(grab.points, 300);
   assert.equal(grind.name, '50-50 Grind');
@@ -243,11 +270,11 @@ test('grabs and grinds earn more the longer they last', () => {
 test('a plain jump still scores, and every trick list has names', () => {
   const tricks = createTricks('skate');
   tricks.takeOff();
-  tricks.land({ airTime: 0.8, spin: 0, from: 'ollie' });
+  tricks.land({ airTime: 0.8, from: 'ollie' });
   assert.deepEqual(tricks.combo.map((trick) => trick.name), ['Ollie']);
   const hop = createTricks('bike');
   hop.takeOff();
-  hop.land({ airTime: 0.8, spin: 0, from: 'ollie' });
+  hop.land({ airTime: 0.8, from: 'ollie' });
   assert.deepEqual(hop.combo.map((trick) => trick.name), ['Bunny Hop']);
   assert.equal(grindName(false, 'bike'), 'Peg Grind');
   BOARDS.forEach((board) => {
@@ -256,11 +283,7 @@ test('a plain jump still scores, and every trick list has names', () => {
   });
 });
 
-test('spins round to half turns and big combos get praise', () => {
-  assert.equal(spinHalfTurns(Math.PI * 0.4), 0);
-  assert.equal(spinHalfTurns(-Math.PI * 1.1), 1);
-  assert.equal(spinHalfTurns(Math.PI * 3), 3);
-  assert.ok(spinPoints(4) > spinPoints(2));
+test('big combos get praise', () => {
   assert.equal(praise(100), null);
   assert.equal(praise(5000), 'sick');
 });

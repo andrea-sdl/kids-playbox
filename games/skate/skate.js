@@ -125,7 +125,7 @@ const session = { score: 0, time: SESSION_SECONDS, letters: [], ending: false };
 const input = { left: false, right: false, grab: false, jumpBuffer: 0, keys: new Set() };
 // The one action: a tap. `flip` says it began in the air.
 const tap = { down: false, held: 0, flip: false, key: null };
-const look = { spin: 0, land: 0, bail: 0, shake: 0, camYaw: 0, orientation: new THREE.Quaternion() };
+const look = { land: 0, bail: 0, shake: 0, camYaw: 0, orientation: new THREE.Quaternion() };
 let toastTimer = null;
 let countdownTimer = null;
 let pausedFrom = null;
@@ -259,7 +259,6 @@ function handle(event, wasAir) {
     }
   }
   if (event.type === 'land') {
-    look.spin = Math.atan2(Math.sin(look.spin), Math.cos(look.spin));
     const result = tricks.land(event);
     if (result.bail) {
       startBail(rider);
@@ -274,8 +273,7 @@ function handle(event, wasAir) {
     view.effects.puff(rider.x, rider.y, rider.z, view.groundKind(), strength);
   }
   if (event.type === 'grind') {
-    tricks.startGrind(event.side, event.spin);
-    look.spin = 0;
+    tricks.startGrind(event.side);
     sounds.grind();
   }
   if (event.type === 'grindEnd') {
@@ -409,11 +407,6 @@ function syncModel(dt) {
   }
   model.group.quaternion.copy(look.orientation);
 
-  if (rider.mode === 'air') {
-    look.spin = rider.air.spin;
-  } else {
-    look.spin += (0 - look.spin) * Math.min(1, dt * 14);
-  }
   look.land = Math.max(0, look.land - dt * 3);
   let bail = 0;
   if (rider.mode === 'bail') {
@@ -433,8 +426,7 @@ function syncModel(dt) {
   const downhillGaze = wrap(hill.direction(rider.z + rider.speed * 0.55) - heading);
   model.update(dt, {
     state,
-    steer: mode === 'riding' ? steerInput() : 0,
-    spin: look.spin,
+    steer: mode === 'riding' ? rider.steer : 0,
     flip: tricks.flip,
     grab: tricks.grab,
     tweak: tricks.tweak,
@@ -455,7 +447,7 @@ function spray(dt) {
   const kind = view.groundKind();
   if (rider.mode === 'ground' && rider.speed > 2) {
     const tail = model.boardWorld(-model.length * 0.4, 0.02);
-    view.effects.trail(dt, { x: tail.x, y: tail.y, z: tail.z, speed: rider.speed, turn: Math.abs(steerInput()), kind });
+    view.effects.trail(dt, { x: tail.x, y: tail.y, z: tail.z, speed: rider.speed, turn: Math.abs(rider.steer), kind });
   }
   if (rider.mode === 'grind' && save.board !== 'snow' && Math.random() < 0.7) {
     const point = model.boardWorld(0, 0);
@@ -716,7 +708,6 @@ function resetRun() {
   tricks = createTricks(save.board);
   placeAtStart(rider, hill);
   look.camYaw = rider.heading;
-  look.spin = 0;
   Object.assign(session, { score: 0, time: SESSION_SECONDS, letters: [], ending: false });
   view.resetLetters(word());
   input.jumpBuffer = 0;

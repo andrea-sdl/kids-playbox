@@ -79,17 +79,6 @@ export function grindName(side, board = 'skate') {
 // A plain jump with no trick in it.
 const HOPS = { skate: 'Ollie', snow: 'Ollie', bike: 'Bunny Hop' };
 
-// Spins come in half turns: 180, 360, 540…
-export function spinHalfTurns(spin) {
-  return Math.round(Math.abs(spin) / Math.PI);
-}
-
-const SPIN_POINTS = [0, 100, 200, 400, 700, 1000, 1500];
-
-export function spinPoints(halfTurns) {
-  return SPIN_POINTS[Math.min(halfTurns, SPIN_POINTS.length - 1)] + Math.max(0, halfTurns - SPIN_POINTS.length + 1) * 500;
-}
-
 // How happy the game sounds about a combo.
 export function praise(points) {
   if (points >= 10000) {
@@ -201,7 +190,7 @@ export function createTricks(board) {
     },
 
     // A held steer while already grabbing earns one style bonus per air.
-    // The trigger doesn't change flight physics or get in the way of spins.
+    // It doesn't change the flight.
     styleGrab(steer, dt) {
       if (!grab || Math.abs(steer) < TWEAK_STEER) {
         clearTweak();
@@ -217,11 +206,7 @@ export function createTricks(board) {
       return true;
     },
 
-    startGrind(side, spin) {
-      const turns = spinHalfTurns(spin);
-      if (turns > 0) {
-        add(String(turns * 180), spinPoints(turns));
-      }
+    startGrind(side) {
       flip = null;
       grab = null;
       clearTweak();
@@ -259,7 +244,7 @@ export function createTricks(board) {
     },
 
     // Touched down. Returns { bail } – true when a flip wasn't finished.
-    land({ airTime, spin, from }) {
+    land({ airTime, from }) {
       grab = null;
       clearTweak();
       grounded = 0;
@@ -269,11 +254,6 @@ export function createTricks(board) {
         return { bail: true };
       }
       flip = null;
-      const turns = spinHalfTurns(spin);
-      if (turns > 0) {
-        add(String(turns * 180), spinPoints(turns));
-        airTricks += 1;
-      }
       if (airTricks === 0 && airTime > 0.35 && from !== 'grind') {
         add(from === 'ollie' ? HOPS[board] : 'Air', from === 'ollie' ? 50 : 100);
       }

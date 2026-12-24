@@ -7,6 +7,7 @@ import { addStrings } from '../shared/i18n.js';
 
 addStrings({
   en: {
+    'changes.v70.skate': "Steering is calmer: a tap only nudges you, and fast rides turn wider. In the air you now fly straight, so jumps land where you aimed them.",
     'changes.v69.drive': "The neon rims on the city's planters glow steadily instead of flickering.",
     'changes.v68.skate': "The picture stays sharp for the whole ride, even at top speed, and snow no longer covers the snowboard.",
     'changes.v68.drive': "The road stays crisp at speed, and the picture no longer gets blurrier the longer you race.",
@@ -127,6 +128,7 @@ addStrings({
     'changes.v1.dice': 'The very first game, with four buddies to throw the dice.',
   },
   it: {
+    'changes.v70.skate': "Lo sterzo è più dolce: un tocco ti sposta appena e ad alta velocità le curve sono più larghe. In aria ora voli dritto, così atterri dove hai mirato.",
     'changes.v69.drive': "I bordi al neon delle fioriere in città brillano senza più sfarfallare.",
     'changes.v68.skate': "L'immagine resta nitida per tutta la discesa, anche alla massima velocità, e la neve non copre più lo snowboard.",
     'changes.v68.drive': "La strada resta nitida anche in velocità e l'immagine non si sfoca più dopo tanti giri.",
@@ -247,6 +249,7 @@ addStrings({
     'changes.v1.dice': 'Il primissimo gioco, con quattro amici che lanciano i dadi.',
   },
   es: {
+    'changes.v70.skate': "La dirección es más suave: un toque te mueve solo un poco y a gran velocidad las curvas son más amplias. En el aire ahora vuelas recto, así aterrizas donde apuntaste.",
     'changes.v69.drive': "Los bordes de neón de las jardineras de la ciudad brillan sin parpadear.",
     'changes.v68.skate': "La imagen se mantiene nítida durante toda la bajada, incluso a máxima velocidad, y la nieve ya no tapa la tabla.",
     'changes.v68.drive': "La carretera se ve nítida incluso a toda velocidad y la imagen ya no se desenfoca al correr mucho rato.",
@@ -367,6 +370,7 @@ addStrings({
     'changes.v1.dice': 'El primer juego, con cuatro amigos que lanzan los dados.',
   },
   'pt-BR': {
+    'changes.v70.skate': "A direção está mais suave: um toque só desvia um pouco e, em alta velocidade, as curvas são mais abertas. No ar você agora voa reto e cai onde mirou.",
     'changes.v69.drive': "As bordas de neon dos canteiros da cidade brilham sem piscar.",
     'changes.v68.skate': "A imagem fica nítida durante toda a descida, mesmo na velocidade máxima, e a neve não cobre mais a prancha.",
     'changes.v68.drive': "A estrada fica nítida mesmo em alta velocidade e a imagem não embaça mais depois de muitas voltas.",
@@ -487,6 +491,7 @@ addStrings({
     'changes.v1.dice': 'O primeiro jogo, com quatro amigos que jogam os dados.',
   },
   de: {
+    'changes.v70.skate': "Das Lenken ist ruhiger: Ein Tippen lenkt nur ein wenig, und bei hohem Tempo werden die Kurven weiter. In der Luft fliegst du jetzt geradeaus und landest dort, wohin du gezielt hast.",
     'changes.v69.drive': "Die Neonränder der Pflanzkübel in der Stadt leuchten ruhig und flackern nicht mehr.",
     'changes.v68.skate': "Das Bild bleibt die ganze Fahrt über scharf, auch bei Höchsttempo, und der Schnee verdeckt das Snowboard nicht mehr.",
     'changes.v68.drive': "Die Straße bleibt auch bei hohem Tempo scharf, und das Bild wird bei langen Rennen nicht mehr unscharf.",

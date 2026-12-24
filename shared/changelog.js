@@ -12,6 +12,7 @@ function updates(version, date, games) {
 }
 
 export const RELEASES = [
+  updates(70, '2026-12-24', ['skate']),
   updates(69, '2026-12-23', ['drive']),
   updates(68, '2026-12-23', ['skate', 'drive', 'app']),
   updates(67, '2026-12-23', ['moth']),
@@ -28,37 +29,11 @@ export const RELEASES = [
     changes: [{ target: 'nback', type: 'new', text: 'changes.v59.nback' }],
   },
   updates(58, '2026-12-01', ['skate', 'drive']),
-  {
-    version: 57,
-    date: '2026-12-01',
-    changes: ['app', 'sock', 'moonboot'].map(target => ({ target, type: 'updated', text: 'changes.v57.' + target })),
-  },
-  {
-    version: 56,
-    date: '2026-12-01',
-    changes: [{ target: 'app', type: 'updated', text: 'changes.v56.app' }],
-  },
-  {
-    version: 55,
-    date: '2026-12-01',
-    changes: [
-      { target: 'app', type: 'updated', text: 'changes.v55.app' },
-      { target: 'moonboot', type: 'updated', text: 'changes.v55.moonboot' },
-    ],
-  },
-  {
-    version: 54,
-    date: '2026-12-01',
-    changes: [
-      { target: 'skate', type: 'updated', text: 'changes.v54.skate' },
-      { target: 'drive', type: 'updated', text: 'changes.v54.drive' },
-    ],
-  },
-  {
-    version: 53,
-    date: '2026-12-01',
-    changes: [{ target: 'app', type: 'updated', text: 'changes.v53.app' }],
-  },
+  updates(57, '2026-12-01', ['app', 'sock', 'moonboot']),
+  updates(56, '2026-12-01', ['app']),
+  updates(55, '2026-12-01', ['app', 'moonboot']),
+  updates(54, '2026-12-01', ['skate', 'drive']),
+  updates(53, '2026-12-01', ['app']),
   ...[52, 51].map(version => ({
     version,
     date: '2026-12-01',
