@@ -35,6 +35,7 @@
       "./games/blocks/blocks.css",
       "./games/blocks/blocks.js",
       "./games/blocks/index.html",
+      "./games/blocks/instances.js",
       "./games/blocks/scene.js",
       "./games/blocks/shapes.js",
       "./games/blocks/sound.js",
@@ -760,7 +761,8 @@
     11397,
     19158,
     8269,
-    31444,
+    3034,
+    31748,
     3997,
     2007,
     10770,
@@ -1293,7 +1295,7 @@
     92786
   ],
   "gameBytes": {
-    "blocks": 1309359,
+    "blocks": 1312697,
     "dice": 1727077,
     "drive": 8461000,
     "forest": 12158271,
