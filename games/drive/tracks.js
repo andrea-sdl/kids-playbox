@@ -202,6 +202,52 @@ export function piecesLength(pieces) {
   return [...pieces].reduce((sum, piece) => sum + (piece === 'S' ? STRAIGHT_LENGTH : CURVE_RADIUS * CURVE_ANGLE), 0);
 }
 
+// Where the road first runs into itself, or null. Parts of the road far apart
+// along it must be far apart on the ground. Samples go into a grid of squares
+// a little wider than the smallest gap allowed, so anything too close to a
+// sample is in its own square or one of the eight around it. That keeps long
+// tracks quick: comparing every sample with every other takes seconds.
+function findCrossing(samples) {
+  const count = samples.length;
+  const apart = Math.ceil(60 / 2);
+  const gap = ROAD_WIDTH * 1.6;
+  const squareSize = Math.ceil(gap);
+  const squareKey = (column, row) => `${column},${row}`;
+  const squares = new Map();
+  samples.forEach((sample, index) => {
+    const key = squareKey(Math.floor(sample.x / squareSize), Math.floor(sample.z / squareSize));
+    if (!squares.has(key)) {
+      squares.set(key, []);
+    }
+    squares.get(key).push(index);
+  });
+  for (let i = 0; i < count; i += 3) {
+    const a = samples[i];
+    const column = Math.floor(a.x / squareSize);
+    const row = Math.floor(a.z / squareSize);
+    // Of the samples too close to this one, report the first along the road.
+    let nearest = Infinity;
+    for (let c = column - 1; c <= column + 1; c += 1) {
+      for (let r = row - 1; r <= row + 1; r += 1) {
+        for (const index of squares.get(squareKey(c, r)) ?? []) {
+          const along = (index - i + count) % count;
+          // Every third sample is enough, starting `apart` samples ahead.
+          const compared = along >= apart && along < count - apart && (along - apart) % 3 === 0;
+          const b = samples[index];
+          if (compared && along < nearest && Math.hypot(a.x - b.x, a.z - b.z) < gap) {
+            nearest = along;
+          }
+        }
+      }
+    }
+    if (nearest < Infinity) {
+      const b = samples[(i + nearest) % count];
+      return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+    }
+  }
+  return null;
+}
+
 // Is the track drivable? Returns { ok, problem, spot, length }, where
 // problem is 'empty', 'short', 'crossing' or 'tight', and spot is where.
 export function checkTrack(pieces) {
@@ -220,17 +266,9 @@ export function checkTrack(pieces) {
   if (tight) {
     return { ok: false, problem: 'tight', spot: { x: tight.x, z: tight.z }, length };
   }
-  // Parts of the road far apart along it must be far apart on the ground.
-  const count = samples.length;
-  const apart = Math.ceil(60 / 2);
-  for (let i = 0; i < count; i += 3) {
-    for (let j = i + apart; j < count - apart + i; j += 3) {
-      const a = samples[i];
-      const b = samples[j % count];
-      if (Math.hypot(a.x - b.x, a.z - b.z) < ROAD_WIDTH * 1.6) {
-        return { ok: false, problem: 'crossing', spot: { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, length };
-      }
-    }
+  const crossing = findCrossing(samples);
+  if (crossing) {
+    return { ok: false, problem: 'crossing', spot: crossing, length };
   }
   return { ok: true, problem: null, spot: null, length };
 }
