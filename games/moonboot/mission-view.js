@@ -1,5 +1,6 @@
 import * as T from '../../vendor/three/three.min.js';
 import { localLighting } from '../../gfx/local-lighting.js';
+import { earlyView, firstFrame, layerOver } from '../../gfx/early-view.js';
 import { createPipeline } from '../../gfx/post.js';
 import { surfaceBudget } from '../../gfx/surface-budget.js';
 import { surroundings } from '../../gfx/surroundings.js';
@@ -25,7 +26,7 @@ const LOOK = {
   shadowTint: '#010208',
 };
 
-function orbitRenderer(canvas, camera, budget) {
+function startRenderer(canvas, budget) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: budget.mobile ? 'default' : 'high-performance' });
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -33,16 +34,31 @@ function orbitRenderer(canvas, camera, budget) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.type = T.PCFShadowMap;
+  return renderer;
+}
+
+function* lunarRange(renderer, camera, budget) {
+  const canvas = renderer.domElement;
   const scene = new T.Scene();
   scene.fog = new T.Fog(0x6a7281, 95, 300);
   const pipeline = createPipeline(renderer, scene, camera, { full: !budget.mobile });
   pipeline.look(LOOK);
   const takeSurroundings = surroundings(renderer, scene, 0x3a3634);
+  // The crater lights the capsule: its picture is taken again whenever a new
+  // range and its textures have arrived.
+  const early = firstFrame(renderer, scene, {
+    pipeline,
+    relight() {
+      if (!environment) return;
+      takeSurroundings(new T.Vector3(moonX(site.gate.x) * 0.4, 3, 2), 400, [...actors, ...ice]);
+    },
+  });
   const prepareLighting = localLighting(T);
   const shadows = rangeShadows(T);
   scene.add(shadows.scenery);
   const exhaust = plume(T, scene);
-  const models = createRescueModels(T);
+  yield;
+  const models = yield* createRescueModels(T);
   shadows.scenery.add(models.habitat);
   scene.add(models.pod, models.launcher, models.explorer);
   const actors = [models.pod, models.launcher, models.explorer];
@@ -57,12 +73,6 @@ function orbitRenderer(canvas, camera, budget) {
     width = 0,
     height = 0,
     previousTime = 0;
-  // The crater lights the capsule: its picture is taken again whenever a new
-  // range and its textures have arrived.
-  T.DefaultLoadingManager.onLoad = () => {
-    if (!environment) return;
-    takeSurroundings(new T.Vector3(moonX(site.gate.x) * 0.4, 3, 2), 400, [...actors, ...ice]);
-  };
   let lastPitch, lastCharge, lastMode, shadowFrame = 0;
   function resize(w, h) {
     budget.update(w, h);
@@ -96,10 +106,8 @@ function orbitRenderer(canvas, camera, budget) {
     }
     prepareLighting(scene);
   }
-  return (s, subject) => {
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    if (!w || !h) { budget.reset(); return; }
-    resize(w, h);
+  // Puts everything where it belongs.
+  function pose(s, subject) {
     if (site !== s.site) changeRange(s);
     models.pod.position.copy(subject);
     const roll = s.reducedMotion || s.mode !== 'flight' ? 0 : 0.52 * s.sweep.strength;
@@ -119,6 +127,13 @@ function orbitRenderer(canvas, camera, budget) {
     environment.update(s.time);
     effects(s, subject, camera, elapsed);
     exhaust(s, subject);
+  }
+  function draw(s, subject) {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) { budget.reset(); return; }
+    resize(w, h);
+    pose(s, subject);
+    early.compile();
     // Camera motion and blinking lamps do not move a shadow. Reuse the
     // complete solar depth map while the launcher and ice remain still.
     const aiming = s.mode === 'aim' && (s.pitch !== lastPitch || s.charge !== lastCharge);
@@ -131,6 +146,15 @@ function orbitRenderer(canvas, camera, budget) {
     lastMode = s.mode;
     shadowFrame++;
     pipeline.render(s.time);
+  }
+  return {
+    draw,
+    show: early.show,
+    *prepare({ frame, place }) {
+      pose(frame, place(frame));
+      yield;
+      yield* early.prepare(() => draw(frame, place(frame)));
+    },
   };
 }
 
@@ -144,27 +168,13 @@ export function missionView(canvas) {
     start = new T.Vector3();
   const guide = trajectoryGuide(canvas.parentElement);
   let previousArc, previousAspect, previousYaw, previousTilt, previousZoom;
-  let render;
-  const fallback = () => {
-    if (canvas.nextElementSibling?.classList.contains('optical-view')) return;
-    const backup = document.createElement('canvas');
-    backup.className = 'view optical-view';
-    backup.setAttribute('aria-hidden', 'true');
-    backup.style.pointerEvents = 'none';
-    canvas.after(backup);
-    render = opticalView(T, backup, camera, budget);
-  };
-  try {
-    render = orbitRenderer(canvas, camera, budget);
-  } catch (error) {
-    console.warn('Lunar flight is using software rendering.', error);
-    fallback();
-  }
-  canvas.addEventListener('webglcontextlost', (event) => {
-    event.preventDefault();
-    fallback();
+  const early = earlyView(canvas, {
+    renderer: (surface) => startRenderer(surface, budget),
+    build: (renderer) => lunarRange(renderer, camera, budget),
+    backup: (surface) => ({ draw: opticalView(T, layerOver(surface, 'optical-view'), camera, budget) }),
   });
-  function draw(s) {
+  // Points the camera, and returns where the capsule is.
+  function place(s) {
     const point = s.position;
     subject.set(moonX(point.x), moonY(point.y), 0);
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
@@ -197,9 +207,13 @@ export function missionView(canvas) {
       }
     }
     camera.updateMatrixWorld();
-    render(s, subject);
     guide(s, camera, viewChanged);
+    return subject;
   }
+  function draw(s) {
+    early.show().draw(s, place(s));
+  }
+  draw.prepare = (frame) => early.prepare({ frame, place });
   draw.targetAt = (clientX, clientY) => {
     const bounds = canvas.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return null;

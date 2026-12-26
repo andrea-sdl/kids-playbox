@@ -851,9 +851,11 @@ function iceBlock(T, owned, m) {
   return { geometry, coat };
 }
 
-export function createRescueModels(T) {
+// Yields between its larger pieces and returns the models.
+export function* createRescueModels(T) {
   const owned = new Set();
   const { m, textures } = finishes(T);
+  yield;
   const batch = tooling(T, owned, m);
   const shell = batch();
   exterior(shell, m);
@@ -867,6 +869,7 @@ export function createRescueModels(T) {
     });
   }
   setPayload(0);
+  yield;
   const launcher = launcherBase(batch, m);
   const arms = [-1, 1].map((side) => {
     const arm = bow(batch, m, side);

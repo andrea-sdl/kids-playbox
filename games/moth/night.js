@@ -7,6 +7,7 @@ import { createPollen } from './pollen.js';
 import { createLantern } from './lantern-view.js';
 
 import { localLighting } from '../../gfx/local-lighting.js';
+import { earlyView, firstFrame, layerOver } from '../../gfx/early-view.js';
 import { createPipeline } from '../../gfx/post.js';
 import { surfaceBudget } from '../../gfx/surface-budget.js';
 import { surroundings } from '../../gfx/surroundings.js';
@@ -40,19 +41,7 @@ function trail(s, dx, dz) {
   return { boom, lift: Math.min(1.5, height(boom)) };
 }
 
-// The city lights itself: a picture taken over one crossroads, with its
-// lamps, windows and moon. An evening blue stands in until every texture is
-// here.
-function lightFromCity(renderer, scene, city, moth) {
-  const take = surroundings(renderer, scene, 0x26374c);
-  THREE.DefaultLoadingManager.onLoad = () => {
-    take(new THREE.Vector3(0, 3, 0), 220, [moth]);
-    scene.environmentIntensity = 1.7;
-    city.ambient.intensity = 0.42;
-  };
-}
-
-function renderer3d(canvas, budget) {
+function startRenderer(canvas, budget) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: false,
@@ -66,26 +55,46 @@ function renderer3d(canvas, budget) {
   renderer.shadowMap.needsUpdate = true;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.07;
+  return renderer;
+}
+
+function* nightCity(renderer, budget) {
+  const canvas = renderer.domElement;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(59, 1, 0.08, 1000);
   const pipeline = createPipeline(renderer, scene, camera, { full: !budget.mobile });
   pipeline.look(LOOK);
-  const city = createCity(THREE, scene),
-    moth = createMoth(THREE);
+  // The city lights itself: a picture taken over one crossroads, with its
+  // lamps, windows and moon. An evening blue stands in until every texture is
+  // here.
+  const take = surroundings(renderer, scene, 0x26374c);
+  const early = firstFrame(renderer, scene, {
+    pipeline,
+    relight() {
+      take(new THREE.Vector3(0, 3, 0), 220, [moth.group]);
+      scene.environmentIntensity = 1.7;
+      city.ambient.intensity = 0.42;
+    },
+  });
+  yield;
+  const city = createCity(THREE, scene);
+  yield;
+  const moth = createMoth(THREE);
   pipeline.setSun(city.moonDirection);
   scene.add(moth.group);
   pipeline.track(moth.group);
   const lantern = createLantern(THREE, scene);
   const pollen = createPollen(THREE, scene);
   localLighting(THREE)(scene);
-  lightFromCity(renderer, scene, city, moth.group);
   let width = 0,
     height = 0,
     boomDistance = BOOM,
     raised = 0,
     previousTime;
   const direction = new THREE.Vector3();
-  return {
+  const view = {
+    prepare: (s) => early.prepare(() => view.draw(s)),
+    show: early.show,
     draw(s) {
       const w = canvas.clientWidth, h = canvas.clientHeight;
       if (!w || !h) { budget.reset(); return; }
@@ -126,37 +135,26 @@ function renderer3d(canvas, budget) {
       city.update(s.time, moth.group.position, overview);
       lantern(s, pipeline.target.height, camera);
       pollen(s, pipeline.target.height);
+      early.compile();
       city.reflect(renderer, camera, pipeline.target, s.time, budget.level, budget.mobile);
       pipeline.render(s.time);
     },
   };
+  return view;
 }
+
 export function flightView(canvas) {
-  let view;
   const budget = surfaceBudget();
-  function paper() {
-    // A canvas can own only one context type. Keep the input surface and
-    // accessibility focus intact if the browser loses its WebGL context.
-    const backup = document.createElement('canvas');
-    backup.className = 'view backup';
-    backup.setAttribute('aria-hidden', 'true');
-    backup.style.pointerEvents = 'none';
-    canvas.after(backup);
-    view = createPaperCity(backup, budget);
-  }
-  try {
-    view = renderer3d(canvas, budget);
-  } catch {
-    paper();
-  }
-  canvas.addEventListener('webglcontextlost', (event) => {
-    event.preventDefault();
-    if (!canvas.nextElementSibling?.classList.contains('backup')) paper();
+  const early = earlyView(canvas, {
+    renderer: (surface) => startRenderer(surface, budget),
+    build: (renderer) => nightCity(renderer, budget),
+    backup: (surface) => createPaperCity(layerOver(surface, 'backup'), budget),
   });
   return {
     resetTiming: budget.reset,
+    prepare: early.prepare,
     draw(state) {
-      view.draw(state);
+      early.show().draw(state);
     },
   };
 }
