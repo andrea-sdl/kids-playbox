@@ -224,6 +224,7 @@ function lensPass(full) {
   return screenPass({
     vertex: VERTEX,
     fragment: FRAGMENT,
+    last: true,
     defines,
     inputs: {
       ...inputs,

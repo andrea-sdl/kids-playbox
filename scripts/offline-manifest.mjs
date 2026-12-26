@@ -37,10 +37,10 @@ const GAME_EXTRAS = {
   puddle: [...arcade, 'play/comic.css', 'play/panorama.js'],
   moonboot: [...flight, 'shared/game-controls.css'],
   blocks: [...rendering, 'gfx/surface-budget.js', 'shared/webgl.js'],
-  drive: [...controls, ...rendering, 'gfx/sky.js',
+  drive: [...controls, ...rendering, 'gfx/link-shaders.js', 'gfx/sky.js',
     'assets/scenery/packed-model.js', 'assets/scenery/models.js', 'assets/scenery/succulents.js',
     'assets/scenery/coupe.glb.pack', 'assets/scenery/boulder.glb.pack', 'shared/webgl.js'],
-  skate: [...controls, ...rendering, 'gfx/sky.js', 'gfx/sea.js',
+  skate: [...controls, ...rendering, 'gfx/link-shaders.js', 'gfx/sky.js', 'gfx/sea.js',
     'assets/scenery/packed-model.js', 'assets/scenery/models.js', 'assets/scenery/succulents.js',
     'assets/scenery/boulder.glb.pack', 'shared/webgl.js'],
 };

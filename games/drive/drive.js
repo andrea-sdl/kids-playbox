@@ -870,9 +870,12 @@ function loop(now) {
   const dt = Math.min(0.05, elapsed / 1000);
   last = now;
   const visible = document.visibilityState === 'visible';
-  const rendering = visible && track && car && mode !== 'paused' && mode !== 'builder';
+  // A track still loading keeps the last picture: drawing it would wait for
+  // its shaders.
+  const built = track && car && els.loading.hidden;
+  const rendering = visible && built && mode !== 'paused' && mode !== 'builder';
   const renderedMs = rendering ? view.measureFrame(now) : 0;
-  if (visible) step(dt);
+  if (visible) step(dt, built);
   if (statsBox) {
     if (renderedMs > 0) {
       showStats(renderedMs);
@@ -885,10 +888,10 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
-function step(dt) {
+function step(dt, built) {
   clock += dt;
   frame += 1;
-  if (track && car) {
+  if (built) {
     if (mode === 'driving' || mode === 'finished') {
       if (mode === 'driving') {
         state.time += dt;
@@ -1480,6 +1483,8 @@ export const ready = Promise.all([
   trackLoad('car', loadModelsForCar(save.car)),
 ]).then(() => {
   setCar();
+  return view.link();
+}).then(() => {
   els.go.disabled = false;
   return firstGameFrame(loop);
 });

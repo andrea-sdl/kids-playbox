@@ -855,7 +855,9 @@ function loop(now) {
 
 function step(dt) {
   clock += dt;
-  if (!hill || !rider || !model) {
+  // A hill still loading keeps the last picture: drawing it would wait for
+  // its shaders.
+  if (!hill || !rider || !model || !els.loading.hidden) {
     return;
   }
   if (mode === 'riding') {
@@ -1404,5 +1406,5 @@ setMode('shop');
 resize();
 export const ready = loadScenario().then(() => {
   setRider();
-  return firstGameFrame(loop);
-});
+  return view.link();
+}).then(() => firstGameFrame(loop));
