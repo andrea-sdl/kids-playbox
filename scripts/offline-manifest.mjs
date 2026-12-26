@@ -8,7 +8,8 @@
 //
 // Run `npm run offline` after adding, renaming or removing files.
 
-import { readdirSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -60,11 +61,14 @@ function listFiles(path) {
     .flatMap((name) => listFiles(relative(root, join(full, name))));
 }
 
-// Original asset sizes, not CDN transfer bytes. Directory URLs serve
-// their matching index.html. Deduplication matches what the worker stores.
+// Directory URLs serve their matching index.html.
+const canonical = (file) => file.endsWith('/') ? file + 'index.html' : file;
+const listedFiles = (manifest) => new Set([...manifest.shell, ...Object.values(manifest.games).flat(), ...manifest.notes]);
+
+// Original asset sizes, not CDN transfer bytes. Deduplication matches
+// what the worker stores.
 export function manifestSizes(manifest, sizeOf) {
-  const files = new Set([...manifest.shell, ...Object.values(manifest.games).flat(), ...manifest.notes]);
-  const canonical = file => file.endsWith('/') ? file + 'index.html' : file;
+  const files = listedFiles(manifest);
   const sizes = new Map([...files].map(file => [file, sizeOf(canonical(file))]));
   const gameBytes = Object.fromEntries(Object.entries(manifest.games).map(([id, list]) => [
     id, [...new Map(list.map(file => [canonical(file), sizes.get(file)])).values()]
@@ -73,6 +77,15 @@ export function manifestSizes(manifest, sizeOf) {
   // Parallel to first appearances in shell, games (manifest order), notes.
   // This avoids putting every asset path on the startup wire twice.
   return { fileBytes: [...sizes.values()], gameBytes };
+}
+
+// Lets an update recognize files that an older release already saved. In the
+// same order as fileBytes. 48 bits of SHA-256 keep offline.json small.
+export function manifestHashes(manifest, read) {
+  const fileHashes = [...listedFiles(manifest)].map((file) => (
+    createHash('sha256').update(read(canonical(file))).digest('base64').slice(0, 8)
+  ));
+  return { fileHashes };
 }
 
 export function buildManifest() {
@@ -92,7 +105,11 @@ export function buildManifest() {
       games[id] = [`./games/${id}/`, ...current, ...GAME_COMMON, ...extras];
     });
   const manifest = { shell, games, notes: listFiles('notes'), legacyArt: [...legacyArt] };
-  return { ...manifest, ...manifestSizes(manifest, (file) => statSync(join(root, file)).size) };
+  return {
+    ...manifest,
+    ...manifestSizes(manifest, (file) => statSync(join(root, file)).size),
+    ...manifestHashes(manifest, (file) => readFileSync(join(root, file))),
+  };
 }
 
 export function manifestText() {
