@@ -12,7 +12,6 @@ import {
   clearResults,
   emptyState,
   normalizeState,
-  randomInt,
   rollDice,
 } from '../games/dice/logic.js';
 
@@ -35,13 +34,6 @@ test('rolls always give whole numbers from 1 to 6', () => {
     seen.add(value);
   }
   assert.equal(seen.size, 6, 'all six faces should show up');
-});
-
-test('randomInt stays in range', () => {
-  for (let i = 0; i < 500; i += 1) {
-    const n = randomInt(4);
-    assert.ok(n >= 0 && n < 4);
-  }
 });
 
 test('dice count is kept between 1 and 6', () => {

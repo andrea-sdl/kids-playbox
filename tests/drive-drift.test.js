@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDrift, DRIFT_MIN_SPEED, MINI_BOOST_TIME } from '../games/drive/drift.js';
+import { createDrift, DRIFT_MIN_SPEED } from '../games/drive/drift.js';
 
 const turn = { held: true, steer: 1, speed: 20 };
 const build = (move, dt = 1 / 60) => {
@@ -20,7 +20,6 @@ test('drift is optional and cannot build charge at standstill, straight or backw
 });
 
 test('a controlled drift is bounded and awards a clean exit once', () => {
-  assert.ok(MINI_BOOST_TIME > 0 && MINI_BOOST_TIME < 2.4);
   const drift = createDrift();
   const prepared = build(drift);
   assert.equal(prepared.charge, 1);

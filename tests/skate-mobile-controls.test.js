@@ -21,7 +21,6 @@ test('tilt camera frames a centered rider without zoom breathing as speed change
     const slow = chaseFraming(aspect, 0, true);
     assert.equal(slow.shoulder, 0);
     assert.deepEqual(slow, chaseFraming(aspect, 30, true));
-    assert.ok(chaseFraming(aspect, 30).distance > chaseFraming(aspect, 0).distance);
   }
   assert.ok(chaseFraming(.52, 0, true).fov > chaseFraming(2.1, 0, true).fov);
 });

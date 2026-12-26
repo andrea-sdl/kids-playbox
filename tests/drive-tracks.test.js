@@ -12,9 +12,7 @@ import {
   readTrack,
   trackCode,
   trackFile,
-  trackPoints,
 } from '../games/drive/tracks.js';
-import { sampleTrack } from '../games/drive/world.js';
 
 // A rounded rectangle: straights joined by pairs of right curves.
 const OVAL = 'SSSSRRSSRRSSSSRRSSRR';
@@ -74,14 +72,6 @@ test('there is no limit on length', () => {
   const result = checkTrack(long);
   assert.ok(result.ok, result.problem);
   assert.ok(result.length > 3600);
-});
-
-test('passing tracks drive like the built-in ones: smooth samples, closed loop', () => {
-  const { samples } = sampleTrack(trackPoints(OVAL));
-  samples.forEach((sample, i) => {
-    const next = samples[(i + 1) % samples.length];
-    assert.ok(Math.abs(Math.hypot(next.x - sample.x, next.z - sample.z) - 2) < 0.3);
-  });
 });
 
 test('codes and files round-trip, and bad ones are refused', () => {

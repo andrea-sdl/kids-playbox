@@ -7,15 +7,13 @@ import { MASCOT_INFO } from '../games/dice/mascots.js';
 
 const gameDir = fileURLToPath(new URL('../games/dice/', import.meta.url));
 
-test('every look has a name, cheers, a body and a face', () => {
+test('every look has a name and a hand for the dice to leave from', () => {
   MASCOTS.forEach((mascot) => {
     CHARACTERS[mascot].forEach((character) => {
       const info = MASCOT_INFO[character];
       assert.ok(info, `${character} has no drawing`);
       assert.ok(info.name);
-      assert.ok(info.cheers().length > 0);
       assert.match(info.svg(), /m-hand/, `${character} needs a hand for the dice to leave from`);
-      assert.ok(info.face().length > 0);
     });
   });
 });

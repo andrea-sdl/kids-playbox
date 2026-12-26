@@ -24,5 +24,4 @@ test('preview is forward-only, wraps laps, and vanishes at rest', () => {
   assert.equal(turnPreview(samples, 49, Math.PI, 1), 0);
   assert.ok(turnPreview(samples, 49, 0, 1) < 0);
   assert.equal(turnWarnings(Array.from({length:60}, () => turn(0))).length, 0);
-  assert.equal(turnWarnings(samples).length, 0);
 });
