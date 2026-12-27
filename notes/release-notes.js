@@ -7,6 +7,11 @@ import { addStrings } from '../shared/i18n.js';
 
 addStrings({
   en: {
+    'changes.v71.app': "Updates are much quicker: Playbox now downloads only the files that changed.",
+    'changes.v71.skate': "Hills load faster the first time, and the ride starts with a much shorter pause.",
+    'changes.v71.drive': "Tracks load faster the first time and use less memory. Building very long tracks no longer freezes.",
+    'changes.v71.moth': "The game gets ready behind the cover, so it starts almost at once when you tap Play.",
+    'changes.v71.moonboot': "The game gets ready behind the cover, so it starts almost at once when you tap Play.",
     'changes.v70.skate': "Steering is calmer: a tap only nudges you, and fast rides turn wider. In the air you now fly straight, so jumps land where you aimed them.",
     'changes.v69.drive': "The neon rims on the city's planters glow steadily instead of flickering.",
     'changes.v68.skate': "The picture stays sharp for the whole ride, even at top speed, and snow no longer covers the snowboard.",
@@ -128,6 +133,11 @@ addStrings({
     'changes.v1.dice': 'The very first game, with four buddies to throw the dice.',
   },
   it: {
+    'changes.v71.app': "Gli aggiornamenti sono molto più veloci: Playbox ora scarica solo i file cambiati.",
+    'changes.v71.skate': "Le discese si caricano più in fretta la prima volta e si parte con una pausa molto più breve.",
+    'changes.v71.drive': "Le piste si caricano più in fretta la prima volta e usano meno memoria. Costruire piste lunghissime non blocca più il gioco.",
+    'changes.v71.moth': "Il gioco si prepara dietro la copertina, così parte quasi subito quando tocchi Gioca.",
+    'changes.v71.moonboot': "Il gioco si prepara dietro la copertina, così parte quasi subito quando tocchi Gioca.",
     'changes.v70.skate': "Lo sterzo è più dolce: un tocco ti sposta appena e ad alta velocità le curve sono più larghe. In aria ora voli dritto, così atterri dove hai mirato.",
     'changes.v69.drive': "I bordi al neon delle fioriere in città brillano senza più sfarfallare.",
     'changes.v68.skate': "L'immagine resta nitida per tutta la discesa, anche alla massima velocità, e la neve non copre più lo snowboard.",
@@ -249,6 +259,11 @@ addStrings({
     'changes.v1.dice': 'Il primissimo gioco, con quattro amici che lanciano i dadi.',
   },
   es: {
+    'changes.v71.app': "Las actualizaciones son mucho más rápidas: Playbox ahora descarga solo los archivos que cambiaron.",
+    'changes.v71.skate': "Las bajadas cargan más rápido la primera vez y se empieza con una pausa mucho más corta.",
+    'changes.v71.drive': "Las pistas cargan más rápido la primera vez y usan menos memoria. Construir pistas larguísimas ya no bloquea el juego.",
+    'changes.v71.moth': "El juego se prepara detrás de la portada, así que empieza casi al instante cuando tocas Jugar.",
+    'changes.v71.moonboot': "El juego se prepara detrás de la portada, así que empieza casi al instante cuando tocas Jugar.",
     'changes.v70.skate': "La dirección es más suave: un toque te mueve solo un poco y a gran velocidad las curvas son más amplias. En el aire ahora vuelas recto, así aterrizas donde apuntaste.",
     'changes.v69.drive': "Los bordes de neón de las jardineras de la ciudad brillan sin parpadear.",
     'changes.v68.skate': "La imagen se mantiene nítida durante toda la bajada, incluso a máxima velocidad, y la nieve ya no tapa la tabla.",
@@ -370,6 +385,11 @@ addStrings({
     'changes.v1.dice': 'El primer juego, con cuatro amigos que lanzan los dados.',
   },
   'pt-BR': {
+    'changes.v71.app': "As atualizações estão muito mais rápidas: o Playbox agora baixa só os arquivos que mudaram.",
+    'changes.v71.skate': "As descidas carregam mais rápido na primeira vez e começam com uma pausa bem mais curta.",
+    'changes.v71.drive': "As pistas carregam mais rápido na primeira vez e usam menos memória. Construir pistas muito longas não trava mais o jogo.",
+    'changes.v71.moth': "O jogo se prepara atrás da capa e começa quase na hora quando você toca em Jogar.",
+    'changes.v71.moonboot': "O jogo se prepara atrás da capa e começa quase na hora quando você toca em Jogar.",
     'changes.v70.skate': "A direção está mais suave: um toque só desvia um pouco e, em alta velocidade, as curvas são mais abertas. No ar você agora voa reto e cai onde mirou.",
     'changes.v69.drive': "As bordas de neon dos canteiros da cidade brilham sem piscar.",
     'changes.v68.skate': "A imagem fica nítida durante toda a descida, mesmo na velocidade máxima, e a neve não cobre mais a prancha.",
@@ -491,6 +511,11 @@ addStrings({
     'changes.v1.dice': 'O primeiro jogo, com quatro amigos que jogam os dados.',
   },
   de: {
+    'changes.v71.app': "Updates gehen viel schneller: Playbox lädt jetzt nur noch die geänderten Dateien herunter.",
+    'changes.v71.skate': "Die Abfahrten laden beim ersten Mal schneller, und der Start hat eine viel kürzere Pause.",
+    'changes.v71.drive': "Die Strecken laden beim ersten Mal schneller und brauchen weniger Speicher. Beim Bauen sehr langer Strecken hängt das Spiel nicht mehr.",
+    'changes.v71.moth': "Das Spiel bereitet sich hinter dem Titelbild vor und startet fast sofort, wenn du auf Spielen tippst.",
+    'changes.v71.moonboot': "Das Spiel bereitet sich hinter dem Titelbild vor und startet fast sofort, wenn du auf Spielen tippst.",
     'changes.v70.skate': "Das Lenken ist ruhiger: Ein Tippen lenkt nur ein wenig, und bei hohem Tempo werden die Kurven weiter. In der Luft fliegst du jetzt geradeaus und landest dort, wohin du gezielt hast.",
     'changes.v69.drive': "Die Neonränder der Pflanzkübel in der Stadt leuchten ruhig und flackern nicht mehr.",
     'changes.v68.skate': "Das Bild bleibt die ganze Fahrt über scharf, auch bei Höchsttempo, und der Schnee verdeckt das Snowboard nicht mehr.",
