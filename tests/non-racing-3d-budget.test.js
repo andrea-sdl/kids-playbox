@@ -34,7 +34,4 @@ test('builder framing is stable at square and protects a narrow stage', async ()
   assert.equal(builderFramingScale(1), 1);
   assert.ok(builderFramingScale(0.7) > 1);
   assert.equal(builderFramingScale(0.3), 1.6);
-  const portrait = builderFramingScale(0.6);
-  const landscape = builderFramingScale(1.6);
-  assert.ok(Math.abs((portrait / landscape) * (landscape / portrait) - 1) < 1e-12);
 });

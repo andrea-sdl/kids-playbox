@@ -17,7 +17,6 @@ test('walking east and back crosses every landscape at the same world position',
   assert.equal(doors.hearth.to, 'house');
   const points = [...road, 'hearth'].flatMap((room) => Object.keys(places[room].points));
   assert.equal(memories.length, 22);
-  assert.equal(new Set(points).size, 23);
   assert.deepEqual(new Set(points), new Set([...memories, 'passage']));
 });
 

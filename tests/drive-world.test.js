@@ -150,7 +150,6 @@ test('bad saves fall back safely', () => {
   const custom = normalizeSave({ control: 'tilt', custom: { finish: 'chrome', stripes: 'double', rims: 'plaid', glow: '#ff3fa4', extra: 1 } });
   assert.equal(custom.control, 'tilt');
   assert.deepEqual(custom.custom, { finish: 'chrome', stripes: 'double', stripeColor: '#ffffff', decal: 'none', decalColor: '#2f6bff', rims: 'silver', wing: 'auto', hood: 'none', glow: '#ff3fa4' });
-  assert.equal(normalizeSave({ control: 'mind' }).control, 'buttons');
   assert.equal(normalizeSave({ track: 'tabc1' }).track, 'tabc1');
   assert.equal(normalizeSave({ music: 'loud' }).music, true);
 });

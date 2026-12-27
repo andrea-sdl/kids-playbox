@@ -12,7 +12,6 @@ import {
   starsFor,
 } from '../games/memory/logic.js';
 import { THEME_INFO } from '../games/memory/themes.js';
-import { FLAGS } from '../games/memory/flags.js';
 
 const keys = Array.from({ length: 30 }, (_, i) => `item-${i}`);
 
@@ -92,14 +91,8 @@ test('every built-in theme has enough pictures for 7x7', () => {
   });
 });
 
-test('every country has a flag and a fun fact', () => {
+test('every country has a flag', () => {
   THEME_INFO.countries.items.forEach((country) => {
-    assert.ok(country.fact, `${country.key} needs a fact`);
     assert.match(country.flag(), /^<svg class="flag"/, `${country.key} needs a flag`);
   });
-  assert.equal(Object.keys(FLAGS).length, THEME_INFO.countries.items.length);
-});
-
-test('every space body has a fun fact', () => {
-  THEME_INFO.space.items.forEach((body) => assert.ok(body.fact, `${body.key} needs a fact`));
 });

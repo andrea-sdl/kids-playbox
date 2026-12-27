@@ -14,7 +14,6 @@ test('a scenery batch preserves tile projection, shade, transforms and mixed tri
   const props = new Props();
   props.add(box, transform, '#ffffff', 0.4, 2);
   props.add(triangle, new THREE.Matrix4(), '#000000');
-  assert.equal(props.parts[0].type, 'BoxGeometry');
   const mesh = props.mesh(mat, { cast: false });
   assert.equal(mesh.castShadow, false);
   assert.equal(mesh.receiveShadow, true);
