@@ -286,7 +286,7 @@ class Batch {
 // discard a whole district before submitting its geometry.
 const CHUNK = 160;
 
-class ChunkedBatch {
+export class ChunkedBatch {
   constructor(multiDraw) {
     this.multiDraw = multiDraw;
     this.chunks = new Map();
@@ -317,6 +317,10 @@ class ChunkedBatch {
       if (batch.wall && this.multiDraw) part.userData.hiddenByWall = displayBehindWall(batch.wall, batch.positions);
       return part;
     });
+    // The parts have their own copy of every vertex. This batch stays
+    // reachable for as long as the world does (through the shader patch below
+    // and the city's lamps), so let go of the arrays. It is meshed only once.
+    this.chunks.clear();
     // Keep independently sorted glass and lamps. Opaque districts can share
     // one material binding while Three culls each one for camera and shadows.
     if (!this.multiDraw || material.transparent || parts.length < 2) {
