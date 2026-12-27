@@ -54,6 +54,7 @@ import { headlands } from './headlands.js';
 import { agaves, cacti } from '../../assets/scenery/succulents.js';
 import { grassPatch, grove } from './vegetation.js';
 import { createEffects } from './effects.js';
+import { linkShaders } from '../../gfx/link-shaders.js';
 import { createPipeline } from '../../gfx/post.js';
 import { frameQuality, phoneRenderProfile, pictureRatio } from '../../gfx/frame-quality.js';
 import { createSky, skyDirection } from '../../gfx/sky.js';
@@ -292,6 +293,7 @@ export function createScene(container) {
   // Capture the hill once for roughness-filtered reflections in glass,
   // metal and varnish. The same probe serves all copies of its scenery.
   const pmrem = new THREE.PMREMGenerator(renderer);
+  const probeSize = quality.name === 'high' ? 256 : 128;
   let environment = null;
   function updateEnvironment() {
     const z = 32;
@@ -301,15 +303,14 @@ export function createScene(container) {
     sky.mesh.position.copy(position);
     const hidden = scene.children.filter((object) => object.visible && object !== world && object !== sky.mesh && !object.isLight && object !== sun.target);
     hidden.forEach((object) => { object.visible = false; });
-    scene.environment = null;
+    scene.environmentIntensity = 0;
     // All six cube views share this light and the same stationary casters.
     // Update the shadow on the first face and reuse it for the other five.
     const autoShadow = sun.shadow.autoUpdate;
     sun.shadow.autoUpdate = false;
     sun.shadow.needsUpdate = true;
     try {
-      const size = quality.name === 'high' ? 256 : 128;
-      const next = pmrem.fromScene(scene, 0, 0.15, 8000, { size, position });
+      const next = pmrem.fromScene(scene, 0, 0.15, 8000, { size: probeSize, position });
       environment?.dispose();
       environment = next;
     } finally {
@@ -324,6 +325,11 @@ export function createScene(container) {
   // The scene is drawn into a bright picture, then finished: shading,
   // reflections, smooth edges, streaks, glow and the color grade.
   const pipeline = createPipeline(renderer, scene, camera, { full: quality.name === 'high' });
+
+  // Materials need another shader without surroundings than with them. An
+  // empty stand-in lets the first probe use the ones the ride needs.
+  environment = pmrem.fromScene(new THREE.Scene(), 0, 0.1, 10, { size: probeSize });
+  scene.environment = environment.texture;
 
   const dot = softDotTexture();
   const effects = createEffects(scene, dot);
@@ -2304,6 +2310,8 @@ export function createScene(container) {
     weatherGeometry.setDrawRange(0, Math.round(weatherCount * settings.scenery));
   }
 
+  const link = () => linkShaders(renderer, pipeline.target, scene, camera);
+
   let filmTime = 0;
 
   return {
@@ -2312,6 +2320,7 @@ export function createScene(container) {
     scene,
     effects,
     shopFill,
+    link,
 
     // The rider moves by itself, so it needs to say where it was last frame.
     track: pipeline.track,
@@ -2339,6 +2348,9 @@ export function createScene(container) {
       hill = buildHill(name);
       applyLook(LOOKS[name]);
       buildWorld(word);
+      // Even the distant scenery, before the probe draws any of it.
+      await link();
+      if (mine !== building) return null;
       updateEnvironment();
       frames.reset();
       const air = WEATHER[name];
@@ -2349,20 +2361,6 @@ export function createScene(container) {
         weatherMaterial.opacity = air.opacity;
         weatherWind.value.set(air.drift * (name === 'desert' ? 1 : .3), air.drift);
         weatherFall.value = air.fall;
-      }
-      if (quality.name === 'low') {
-        // Compile even the distant scenery with the lighting and HDR target
-        // used during the ride. Restore the target before yielding to a frame.
-        const previous = renderer.getRenderTarget();
-        let compiling;
-        try {
-          renderer.setRenderTarget(pipeline.target);
-          compiling = renderer.compileAsync(scene, camera);
-        } finally {
-          renderer.setRenderTarget(previous);
-        }
-        await compiling;
-        if (mine !== building) return null;
       }
       return hill;
     },

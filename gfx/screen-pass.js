@@ -11,6 +11,9 @@ const VERTEX = `
   }
 `;
 
+// Every pass in use, for linking their shaders ahead (see link-shaders.js).
+const passes = new Set();
+
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
 function screenTriangle() {
@@ -21,7 +24,8 @@ function screenTriangle() {
 }
 
 // `inputs` are plain values; read and change them through `pass.set`.
-export function screenPass({ fragment, vertex = VERTEX, inputs = {}, defines = {} }) {
+// `last` is for the one drawn on the screen itself.
+export function screenPass({ fragment, vertex = VERTEX, inputs = {}, defines = {}, last = false }) {
   const uniforms = Object.fromEntries(Object.entries(inputs).map(([name, value]) => [name, { value }]));
   const material = new THREE.ShaderMaterial({
     vertexShader: vertex,
@@ -39,6 +43,8 @@ export function screenPass({ fragment, vertex = VERTEX, inputs = {}, defines = {
   const scene = new THREE.Scene();
   scene.matrixWorldAutoUpdate = false;
   scene.add(mesh);
+  const pass = { scene, last };
+  passes.add(pass);
   return {
     uniforms,
     set(values) {
@@ -55,10 +61,19 @@ export function screenPass({ fragment, vertex = VERTEX, inputs = {}, defines = {
       renderer.render(scene, camera);
     },
     dispose() {
+      passes.delete(pass);
       material.dispose();
       mesh.geometry.dispose();
     },
   };
+}
+
+// Starts linking every pass, without waiting. Changes the render target.
+export function compilePasses(renderer, target) {
+  for (const { scene, last } of passes) {
+    renderer.setRenderTarget(last ? null : target);
+    renderer.compile(scene, camera);
+  }
 }
 
 // A target that holds light brighter than white. Smooth ones can be read

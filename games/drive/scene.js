@@ -40,6 +40,7 @@ import {
 } from './textures.js';
 import { tireRoadHeight } from './suspension.js';
 import { createEffects } from './effects.js';
+import { linkShaders } from '../../gfx/link-shaders.js';
 import { createPipeline } from '../../gfx/post.js';
 import { frameQuality, pictureRatio } from '../../gfx/frame-quality.js';
 import { turnWarnings } from './turn-guide.js';
@@ -1203,6 +1204,7 @@ export function createScene(container) {
 
   // Capture the course at car height for roughness-filtered reflections.
   const pmrem = new THREE.PMREMGenerator(renderer);
+  const probeSize = quality.name === 'high' ? 256 : 128;
   let environment = null;
   function updateEnvironment() {
     const start = track.samples[track.samples.length - 6];
@@ -1213,10 +1215,9 @@ export function createScene(container) {
     farViews.forEach((view) => view.mesh.position.copy(position));
     sun.target.position.copy(position);
     sun.position.copy(position).addScaledVector(lightDirection, 120);
-    scene.environment = null;
+    scene.environmentIntensity = 0;
     try {
-      const size = quality.name === 'high' ? 256 : 128;
-      const next = pmrem.fromScene(scene, 0, 0.15, 3200, { size, position });
+      const next = pmrem.fromScene(scene, 0, 0.15, 3200, { size: probeSize, position });
       environment?.dispose();
       environment = next;
     } finally {
@@ -1229,6 +1230,11 @@ export function createScene(container) {
   // The scene is drawn into a bright picture, then finished: shading,
   // reflections, smooth edges, streaks, glow and the color grade.
   const pipeline = createPipeline(renderer, scene, camera, { full: quality.name === 'high' });
+
+  // Materials need another shader without surroundings than with them. An
+  // empty stand-in lets the first probe use the ones the race needs.
+  environment = pmrem.fromScene(new THREE.Scene(), 0, 0.1, 10, { size: probeSize });
+  scene.environment = environment.texture;
 
   // Snow for the wasteland: soft flakes in a box that follows the camera.
   const dot = softDotTexture();
@@ -1957,7 +1963,6 @@ export function createScene(container) {
       plant(art.desertRuins, built.desertRuins, (r) => 8 + r * 6, { sheets: 1, spin: false });
     }
     sharpen(world);
-    updateEnvironment();
   }
 
   function dispose(object) {
@@ -2026,6 +2031,7 @@ export function createScene(container) {
   }
 
   const frameClock = driveFrameClock(adaptive, applyBudget);
+  const link = () => linkShaders(renderer, pipeline.target, scene, camera);
   let filmTime = 0;
   applyBudget();
 
@@ -2036,6 +2042,7 @@ export function createScene(container) {
     effects,
     quality: quality.name,
     prepareScenario,
+    link,
 
     // The car moves by itself, so it needs to say where it was last frame.
     track: pipeline.track,
@@ -2085,9 +2092,12 @@ export function createScene(container) {
       indexScenery();
       // The pictures go on as soon as they are here (at once, the second
       // time), unless another scenario was built meanwhile.
-      sceneryReady = sceneryAssets.then(([art, boulder, coupe]) => {
+      sceneryReady = sceneryAssets.then(async ([art, boulder, coupe]) => {
         if (mine === building && world) {
           dress({ ...art, boulder, coupe });
+          await link();
+          if (mine !== building) return;
+          updateEnvironment();
           indexScenery();
           frameClock.reset();
         }
