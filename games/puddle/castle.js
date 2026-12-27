@@ -161,7 +161,9 @@ let backdrop, previousX, previousChapter, current = false;
 export function drawCastle(c, width, height, cameraX, time, chapter) {
   c.save();
   c.imageSmoothingEnabled = true;
-  c.imageSmoothingQuality = 'high';
+  // 'high' costs the graphics chip several times more on the enlarged panels
+  // and looks the same. 'low' makes the shrunken cogs and chains jagged.
+  c.imageSmoothingQuality = 'medium';
   // When the camera rests, the three ink panels and their colored wash
   // form one static painting. Rain, lamps and characters keep animating.
   const stationary = cameraX === previousX && chapter === previousChapter;
