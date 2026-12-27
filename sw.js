@@ -5,7 +5,8 @@
 // - Each game's files are saved the first time the game is opened, or
 //   when the home page asks for it ("Save all for offline", or quietly on
 //   an unmetered connection).
-// - Games already saved stay saved when a new version is installed.
+// - Games already saved stay saved when a new version is installed. Files
+//   that did not change are copied from the older release.
 //
 // The file lists live in offline.json. Bump VERSION on every release so
 // players get the update on their next visit.
@@ -81,10 +82,58 @@ async function readManifest() {
   return fetchManifest();
 }
 
+// The order of fileBytes and fileHashes in offline.json.
+function listedFiles(manifest) {
+  return [...new Set([...manifest.shell, ...Object.values(manifest.games).flat(), ...manifest.notes])];
+}
+
+async function missingFiles(cache, files) {
+  const cached = new Set((await cache.keys()).map((request) => request.url));
+  return [...new Set(files)].filter((file) => !cached.has(new URL(file, self.registration.scope).href));
+}
+
+// Same format as manifestHashes in scripts/offline-manifest.mjs.
+async function fileHash(response) {
+  const digest = await self.crypto.subtle.digest('SHA-256', await response.arrayBuffer());
+  return btoa(String.fromCharCode(...new Uint8Array(digest, 0, 6)));
+}
+
+async function copyUnchanged(file, hash, oldCaches, cache) {
+  for (const oldCache of oldCaches) {
+    try {
+      const saved = await oldCache.match(file);
+      if (!saved || await fileHash(readStored(saved.clone())) !== hash) continue;
+      await cache.put(file, saved);
+      return;
+    } catch {
+      // A copy that cannot be read or checked is downloaded like a changed file.
+    }
+  }
+}
+
+// Copy what did not change since an older release, so an update downloads
+// only the rest. The stored bytes are hashed, never assumed: this also works
+// for releases that shipped without hashes. Anything not copied here, such
+// as a page the host modifies, is still missing and gets downloaded.
+async function reuseFiles(manifest, files, oldKeys) {
+  if (!Array.isArray(manifest.fileHashes)) return;
+  const hashes = new Map(listedFiles(manifest).map((file, i) => [file, manifest.fileHashes[i]]));
+  const oldCaches = await Promise.all(oldKeys.map((key) => caches.open(key)));
+  const cache = await caches.open(VERSION);
+  const missing = await missingFiles(cache, files);
+  async function copyNext() {
+    while (missing.length) {
+      const file = missing.pop();
+      await copyUnchanged(file, hashes.get(file), oldCaches, cache);
+    }
+  }
+  // Hashing needs the whole file in memory. Two at a time suits old phones.
+  await Promise.all([copyNext(), copyNext()]);
+}
+
 async function saveFiles(files, onProgress) {
   const cache = await caches.open(VERSION);
-  const cached = new Set((await cache.keys()).map((request) => request.url));
-  const missing = [...new Set(files)].filter((file) => !cached.has(new URL(file, self.registration.scope).href));
+  const missing = await missingFiles(cache, files);
   // Leave connections for the scene the player is actually opening.
   async function saveNext() {
     while (missing.length) {
@@ -108,7 +157,7 @@ async function makeSaveProgress(manifest, groups, report) {
   const remaining = new Set(groups.flatMap(group => group.files)
     .filter(file => !cached.has(new URL(file, self.registration.scope).href)));
   const filesTotal = remaining.size;
-  const paths = [...new Set([...manifest.shell, ...Object.values(manifest.games).flat(), ...manifest.notes])];
+  const paths = listedFiles(manifest);
   const sizes = new Map(Array.isArray(manifest.fileBytes)
     ? paths.map((file, i) => [file, manifest.fileBytes[i]]) : []);
   const hasSizes = [...remaining].every(file => Number.isSafeInteger(sizes.get(file)) && sizes.get(file) >= 0);
@@ -176,6 +225,7 @@ self.addEventListener('install', (event) => {
     const manifest = await fetchManifest();
     const oldKeys = await olderReleases();
     const groups = await updateGroups(manifest, oldKeys);
+    await reuseFiles(manifest, groups.flatMap((group) => group.files), oldKeys);
     const pages = oldKeys.length ? await self.clients.matchAll({ type: 'window', includeUncontrolled: true }) : [];
     let last = -Infinity;
     const publish = pages.length ? progress => {
