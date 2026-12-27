@@ -8,6 +8,7 @@
 import * as THREE from '../../vendor/three/three.min.js';
 import { GRID, footprint, sunForHour } from './world.js';
 import { CELL_HEIGHT, geometryFor } from './shapes.js';
+import { createInstances } from './instances.js';
 import { createPipeline } from '../../gfx/post.js';
 import { standsStill } from '../../gfx/shading.js';
 import { normalMapFrom } from '../../gfx/surface.js';
@@ -422,34 +423,28 @@ export function createScene(container, { onReady } = {}) {
 
   const textureLoader = new THREE.TextureLoader();
   const textures = new Map();
-  const materials = new Map();
+  const materials = new Map(); // texture (null for plain) -> material
 
   // If a texture can't load (e.g. offline before it was saved), fall back
   // to plain color instead of showing black blocks.
   function dropTexture(name) {
-    materials.forEach((material, key) => {
-      if (key.endsWith(`-${name}`)) {
-        material.map = null;
-        material.needsUpdate = true;
-      }
-    });
+    const material = materials.get(name);
+    material.map = null;
+    material.needsUpdate = true;
     requestRender();
   }
 
   const bumps = new Map();
 
   // Once a texture's picture is here, its bumps are worked out from it and
-  // given to every material that uses it.
+  // given to the material that uses it.
   function addBumps(name, texture) {
     const normalMap = normalMapFrom(texture.image, { strength: TEXTURE_BUMPS[name], size: { width: 512, height: 512 } });
     normalMap.anisotropy = texture.anisotropy;
     bumps.set(name, normalMap);
-    materials.forEach((material, key) => {
-      if (key.endsWith(`-${name}`)) {
-        material.normalMap = normalMap;
-        material.needsUpdate = true;
-      }
-    });
+    const material = materials.get(name);
+    material.normalMap = normalMap;
+    material.needsUpdate = true;
     requestRender();
   }
 
@@ -465,9 +460,9 @@ export function createScene(container, { onReady } = {}) {
     return textures.get(name);
   }
 
-  function materialFor(color, texture) {
-    const key = `${color}-${texture}`;
-    if (!materials.has(key)) {
+  // Each block brings its own color, see instances.js.
+  function materialFor(texture) {
+    if (!materials.has(texture)) {
       let material = null;
       if (texture) {
         let metalness = 0;
@@ -475,7 +470,6 @@ export function createScene(container, { onReady } = {}) {
           metalness = 0.6;
         }
         material = new THREE.MeshStandardMaterial({
-          color,
           map: loadTexture(texture),
           normalMap: bumps.get(texture) || null,
           roughness: TEXTURE_ROUGHNESS[texture],
@@ -483,18 +477,19 @@ export function createScene(container, { onReady } = {}) {
         });
       } else {
         // Shiny toy plastic, with a clear glossy coat that shows the sky.
-        material = new THREE.MeshPhysicalMaterial({ color, roughness: 0.3, metalness: 0, clearcoat: 0.8, clearcoatRoughness: 0.14 });
+        material = new THREE.MeshPhysicalMaterial({ roughness: 0.3, metalness: 0, clearcoat: 0.8, clearcoatRoughness: 0.14 });
       }
-      materials.set(key, material);
+      materials.set(texture, material);
     }
-    return materials.get(key);
+    return materials.get(texture);
   }
 
   /* ---------- Blocks ---------- */
 
   const blockGroup = new THREE.Group();
   scene.add(blockGroup);
-  const meshes = new Map(); // id -> mesh
+  const instances = createInstances(blockGroup);
+  const meshes = new Map(); // id -> mesh, for picking
   const animations = [];
 
   function placeMesh(mesh, block) {
@@ -505,12 +500,11 @@ export function createScene(container, { onReady } = {}) {
 
   function addBlock(id, block, { animate = false } = {}) {
     const studs = !block.texture;
-    const mesh = new THREE.Mesh(geometryFor(block.shape, studs), materialFor(block.color, block.texture));
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
+    const mesh = new THREE.Mesh(geometryFor(block.shape, studs), materialFor(block.texture));
     mesh.userData.blockId = id;
+    mesh.userData.color = block.color;
     placeMesh(mesh, block);
-    blockGroup.add(mesh);
+    instances.add(mesh);
     meshes.set(id, mesh);
     renderer.shadowMap.needsUpdate = true;
     if (animate) {
@@ -524,7 +518,10 @@ export function createScene(container, { onReady } = {}) {
     if (!mesh) {
       return;
     }
-    blockGroup.remove(mesh);
+    // It may still be dropping in.
+    const dropping = animations.findIndex((animation) => animation.mesh === mesh);
+    if (dropping !== -1) animations.splice(dropping, 1);
+    instances.remove(mesh);
     meshes.delete(id);
     renderer.shadowMap.needsUpdate = true;
     requestRender();
@@ -535,14 +532,18 @@ export function createScene(container, { onReady } = {}) {
     if (!mesh) {
       return;
     }
+    instances.remove(mesh);
     mesh.geometry = geometryFor(block.shape, !block.texture);
+    mesh.material = materialFor(block.texture);
+    mesh.userData.color = block.color;
+    instances.add(mesh);
     renderer.shadowMap.needsUpdate = true;
-    mesh.material = materialFor(block.color, block.texture);
     requestRender();
   }
 
   function clearBlocks() {
-    blockGroup.clear();
+    animations.length = 0;
+    instances.clear();
     meshes.clear();
     renderer.shadowMap.needsUpdate = true;
     requestRender();
@@ -563,6 +564,7 @@ export function createScene(container, { onReady } = {}) {
         animation.mesh.scale.set(1, 1, 1);
         animations.splice(i, 1);
       }
+      instances.update(animation.mesh);
     }
   }
 
@@ -616,7 +618,7 @@ export function createScene(container, { onReady } = {}) {
     pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects([...blockGroup.children, plate, plateStuds], false);
+    const hits = raycaster.intersectObjects([...meshes.values(), plate, plateStuds], false);
     if (hits.length === 0) {
       return null;
     }
