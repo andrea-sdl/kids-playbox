@@ -12,6 +12,7 @@ import { getAudioContext } from '../shared/audio.js';
 import { recordPlay } from '../shared/progress.js';
 import { words } from './words.js';
 import { frameQuality } from '../gfx/frame-quality.js';
+import { warmUp } from './warm-up.js';
 
 words('arcade', {
   play: ['Play', 'Gioca', 'Jugar', 'Jogar', 'Spielen'],
@@ -309,6 +310,16 @@ export function arcade(id) {
     },
     run(callbacks) {
       lifecycle = callbacks;
+      if (!lifecycle.warm) return;
+      const start = warmUp(() => !started && !starting);
+      const warm = () => start(lifecycle.warm(difficulty.selectedIndex));
+      document.addEventListener('playbox:game-ready', async () => {
+        // On a slow connection the cover comes before the art of the round.
+        const cover = preview.querySelector('img');
+        if (!cover.complete) await new Promise((resolve) => { cover.onload = cover.onerror = resolve; });
+        warm();
+      }, { once: true });
+      difficulty.addEventListener('change', warm);
     },
   };
 }

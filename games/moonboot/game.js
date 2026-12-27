@@ -55,9 +55,14 @@ function resetCamera() {
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const sweep = game.control('right', 'sweep', game.text('sweep'), game.text('sweepKey'), ['KeyE']);
 const fire = game.control('middle', 'launch', game.text('release'), game.text('release'), ['Space', 'Enter']);
-function setup() {
+// Where a round starts. The view builds a range only once for each `site`.
+let ready = {};
+function place() {
+  if (ready.chapter !== chapter || ready.difficulty !== difficulty) {
+    ready = { chapter, difficulty, site: range(chapter, difficulty) };
+  }
+  site = ready.site;
   resetCamera();
-  site = range(chapter, difficulty);
   angle = site.angle - 5;
   power = site.power - 3;
   pitch = angle * Math.PI / 360;
@@ -87,6 +92,9 @@ function setup() {
   }
   if (!view) view = missionView(game.canvas);
   view.resetTiming();
+}
+function setup() {
+  place();
   game.resume();
   game.say(game.text('tip'), 4);
   controls();
@@ -313,12 +321,12 @@ function aimTrail() {
   return prediction;
 }
 const noSamples = [];
-function draw() {
+function currentFrame() {
   const arc = aimTrail();
   const samples = state === 'aim' ? arc : noSamples;
   const position = state === 'aim' ? anchor : pod;
   const strength = sweepStrength(sweepStart, flightTime);
-  const frame = {
+  return {
     site,
     chapter,
     mode: state,
@@ -339,13 +347,24 @@ function draw() {
     reducedMotion: reducedMotion.matches,
     sweep: { strength, radius: pickupRadius(site.reach, strength) },
   };
+}
+function draw() {
+  const frame = currentFrame();
   view(frame);
   chart(frame);
 }
+function open(d) {
+  chapter = 0;
+  difficulty = d;
+}
 game.run({
+  *warm(d) {
+    open(d);
+    place();
+    yield* view.prepare(currentFrame());
+  },
   begin(d) {
-    chapter = 0;
-    difficulty = d;
+    open(d);
     setup();
   },
   step,

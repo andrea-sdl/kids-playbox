@@ -27,10 +27,10 @@ const legacyArt = new Set([
 ]);
 
 // Files outside games/<id>/ that a game needs.
-const arcade = ['games/dice/music.js', 'games/dice/songs.js', 'play/studio.css', 'play/studio.js', 'play/words.js', 'gfx/frame-quality.js'];
+const arcade = ['games/dice/music.js', 'games/dice/songs.js', 'play/studio.css', 'play/studio.js', 'play/warm-up.js', 'play/words.js', 'gfx/frame-quality.js'];
 const controls = ['shared/game-controls.css', 'shared/thumbstick.js', 'shared/tilt.js'];
 const rendering = ['vendor/three', ...['post', 'screen-pass', 'screen-light', 'shading', 'motion', 'temporal', 'bloom', 'surface', 'frame-quality'].map(name => `gfx/${name}.js`)];
-const flight = [...arcade, ...rendering, 'gfx/surface-budget.js', 'gfx/local-lighting.js', 'gfx/surroundings.js'];
+const flight = [...arcade, ...rendering, 'gfx/surface-budget.js', 'gfx/local-lighting.js', 'gfx/surroundings.js', 'gfx/early-view.js'];
 const GAME_EXTRAS = {
   forest: ['gfx/frame-quality.js', 'gfx/surface-budget.js'],
   sock: [...arcade, 'play/comic.css'],

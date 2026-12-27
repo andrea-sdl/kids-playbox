@@ -119,7 +119,7 @@ function markLights() {
     })
     .join('');
 }
-function setup() {
+function place() {
   if (!scene) scene = flightView(game.canvas);
   scene.resetTiming();
   lights = lightsFor(chapter, difficulty);
@@ -143,6 +143,9 @@ function setup() {
     finished: false,
     catchLight: null,
   };
+}
+function setup() {
+  place();
   markLights();
   game.resume();
   if (chapter === 0) game.say(game.text('explore'), 5);
@@ -243,10 +246,18 @@ function endStick(e) {
 game.canvas.addEventListener('pointerup', endStick);
 game.canvas.addEventListener('pointercancel', endStick);
 game.canvas.addEventListener('lostpointercapture', endStick);
+function open(d) {
+  difficulty = d;
+  chapter = 0;
+}
 game.run({
+  *warm(d) {
+    open(d);
+    place();
+    yield* scene.prepare(s);
+  },
   begin(d) {
-    difficulty = d;
-    chapter = 0;
+    open(d);
     setup();
   },
   step,
