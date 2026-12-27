@@ -116,7 +116,16 @@ function smoothPoint(points, position) {
   const index = Math.floor(position);
   const u = position - index;
   const at = (offset) => points[(index + offset + count) % count];
-  return [0, 1, 2].map((axis) => catmullRom(at(-1)[axis], at(0)[axis], at(1)[axis], at(2)[axis], u));
+  const p0 = at(-1);
+  const p1 = at(0);
+  const p2 = at(1);
+  const p3 = at(2);
+  // Written out rather than looped: long tracks ask for this 100,000s of times.
+  return [
+    catmullRom(p0[0], p1[0], p2[0], p3[0], u),
+    catmullRom(p0[1], p1[1], p2[1], p3[1], u),
+    catmullRom(p0[2], p1[2], p2[2], p3[2], u),
+  ];
 }
 
 // Evenly spaced samples around the loop. Each has a position, the road
